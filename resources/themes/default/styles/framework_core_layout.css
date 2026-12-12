@@ -1,0 +1,132 @@
+/* ==========================================================================
+   BECSS CORE SPATIAL & 5 DEFENSIVE OVERFLOW LAWS (v4 - ZERO CURVATURE)
+   Policy 8.1 Tri-Color: #060606 / #FFFFFF / #000000 / #DE2626
+   Quantization: Ry = 32px vertical rhythm | Z-Layers = layer * 32
+   ========================================================================== */
+
+:root {
+  --fw-bg-black: #060606;
+  --fw-bg-surface: #0E0E10;
+  --fw-bg-elevated: #161618;
+  --fw-text-white: #FFFFFF;
+  --fw-text-muted: #CCCCCC;
+  --fw-accent-red: #DE2626;
+  --fw-border-subtle: #242428;
+  --fw-ry-unit: 32px;
+  --fw-header-h: 64px;
+  --fw-z-base: 0;
+  --fw-z-surface: 32;
+  --fw-z-panel: 96;
+  --fw-z-chrome: 128;
+  --fw-z-backdrop: 160;
+  --fw-z-drawer: 192;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  border-radius: 0px;
+}
+
+/* Law 1: Outer Viewport Horizontal Lock */
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--bg-canvas, var(--fw-bg-black));
+  color: var(--fg-primary, var(--fw-text-white));
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.6;
+}
+
+/* Law 2: Docked Horizontal-Scroll Toolbar Contract */
+.fw-docked-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--fw-z-chrome);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  height: calc(var(--fw-ry-unit) * 1.5);
+  padding: 0 16px;
+  background-color: var(--bg-surface, var(--fw-bg-surface));
+  border-bottom: 2px solid var(--accent-red, var(--fw-accent-red));
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.fw-docked-toolbar > * {
+  flex: 0 0 auto;
+}
+
+/* Law 3: Collapsible Sidebar Taxonomy Tree Contract */
+.fw-sidebar-tree {
+  width: 280px;
+  min-width: 280px;
+  background-color: var(--bg-surface, var(--fw-bg-surface));
+  border-right: 1px solid var(--border-color, var(--fw-border-subtle));
+  padding: 16px 12px;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+/* Law 4: Horizontal-Scroll Breadcrumb Rail Contract */
+.fw-breadcrumb-rail {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  height: var(--fw-ry-unit);
+  padding: 0 16px;
+  background-color: var(--bg-surface, var(--fw-bg-surface));
+  border-bottom: 1px solid var(--border-color, var(--fw-border-subtle));
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  font-size: 12px;
+  color: var(--fg-muted, var(--fw-text-muted));
+}
+
+/* Law 5: Horizontal-Scroll Body Table Container Contract */
+.fw-table-scroll,
+.fw-overflow-x-box {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-color, var(--fw-border-subtle));
+  margin: 16px 0;
+}
+
+.fw-table-scroll table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.fw-table-scroll th,
+.fw-table-scroll td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color, var(--fw-border-subtle));
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.fw-table-scroll th {
+  background-color: var(--bg-surface-elevated, var(--fw-bg-elevated));
+  border-top: 2px solid var(--accent-red, var(--fw-accent-red));
+  color: var(--fg-primary, var(--fw-text-white));
+  font-weight: 600;
+}

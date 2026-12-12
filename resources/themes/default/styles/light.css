@@ -1,0 +1,15 @@
+/* BECSS Tri-Color Light Theme Tokens for IntegrityCMS (v4) */
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F7F9;
+  --bg-surface-elevated: #EFEFF2;
+  --fg-primary: #000000;
+  --fg-secondary: #000000;
+  --fg-muted: #000000;
+  --border-color: #DCDCE0;
+  --border-strong: #000000;
+  --accent-red: #DE2626;
+  --accent-red-fg: #FFFFFF;
+  --radius-main: 0px;
+  color-scheme: light;
+}

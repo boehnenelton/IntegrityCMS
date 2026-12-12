@@ -1,0 +1,404 @@
+"""
+Tier 4 Service: Multi-Site Registry MFDB v1.40 & Slotted Build Router.
+Manages storage/site_registry/105a.mfdb.bejson with fixed 5-slot routing for
+Internal (storage/internal1..5/{data,build}) and External
+(<EXTERNAL_BUILD_ROOT>/external1..5/{data,build}) sites.
+Zero Flask imports permitted in this module.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+import src.lib  # noqa: F401
+from lib_bejson_Core_bejson_core import ResilientPIDLock
+from lib_bejson_Core_mfdb_core import (
+    mfdb_core_add_entity_record_105,
+    mfdb_core_create_database,
+    mfdb_core_deep_verify,
+    mfdb_core_enable_ref_integrity,
+    mfdb_core_get_entity_doc,
+    mfdb_core_update_entity_record_105,
+)
+
+from src.domain.dom_schema_105 import get_site_registry_entities
+from src.domain.dom_security import validate_external_build_root
+from src.infra.inf_db_105 import unpack_105_records
+from src.infra.inf_paths import CMSPaths
+from src.services.svc_lifecycle import acquire_operation_lock, bootstrap_cms
+
+LOGGER = logging.getLogger(__name__)
+
+INTERNAL_SLOT_KEYS: Tuple[str, ...] = ("internal1", "internal2", "internal3", "internal4", "internal5")
+EXTERNAL_SLOT_KEYS: Tuple[str, ...] = ("external1", "external2", "external3", "external4", "external5")
+ALL_SLOT_KEYS: Tuple[str, ...] = INTERNAL_SLOT_KEYS + EXTERNAL_SLOT_KEYS
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _default_slot_label(slot_key: str) -> str:
+    if slot_key.startswith("internal"):
+        return f"Internal {slot_key.removeprefix('internal')}"
+    if slot_key.startswith("external"):
+        return f"External {slot_key.removeprefix('external')}"
+    return slot_key
+
+
+class SiteRegistryService:
+    """Routes IntegrityCMS across fixed 5 internal and 5 external site slots via MFDB v1.40."""
+
+    def __init__(self, base_paths: CMSPaths, lock_timeout_seconds: int = 10) -> None:
+        self.base_paths = CMSPaths.from_root(base_paths.root)
+        self.lock_timeout_seconds = lock_timeout_seconds
+        self.recovery_notice: str = ""
+
+    @property
+    def manifest_path(self) -> str:
+        return str(self.base_paths.site_registry_manifest_path)
+
+    @contextmanager
+    def _registry_lock(self) -> Iterator[None]:
+        self.base_paths.global_tmp_dir.mkdir(parents=True, exist_ok=True)
+        lock = ResilientPIDLock(self.base_paths.site_registry_lock_path, timeout_seconds=self.lock_timeout_seconds)
+        with lock:
+            yield
+
+    def _load_records(self, entity_name: str) -> List[Dict[str, Any]]:
+        return unpack_105_records(mfdb_core_get_entity_doc(self.manifest_path, entity_name))
+
+    def _add_record(self, entity_name: str, field_values: Dict[str, Any]) -> None:
+        doc = mfdb_core_get_entity_doc(self.manifest_path, entity_name)
+        ordered = [field_values.get(field_def["name"]) for field_def in doc.get("Fields", [])]
+        mfdb_core_add_entity_record_105(self.manifest_path, entity_name, ordered, sync_count=True)
+
+    def _set_config_unlocked(self, key: str, value: str) -> None:
+        now = _utc_now()
+        for row in self._load_records("SiteRegistryConfig"):
+            if row.get("reg_key") == key:
+                mfdb_core_update_entity_record_105(self.manifest_path, "SiteRegistryConfig", row["record_uuid"], "reg_value", value)
+                mfdb_core_update_entity_record_105(self.manifest_path, "SiteRegistryConfig", row["record_uuid"], "reg_updated_at", now)
+                return
+        self._add_record("SiteRegistryConfig", {"reg_key": key, "reg_value": value, "reg_updated_at": now})
+
+    def _migrate_legacy_single_site(self) -> bool:
+        """Move pre-Step-2 storage/mfdb + storage/builds into storage/internal1/{data,build} once."""
+        legacy_manifest = self.base_paths.legacy_mfdb_root / "site_master" / "105a.mfdb.bejson"
+        slot1_data = self.base_paths.storage_dir / "internal1" / "data"
+        slot1_build = self.base_paths.storage_dir / "internal1" / "build"
+        if not legacy_manifest.exists() or (slot1_data / "site_master" / "105a.mfdb.bejson").exists():
+            return False
+
+        slot1_data.mkdir(parents=True, exist_ok=True)
+        for child in list(self.base_paths.legacy_mfdb_root.iterdir()):
+            dest = slot1_data / child.name
+            if not dest.exists():
+                shutil.move(str(child), str(dest))
+        if self.base_paths.legacy_mfdb_root.exists() and not any(self.base_paths.legacy_mfdb_root.iterdir()):
+            self.base_paths.legacy_mfdb_root.rmdir()
+
+        if self.base_paths.legacy_builds_dir.exists() and not slot1_build.exists():
+            shutil.move(str(self.base_paths.legacy_builds_dir), str(slot1_build))
+        return True
+
+    def _seed_registry_rows_unlocked(self) -> None:
+        now = _utc_now()
+        existing_config_keys = {config_row.get("reg_key") for config_row in self._load_records("SiteRegistryConfig")}
+        defaults = {
+            "build_mode": "internal",
+            "external_build_root": "",
+            "active_site_key": "internal1",
+        }
+        for config_key, default_value in defaults.items():
+            if config_key not in existing_config_keys:
+                self._add_record(
+                    "SiteRegistryConfig",
+                    {"reg_key": config_key, "reg_value": default_value, "reg_updated_at": now},
+                )
+
+        existing_slots = {slot_row.get("slot_key") for slot_row in self._load_records("SiteSlot")}
+        for slot_key in INTERNAL_SLOT_KEYS:
+            if slot_key in existing_slots:
+                continue
+            data_dir = self.base_paths.storage_dir / slot_key / "data"
+            build_dir = self.base_paths.storage_dir / slot_key / "build"
+            initialized = (data_dir / "site_master" / "105a.mfdb.bejson").exists()
+            self._add_record(
+                "SiteSlot",
+                {
+                    "slot_key": slot_key,
+                    "slot_label": _default_slot_label(slot_key),
+                    "slot_mode": "internal",
+                    "slot_data_dir": str(data_dir),
+                    "slot_build_dir": str(build_dir),
+                    "slot_is_initialized": initialized,
+                    "slot_created_at": now,
+                    "slot_last_opened_at": now if slot_key == "internal1" else "",
+                },
+            )
+
+        for slot_key in EXTERNAL_SLOT_KEYS:
+            if slot_key in existing_slots:
+                continue
+            self._add_record(
+                "SiteSlot",
+                {
+                    "slot_key": slot_key,
+                    "slot_label": _default_slot_label(slot_key),
+                    "slot_mode": "external",
+                    "slot_data_dir": "",
+                    "slot_build_dir": "",
+                    "slot_is_initialized": False,
+                    "slot_created_at": now,
+                    "slot_last_opened_at": "",
+                },
+            )
+
+    def bootstrap_registry(self) -> Dict[str, Any]:
+        """Initialize storage/site_registry MFDB v1.40, migrate legacy data, and seed fixed 5+5 slots."""
+        self.base_paths.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.base_paths.site_registry_dir.mkdir(parents=True, exist_ok=True)
+        self.base_paths.site_registry_data_dir.mkdir(parents=True, exist_ok=True)
+
+        migrated = False
+        with self._registry_lock():
+            migrated = self._migrate_legacy_single_site()
+            if not self.base_paths.site_registry_manifest_path.exists():
+                mfdb_core_create_database(
+                    root_dir=str(self.base_paths.site_registry_dir),
+                    db_name="site_registry",
+                    entities=get_site_registry_entities(),
+                    db_description="IntegrityCMS Multi-Site Slotted Router MFDB",
+                    schema_version="1.0.0",
+                    author="Elton Boehnen",
+                    mfdb_version="1.40",
+                )
+                mfdb_core_enable_ref_integrity(self.manifest_path)
+            self._seed_registry_rows_unlocked()
+
+        recovery_fallback = False
+        try:
+            active_paths = self.resolve_active_paths()
+            bootstrap_cms(active_paths)
+            self.recovery_notice = ""
+        except (OSError, ValueError) as exc:
+            active_paths = self._fallback_internal1_paths(exc)
+            recovery_fallback = True
+        self._mark_slot_initialized(active_paths.site_key)
+        errors = mfdb_core_deep_verify(self.manifest_path)
+        return {
+            "manifest_path": self.manifest_path,
+            "migrated_legacy": migrated,
+            "active_site_key": active_paths.site_key,
+            "recovery_fallback": recovery_fallback,
+            "verify_errors": errors,
+        }
+
+    @staticmethod
+    def _slot_manifest_exists(data_dir_str: str) -> bool:
+        cleaned = data_dir_str.strip()
+        if not cleaned:
+            return False
+        try:
+            return (Path(cleaned) / "site_master" / "105a.mfdb.bejson").exists()
+        except OSError:
+            return False
+
+    def mark_slot_initialized(self, slot_key: str) -> None:
+        now = _utc_now()
+        with self._registry_lock():
+            for row in self._load_records("SiteSlot"):
+                if row.get("slot_key") == slot_key:
+                    mfdb_core_update_entity_record_105(
+                        self.manifest_path, "SiteSlot", row["record_uuid"], "slot_is_initialized", True
+                    )
+                    mfdb_core_update_entity_record_105(
+                        self.manifest_path, "SiteSlot", row["record_uuid"], "slot_last_opened_at", now
+                    )
+                    return
+
+    def _mark_slot_initialized(self, slot_key: str) -> None:
+        self.mark_slot_initialized(slot_key)
+
+    def get_config(self) -> Dict[str, str]:
+        if not self.base_paths.site_registry_manifest_path.exists():
+            self.bootstrap_registry()
+        return {config_row["reg_key"]: str(config_row.get("reg_value") or "") for config_row in self._load_records("SiteRegistryConfig")}
+
+    def list_slots(self, mode: Optional[str] = None) -> List[Dict[str, Any]]:
+        if not self.base_paths.site_registry_manifest_path.exists():
+            self.bootstrap_registry()
+        rows = self._load_records("SiteSlot")
+        if mode in ("internal", "external"):
+            rows = [slot_row for slot_row in rows if slot_row.get("slot_mode") == mode]
+        for slot_row in rows:
+            slot_row["slot_is_initialized"] = self._slot_manifest_exists(str(slot_row.get("slot_data_dir") or ""))
+        order_map = {slot_key: idx for idx, slot_key in enumerate(ALL_SLOT_KEYS)}
+        rows.sort(key=lambda slot_row: order_map.get(str(slot_row.get("slot_key", "")), 999))
+        return rows
+
+    def _compute_slot_dirs(self, slot_key: str, cfg: Dict[str, str]) -> Tuple[str, Path, Path]:
+        if slot_key in INTERNAL_SLOT_KEYS:
+            slot_base = self.base_paths.resolve_confined(slot_key, self.base_paths.storage_dir)
+            return "internal", slot_base / "data", slot_base / "build"
+        if slot_key in EXTERNAL_SLOT_KEYS:
+            raw_root = cfg.get("external_build_root", "").strip()
+            if not raw_root:
+                raise ValueError("External build root is not configured.")
+            ext_root = validate_external_build_root(raw_root, self.base_paths.root)
+            slot_base = self.base_paths.resolve_confined(slot_key, ext_root)
+            return "external", slot_base / "data", slot_base / "build"
+        raise ValueError(f"Unsupported site slot key: {slot_key!r}")
+
+    def resolve_slot_paths(self, slot_key: Optional[str] = None) -> CMSPaths:
+        cfg = self.get_config()
+        target_key = (slot_key or cfg.get("active_site_key") or "internal1").strip()
+        mode, data_dir, build_dir = self._compute_slot_dirs(target_key, cfg)
+        return self.base_paths.with_slot(target_key, mode, data_dir, build_dir)
+
+    def resolve_active_paths(self) -> CMSPaths:
+        return self.resolve_slot_paths(None)
+
+    def _rebind_preview(self, preview_manager: Optional[Any], target_paths: CMSPaths) -> None:
+        if preview_manager is None:
+            return
+        if hasattr(preview_manager, "stop"):
+            preview_manager.stop()
+        if hasattr(preview_manager, "paths"):
+            preview_manager.paths = target_paths
+
+    @contextmanager
+    def _acquire_slot_lock(self, current_paths: Optional[CMSPaths], operation_name: str) -> Iterator[None]:
+        if current_paths is None:
+            yield
+            return
+        with acquire_operation_lock(current_paths, operation_name=operation_name):
+            yield
+
+    def _fallback_internal1_paths(self, reason: Exception) -> CMSPaths:
+        self.recovery_notice = (
+            f"External build root unavailable ({reason}); booted in recovery mode on internal1. "
+            "Visit /build-config to restore."
+        )
+        LOGGER.warning("%s", self.recovery_notice)
+        slot_base = self.base_paths.resolve_confined("internal1", self.base_paths.storage_dir)
+        fallback_paths = self.base_paths.with_slot("internal1", "internal", slot_base / "data", slot_base / "build")
+        bootstrap_cms(fallback_paths)
+        return fallback_paths
+
+    def resolve_startup_paths(self) -> CMSPaths:
+        if self.recovery_notice:
+            slot_base = self.base_paths.resolve_confined("internal1", self.base_paths.storage_dir)
+            return self.base_paths.with_slot("internal1", "internal", slot_base / "data", slot_base / "build")
+        try:
+            paths = self.resolve_active_paths()
+            self.recovery_notice = ""
+            return paths
+        except (OSError, ValueError) as exc:
+            return self._fallback_internal1_paths(exc)
+
+    def _commit_slot_switch(self, target_key: str, mode: str, data_dir: Path, build_dir: Path) -> None:
+        with self._registry_lock():
+            self._set_config_unlocked("active_site_key", target_key)
+            self._set_config_unlocked("build_mode", mode)
+            now = _utc_now()
+            for row in self._load_records("SiteSlot"):
+                if row.get("slot_key") == target_key:
+                    mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_data_dir", str(data_dir))
+                    mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_build_dir", str(build_dir))
+                    mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_is_initialized", True)
+                    mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_last_opened_at", now)
+                    break
+
+    def switch_active_slot(
+        self,
+        slot_key: str,
+        current_paths: Optional[CMSPaths] = None,
+        preview_manager: Optional[Any] = None,
+    ) -> CMSPaths:
+        """Switch active site slot atomically under operation lock, bootstrap its MFDB, and rebind preview."""
+        with self._acquire_slot_lock(current_paths, "site_switch"):
+            target_key = slot_key.strip()
+            cfg = self.get_config()
+            mode, data_dir, build_dir = self._compute_slot_dirs(target_key, cfg)
+            target_paths = self.base_paths.with_slot(target_key, mode, data_dir, build_dir)
+            bootstrap_cms(target_paths)
+            self._commit_slot_switch(target_key, mode, data_dir, build_dir)
+            self.recovery_notice = ""
+            self._rebind_preview(preview_manager, target_paths)
+            return target_paths
+
+    def _persist_external_slots(self, ext_root: Path) -> None:
+        with self._registry_lock():
+            self._set_config_unlocked("build_mode", "external")
+            self._set_config_unlocked("external_build_root", str(ext_root))
+            for row in self._load_records("SiteSlot"):
+                key = str(row.get("slot_key", ""))
+                if key not in EXTERNAL_SLOT_KEYS:
+                    continue
+                slot_base = self.base_paths.resolve_confined(key, ext_root)
+                d_dir = slot_base / "data"
+                b_dir = slot_base / "build"
+                is_init = (d_dir / "site_master" / "105a.mfdb.bejson").exists()
+                mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_data_dir", str(d_dir))
+                mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_build_dir", str(b_dir))
+                mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_is_initialized", is_init)
+
+    def configure_build_mode(
+        self,
+        build_mode: str,
+        external_build_root: str = "",
+        current_paths: Optional[CMSPaths] = None,
+        preview_manager: Optional[Any] = None,
+    ) -> CMSPaths:
+        """Set Internal or External build mode (with EXTERNAL_BUILD_ROOT) atomically under operation lock."""
+        mode = build_mode.strip().lower()
+        if mode not in ("internal", "external"):
+            raise ValueError(f"Invalid build mode: {build_mode!r}")
+
+        with self._acquire_slot_lock(current_paths, "build_mode_switch"):
+            cfg = self.get_config()
+            current_key = cfg.get("active_site_key", "internal1")
+            if mode == "external":
+                ext_root = validate_external_build_root(external_build_root, self.base_paths.root)
+                ext_root.mkdir(parents=True, exist_ok=True)
+                self._persist_external_slots(ext_root)
+                next_key = current_key if current_key in EXTERNAL_SLOT_KEYS else "external1"
+                return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
+
+            with self._registry_lock():
+                self._set_config_unlocked("build_mode", "internal")
+            next_key = current_key if current_key in INTERNAL_SLOT_KEYS else "internal1"
+            return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
+
+    def rename_slot(self, slot_key: str, new_label: str) -> Dict[str, Any]:
+        """Update human-friendly display label for one of the fixed 5+5 slots."""
+        cleaned = new_label.strip()
+        if not cleaned:
+            raise ValueError("Slot label cannot be empty.")
+        if slot_key not in ALL_SLOT_KEYS:
+            raise ValueError(f"Unknown site slot key: {slot_key!r}")
+        with self._registry_lock():
+            for row in self._load_records("SiteSlot"):
+                if row.get("slot_key") == slot_key:
+                    mfdb_core_update_entity_record_105(self.manifest_path, "SiteSlot", row["record_uuid"], "slot_label", cleaned)
+                    return {"slot_key": slot_key, "slot_label": cleaned}
+        raise ValueError(f"Slot record not found: {slot_key!r}")
+
+    def get_shell_context(self, active_paths: Optional[CMSPaths] = None) -> Dict[str, Any]:
+        """Return active slot + mode slot options for the Admin Shell sidebar combo box."""
+        cfg = self.get_config()
+        mode = active_paths.build_mode if active_paths is not None else cfg.get("build_mode", "internal")
+        active_key = active_paths.site_key if active_paths is not None else cfg.get("active_site_key", "internal1")
+        return {
+            "active_site_key": active_key,
+            "build_mode": mode,
+            "external_build_root": cfg.get("external_build_root", ""),
+            "mode_slots": self.list_slots(mode=mode),
+        }

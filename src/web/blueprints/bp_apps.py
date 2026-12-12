@@ -1,0 +1,61 @@
+"""
+Tier 5 Blueprint: Standalone HTML5 Applications
+(/apps-admin, /apps-admin/upload, /apps-admin/delete/<uuid>).
+"""
+
+from __future__ import annotations
+
+import html
+from flask import Blueprint, current_app, redirect, request
+
+from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.services.svc_apps import StandaloneAppsService
+from src.services.svc_lifecycle import get_dashboard_summary
+
+bp_apps = Blueprint("bp_apps", __name__)
+
+
+@bp_apps.route("/apps-admin")
+def apps_index():
+    paths = current_app.config["CMS_PATHS"]
+    apps = StandaloneAppsService(paths).list_apps()
+    rows_html = "".join(
+        f"<tr><td><div class='row-actions'><form method='post' action='/apps-admin/delete/{html.escape(app_record['record_uuid'])}' style='margin:0;'>{csrf_input()}"
+        f"<button class='btn' type='submit'>Delete</button></form></div></td>"
+        f"<td>{html.escape(app_record.get('app_name') or '')}</td>"
+        f"<td>{html.escape(app_record.get('app_slug') or '')}</td></tr>"
+        for app_record in apps
+    )
+    body = (
+        '<div class="card"><h2>Upload Standalone HTML5 App</h2>'
+        '<form method="post" action="/apps-admin/upload" enctype="multipart/form-data">' + csrf_input() + ''
+        '<label>App Name</label><input type="text" name="app_name" required>'
+        '<label>Description</label><input type="text" name="app_description">'
+        '<label>HTML or ZIP Bundle</label><input type="file" name="file" required>'
+        '<button class="btn btn-red" type="submit">Upload App</button></form></div>'
+        f'<div class="card">{render_scroll_table(["Actions", "Name", "Slug"], rows_html, empty_message="No standalone apps uploaded.")}</div>'
+    )
+    return render_admin_shell("Standalone Apps", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Standalone Apps")
+
+
+@bp_apps.route("/apps-admin/upload", methods=["POST"])
+def apps_upload():
+    paths = current_app.config["CMS_PATHS"]
+    uploaded_file = request.files.get("file")
+    name = request.form.get("app_name", "").strip()
+    if uploaded_file and uploaded_file.filename and name:
+        StandaloneAppsService(paths).upload_app_bundle(
+            app_name=name,
+            raw_bytes=uploaded_file.read(),
+            filename=uploaded_file.filename,
+            description=request.form.get("app_description", ""),
+            entry_file=request.form.get("app_entry_file", "index.html"),
+        )
+    return redirect("/apps-admin")
+
+
+@bp_apps.route("/apps-admin/delete/<app_uuid>", methods=["POST"])
+def apps_delete(app_uuid: str):
+    paths = current_app.config["CMS_PATHS"]
+    StandaloneAppsService(paths).delete_app(app_uuid)
+    return redirect("/apps-admin")

@@ -1,0 +1,15 @@
+/* BECSS Tri-Color Dark Theme Tokens for IntegrityCMS (v4) */
+:root {
+  --bg-canvas: #060606;
+  --bg-surface: #0E0E10;
+  --bg-surface-elevated: #161618;
+  --fg-primary: #FFFFFF;
+  --fg-secondary: #D4D4D8;
+  --fg-muted: #8E8E93;
+  --border-color: #242428;
+  --border-strong: #3C3C42;
+  --accent-red: #DE2626;
+  --accent-red-fg: #FFFFFF;
+  --radius-main: 0px;
+  color-scheme: dark;
+}

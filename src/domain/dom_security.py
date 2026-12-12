@@ -1,0 +1,303 @@
+"""
+Tier 3 Domain: Security Validation, Sanitization & Allowlists.
+Centralizes template allowlisting, strict slug sanitization, URL scheme validation,
+parser-based HTML sanitization (XSS defense), safe integer parsing, and external build root validation.
+Zero Flask imports permitted in this module.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any, List, Optional, Tuple
+from urllib.parse import urlparse
+
+ALLOWED_TEMPLATES = frozenset(
+    {
+        "scaffold_master_index.html",
+        "scaffold_feed.html",
+        "scaffold_category_feed.html",
+        "scaffold_blog_post.html",
+        "scaffold_content_page.html",
+        "scaffold_document.html",
+        "scaffold_consolidated_ebook.html",
+        "scaffold_project_showcase.html",
+        "scaffold_image_feed.html",
+        "scaffold_image_lightbox.html",
+        "scaffold_media_grid.html",
+        "scaffold_author_profile.html",
+        "scaffold_home_bulletin.html",
+        "scaffold_404.html",
+        "skeletons/editorial/feed.html",
+        "skeletons/editorial/page.html",
+        "skeletons/documentation/feed.html",
+        "skeletons/documentation/page.html",
+        "skeletons/portfolio/feed.html",
+        "skeletons/portfolio/page.html",
+        "skeletons/video_hub/feed.html",
+        "skeletons/video_hub/page.html",
+        "skeletons/apps/feed.html",
+        "skeletons/apps/page.html",
+    }
+)
+
+ALLOWED_SITE_CONFIG_KEYS = frozenset(
+    {
+        "site_title",
+        "site_description",
+        "site_creator",
+        "base_url",
+        "og_image_mode",
+        "robots_policy",
+        "theme_pack",
+    }
+)
+
+ALLOWED_SKELETON_SLOT_KEYS = frozenset(
+    {
+        "home_slot",
+        "article_slot",
+        "category_slot",
+        "projects_slot",
+    }
+)
+
+_FORBIDDEN_EXTERNAL_SUBTREES = tuple(
+    Path(forbidden_path)
+    for forbidden_path in (
+        "/apex",
+        "/bin",
+        "/boot",
+        "/dev",
+        "/etc",
+        "/lib",
+        "/lib64",
+        "/odm",
+        "/proc",
+        "/root",
+        "/run",
+        "/sbin",
+        "/sys",
+        "/system",
+        "/usr",
+        "/var",
+        "/vendor",
+    )
+)
+
+_SENSITIVE_DIR_NAMES = frozenset({".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config"})
+
+_ALLOWED_HTML_TAGS = frozenset(
+    {
+        "p",
+        "br",
+        "hr",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "ul",
+        "ol",
+        "li",
+        "blockquote",
+        "pre",
+        "code",
+        "em",
+        "strong",
+        "b",
+        "i",
+        "u",
+        "s",
+        "sub",
+        "sup",
+        "a",
+        "img",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "th",
+        "td",
+        "div",
+        "span",
+        "figure",
+        "figcaption",
+        "dl",
+        "dt",
+        "dd",
+    }
+)
+
+_VOID_HTML_TAGS = frozenset({"br", "hr", "img"})
+_DROP_CONTENT_TAGS = frozenset({"script", "style", "iframe", "object", "embed", "svg", "math"})
+_ALLOWED_HTML_ATTRS = frozenset({"href", "src", "alt", "title", "class", "id", "colspan", "rowspan"})
+
+_SLUG_CLEAN_RE = re.compile(r"[^a-z0-9]+")
+
+
+class _AllowlistHTMLSanitizer(HTMLParser):
+    """Stdlib HTMLParser allowlist sanitizer that drops executable tags and unsafe attributes."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self._chunks: List[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
+        tag_l = tag.lower()
+        if tag_l in _DROP_CONTENT_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth > 0 or tag_l not in _ALLOWED_HTML_TAGS:
+            return
+        attr_str = self._format_attrs(attrs)
+        self._chunks.append(f"<{tag_l}{attr_str}>")
+
+    def handle_startendtag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
+        tag_l = tag.lower()
+        if self._skip_depth > 0 or tag_l not in _ALLOWED_HTML_TAGS:
+            return
+        attr_str = self._format_attrs(attrs)
+        self._chunks.append(f"<{tag_l}{attr_str}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if tag_l in _DROP_CONTENT_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth > 0 or tag_l not in _ALLOWED_HTML_TAGS or tag_l in _VOID_HTML_TAGS:
+            return
+        self._chunks.append(f"</{tag_l}>")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0:
+            self._chunks.append(html.escape(data, quote=False))
+
+    def handle_entityref(self, name: str) -> None:
+        if self._skip_depth == 0:
+            self._chunks.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if self._skip_depth == 0:
+            self._chunks.append(f"&#{name};")
+
+    def _format_attrs(self, attrs: List[Tuple[str, Any]]) -> str:
+        parts: List[str] = []
+        for raw_key, raw_val in attrs:
+            key = (raw_key or "").lower()
+            if key not in _ALLOWED_HTML_ATTRS:
+                continue
+            val = "" if raw_val is None else str(raw_val)
+            if key in ("href", "src"):
+                val = sanitize_url(val, allow_relative=True, default="#")
+            parts.append(f' {key}="{html.escape(val, quote=True)}"')
+        return "".join(parts)
+
+    def get_html(self) -> str:
+        return "".join(self._chunks)
+
+
+def sanitize_slug(raw: Any, fallback: str = "item") -> str:
+    """Strictly normalize any identifier into a path-safe ASCII slug [a-z0-9-]+."""
+    cleaned = _SLUG_CLEAN_RE.sub("-", str(raw or "").strip().lower()).strip("-")
+    return cleaned or fallback
+
+
+def validate_template_name(template_name: str) -> str:
+    """Ensure template_name is in the canonical 19-template allowlist."""
+    cleaned = (template_name or "").strip()
+    if cleaned not in ALLOWED_TEMPLATES:
+        raise ValueError(f"Disallowed or unknown template: {template_name!r}")
+    return cleaned
+
+
+def _is_within(candidate: Path, ancestor: Path) -> bool:
+    return candidate == ancestor or ancestor in candidate.parents
+
+
+def validate_external_build_root(raw_path: str, cms_root: Path) -> Path:
+    """Validate and resolve a user-supplied EXTERNAL_BUILD_ROOT path safely."""
+    cleaned = str(raw_path or "").strip()
+    if not cleaned or "\x00" in cleaned:
+        raise ValueError("External build root path is required.")
+
+    candidate = Path(cleaned).expanduser()
+    if not candidate.is_absolute():
+        raise ValueError("External build root must be an absolute path.")
+
+    resolved = candidate.resolve()
+    forbidden_roots = {sys_dir for sys_dir in _FORBIDDEN_EXTERNAL_SUBTREES} | {
+        sys_dir.resolve() for sys_dir in _FORBIDDEN_EXTERNAL_SUBTREES
+    }
+    if (
+        candidate == Path("/")
+        or resolved == Path("/")
+        or any(_is_within(candidate, sys_dir) or _is_within(resolved, sys_dir) for sys_dir in forbidden_roots)
+    ):
+        raise ValueError(f"Refusing system directory as external build root: {resolved}")
+
+    if any(part in _SENSITIVE_DIR_NAMES for part in resolved.parts):
+        raise ValueError(f"Refusing sensitive user directory as external build root: {resolved}")
+
+    cms_resolved = cms_root.resolve()
+    if _is_within(resolved, cms_resolved):
+        raise ValueError(f"External build root cannot point inside CMS application directory: {cms_resolved}")
+
+    return resolved
+
+
+def sanitize_url(url: Any, allow_relative: bool = True, default: str = "#") -> str:
+    """Allow only http://, https://, or safe relative URLs. Blocks javascript:/data:/vbscript:."""
+    raw = str(url or "").strip()
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return default
+    parsed = urlparse(raw)
+    scheme = parsed.scheme.lower()
+    if scheme in ("http", "https"):
+        return raw
+    if scheme == "" and allow_relative and not raw.startswith("//") and not raw.startswith("\\"):
+        return raw
+    return default
+
+
+def sanitize_embed_url(url: Any, default: str = "about:blank") -> str:
+    """Allow only https:// URLs for external video iframes."""
+    raw = str(url or "").strip()
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return default
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() == "https" and parsed.netloc:
+        return raw
+    return default
+
+
+def sanitize_html(raw_html: str) -> str:
+    """Sanitize HTML using an allowlist HTMLParser that strips executable tags and unsafe URIs."""
+    if not raw_html:
+        return ""
+    parser = _AllowlistHTMLSanitizer()
+    parser.feed(raw_html)
+    parser.close()
+    return parser.get_html()
+
+
+def safe_int(val: Any, default: int = 0) -> int:
+    """Parse integer form inputs safely without raising ValueError."""
+    try:
+        if val is None or str(val).strip() == "":
+            return default
+        return int(str(val).strip())
+    except (ValueError, TypeError):
+        return default
+
+_THEME_PACK_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+
+
+def sanitize_theme_pack(theme_pack: Optional[str]) -> str:
+    """Validate a theme bundle directory name under resources/themes/<name>."""
+    cleaned = (theme_pack or "default").strip().lower()
+    return cleaned if _THEME_PACK_RE.match(cleaned) else "default"

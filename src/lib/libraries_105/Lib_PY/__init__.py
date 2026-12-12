@@ -1,0 +1,1 @@
+"""BEJSON Core Python package."""

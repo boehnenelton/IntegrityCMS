@@ -1,0 +1,66 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "DocumentRecord"
+  ],
+  "Fields": [
+    {
+      "name": "doc_uuid",
+      "type": "string",
+      "field_uuid": "6e026796-99aa-4685-94c0-d520cf439df1"
+    },
+    {
+      "name": "doc_slug",
+      "type": "string",
+      "field_uuid": "0cef52b6-c92c-407b-9ade-3f88d6018f50"
+    },
+    {
+      "name": "doc_title",
+      "type": "string",
+      "field_uuid": "231f40cf-677c-4d2f-8c91-e5f7c6b4ec4c"
+    },
+    {
+      "name": "doc_format",
+      "type": "string",
+      "field_uuid": "cfaa8c09-e9bb-4782-b24c-bc991f79e976"
+    },
+    {
+      "name": "doc_toc_level",
+      "type": "integer",
+      "field_uuid": "3bab7dfb-59bd-4d21-ac7d-5209aa3ef14e"
+    },
+    {
+      "name": "doc_toc_order",
+      "type": "integer",
+      "field_uuid": "99a20fac-4740-4226-8063-3b5d4fd9a96b"
+    },
+    {
+      "name": "doc_cat_uuid_fk",
+      "type": "string",
+      "field_uuid": "4d10b48f-0030-4b75-84d5-b681865539ca",
+      "fk_target_entity": "Category",
+      "fk_on_delete": "restrict"
+    },
+    {
+      "name": "doc_parent_doc_fk",
+      "type": "string",
+      "field_uuid": "91927825-8c68-404d-84ce-2e5fe7abdd59",
+      "fk_target_entity": "DocumentRecord",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "doc_status",
+      "type": "string",
+      "field_uuid": "5aeb7d6d-ab72-48cd-a57c-53b17a035f57"
+    },
+    {
+      "name": "doc_created_at",
+      "type": "string",
+      "field_uuid": "d90e6f15-4e0b-4332-b51c-b75ae2faec6a"
+    }
+  ],
+  "Values": []
+}

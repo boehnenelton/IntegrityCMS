@@ -1,0 +1,140 @@
+"""
+Tier 4 Service: Standalone HTML5 Application Manager (Decomposed & Hardened).
+Enforces ZIP bomb limits (max files, max uncompressed bytes), symlink rejection,
+confined streaming extraction, atomic staging (no destructive overwrite on slug collision),
+and verified entry_file presence with low nesting depth.
+Zero Flask imports permitted in this module.
+"""
+
+from __future__ import annotations
+
+import io
+import shutil
+import stat
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from src.domain.dom_security import sanitize_slug
+from src.infra.inf_paths import CMSPaths
+from src.services.svc_entity_crud import EntityCRUDService
+
+MAX_ZIP_FILES = 500
+MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MiB
+_CHUNK_SIZE = 65536
+
+
+def _extract_member_stream(
+    archive: zipfile.ZipFile,
+    member: zipfile.ZipInfo,
+    target_path: Path,
+    running_bytes: int,
+    max_uncompressed_bytes: int,
+) -> int:
+    """Stream one ZIP member to target_path while enforcing the cumulative byte cap."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    with archive.open(member, "r") as src_stream, target_path.open("wb") as dst_stream:
+        while True:
+            chunk = src_stream.read(_CHUNK_SIZE)
+            if not chunk:
+                break
+            running_bytes += len(chunk)
+            if running_bytes > max_uncompressed_bytes:
+                raise ValueError(f"App ZIP exceeds maximum uncompressed size ({max_uncompressed_bytes} bytes).")
+            dst_stream.write(chunk)
+    return running_bytes
+
+
+def _extract_zip_safely(
+    paths: CMSPaths,
+    raw_bytes: bytes,
+    app_dir: Path,
+    max_files: int,
+    max_uncompressed_bytes: int,
+) -> None:
+    """Extract a ZIP archive into app_dir with symlink, file-count, and size enforcement."""
+    total_bytes = 0
+    file_count = 0
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as archive:
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            mode = (member.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ValueError(f"Symlink entries are forbidden in app ZIPs: {member.filename}")
+            file_count += 1
+            if file_count > max_files:
+                raise ValueError(f"App ZIP exceeds maximum file count ({max_files}).")
+            target_path = paths.resolve_confined(member.filename, app_dir)
+            total_bytes = _extract_member_stream(archive, member, target_path, total_bytes, max_uncompressed_bytes)
+
+
+class StandaloneAppsService:
+    """Manages StandaloneApp Format 105 records and confined HTML5 bundle directories."""
+
+    def __init__(self, paths: CMSPaths) -> None:
+        self.paths = paths
+        self.crud = EntityCRUDService(paths)
+
+    def list_apps(self) -> List[Dict[str, Any]]:
+        return self.crud.list_records("StandaloneApp")
+
+    def upload_app_bundle(
+        self,
+        app_name: str,
+        raw_bytes: bytes,
+        filename: str,
+        description: str = "",
+        entry_file: str = "index.html",
+        featured_asset_fk: Optional[str] = None,
+        max_uncompressed_bytes: int = MAX_UNCOMPRESSED_BYTES,
+        max_files: int = MAX_ZIP_FILES,
+    ) -> Dict[str, Any]:
+        app_slug = sanitize_slug(app_name)
+        clean_entry = Path(entry_file or "index.html").name
+        self.paths.standalone_apps_dir.mkdir(parents=True, exist_ok=True)
+        self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
+
+        app_dir = self.paths.resolve_confined(app_slug, self.paths.standalone_apps_dir)
+        existing_slugs = {row.get("app_slug") for row in self.list_apps()}
+        if app_slug in existing_slugs or app_dir.exists():
+            raise ValueError(f"Standalone app slug '{app_slug}' already exists. Delete it before re-uploading.")
+
+        with tempfile.TemporaryDirectory(prefix="app_stage_", dir=str(self.paths.tmp_dir)) as stage_root:
+            stage_dir = Path(stage_root) / app_slug
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            if filename.lower().endswith(".zip"):
+                _extract_zip_safely(self.paths, raw_bytes, stage_dir, max_files, max_uncompressed_bytes)
+            else:
+                if len(raw_bytes) > max_uncompressed_bytes:
+                    raise ValueError(f"App file exceeds maximum size ({max_uncompressed_bytes} bytes).")
+                self.paths.resolve_confined(clean_entry, stage_dir).write_bytes(raw_bytes)
+
+            entry_target = self.paths.resolve_confined(clean_entry, stage_dir)
+            if not entry_target.is_file():
+                raise ValueError(f"Declared entry file '{clean_entry}' not found in uploaded app bundle.")
+            shutil.move(str(stage_dir), str(app_dir))
+
+        return self.crud.create_record(
+            "StandaloneApp",
+            {
+                "app_name": app_name,
+                "app_slug": app_slug,
+                "app_description": description,
+                "app_entry_file": clean_entry,
+                "app_featured_asset_fk": featured_asset_fk,
+            },
+        )
+
+    def delete_app(self, app_uuid: str) -> bool:
+        app_record = self.crud.get_record("StandaloneApp", app_uuid)
+        if not app_record:
+            return False
+        app_slug = app_record.get("app_slug")
+        self.crud.delete_record("StandaloneApp", app_uuid)
+        if app_slug:
+            app_dir = self.paths.resolve_confined(app_slug, self.paths.standalone_apps_dir)
+            if app_dir.exists():
+                shutil.rmtree(app_dir)
+        return True

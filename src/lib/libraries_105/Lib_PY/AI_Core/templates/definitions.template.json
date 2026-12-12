@@ -1,0 +1,73 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Schema_Name": "UserPaths",
+  "Records_Type": [
+    "EnvironmentVariable"
+  ],
+  "Fields": [
+    {
+      "name": "var_name",
+      "type": "string",
+      "description": "The name of the environment variable",
+      "field_uuid": "8e9183bf-ad11-43f9-8484-1e8c5b7955d6"
+    },
+    {
+      "name": "var_value",
+      "type": "string",
+      "description": "The literal value of the variable",
+      "field_uuid": "b29a3c76-bd83-415e-ba19-c9e6443d4e41"
+    },
+    {
+      "name": "var_type",
+      "type": "string",
+      "description": "The data type: string, int, boolean, or secret",
+      "field_uuid": "e471d13e-df1a-4d05-bfa6-f1f03f59791c"
+    },
+    {
+      "name": "Type",
+      "type": "string",
+      "field_uuid": "f77dec48-a4fe-4346-8a07-c44d471ee36d"
+    },
+    {
+      "name": "Flag",
+      "type": "string",
+      "field_uuid": "74d332cb-8d82-4ce4-9e1c-c9da21097c4c"
+    },
+    {
+      "name": "Description",
+      "type": "string",
+      "field_uuid": "e57dea6d-b2f5-4489-86a6-d1ce5a96e629"
+    }
+  ],
+  "Values": [
+    [
+      "3fd0a3cb-01fd-4043-a19e-f2388ce7dff0",
+      "DEFINITIONS_FILE",
+      "/storage/emulated/0/.env/user/definitions.json",
+      "string",
+      "Path",
+      "",
+      "Canonical user non-sensitive paths and definitions store"
+    ],
+    [
+      "8007880e-fad0-4b0d-9ced-a9c84639f768",
+      "SECUREENV_FILE",
+      "/storage/emulated/0/.env/secure/secureenv_file.json",
+      "string",
+      "Path",
+      "",
+      "Canonical secure credentials environment store"
+    ],
+    [
+      "68ffa3c0-2389-42ac-9643-717aaa79a561",
+      "ADMIN_LIBRARIES_105",
+      "/storage/emulated/0/Admin/Libraries/libraries_105",
+      "string",
+      "Path",
+      "",
+      "Path to libraries_105 root"
+    ]
+  ]
+}

@@ -1,0 +1,194 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "MFDB_Version": "1.40",
+  "Network_Role": "Master",
+  "DB_Name": "site_master",
+  "DB_Description": "IntegrityCMS Integrity Era Master Database",
+  "Schema_Version": "1.0.0",
+  "Author": "Elton Boehnen",
+  "Created_At": "2026-12-11T03:30:05Z",
+  "Records_Type": [
+    "mfdb"
+  ],
+  "Fields": [
+    {
+      "name": "entity_name",
+      "type": "string",
+      "field_uuid": "9e73b500-e5ee-4a7d-80cc-6e8b5f8a0ca2"
+    },
+    {
+      "name": "file_path",
+      "type": "string",
+      "field_uuid": "ccb9dcb1-3af3-47cc-9e71-6dfb033f2572"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "field_uuid": "114058bf-76ae-43b0-8a43-dc9a1ce2942e"
+    },
+    {
+      "name": "record_count",
+      "type": "integer",
+      "field_uuid": "1986b7ec-da80-4282-be47-39f370657ec1"
+    },
+    {
+      "name": "schema_version",
+      "type": "string",
+      "field_uuid": "29f8d693-5ce1-4db5-a25f-27cf510463c6"
+    },
+    {
+      "name": "primary_key",
+      "type": "string",
+      "field_uuid": "244c902a-d89a-4fb1-abd4-f1d28ec1e955"
+    }
+  ],
+  "Values": [
+    [
+      "ce8ed1e4-1386-41a5-b2c4-2318a73748b5",
+      "SiteConfig",
+      "data/siteconfig.105.bejson",
+      "Global site identity, theme, SEO, and runtime settings",
+      19,
+      "1.0",
+      "sys_key"
+    ],
+    [
+      "b32cfa2b-6cbb-4a5d-81ae-a3747dd2cb4d",
+      "ArchetypeRegistry",
+      "data/archetyperegistry.105.bejson",
+      "Installed and toggleable MTV archetypes",
+      5,
+      "1.0",
+      "arch_id"
+    ],
+    [
+      "73cf71ec-b9eb-4c88-ac67-56081f658822",
+      "MediaAsset",
+      "data/mediaasset.105.bejson",
+      "Deduplicated media assets and brand default backdrops",
+      3,
+      "1.0",
+      "asset_uuid"
+    ],
+    [
+      "23ec780e-ac9f-40fd-961a-da2db78e99bb",
+      "Category",
+      "data/category.105.bejson",
+      "Hierarchical site taxonomy categories",
+      0,
+      "1.0",
+      "cat_uuid"
+    ],
+    [
+      "3f1d7ebf-ee17-44a6-a094-3b0b9b579b45",
+      "AuthorProfile",
+      "data/authorprofile.105.bejson",
+      "Site authors and contributor bios",
+      0,
+      "1.0",
+      "author_uuid"
+    ],
+    [
+      "d17d5d50-28e2-4868-b004-0c95cee28b0e",
+      "NavLink",
+      "data/navlink.105.bejson",
+      "Header and footer navigation links",
+      0,
+      "1.0",
+      "nav_uuid"
+    ],
+    [
+      "f8cc5143-99de-4fbb-afd0-ddb7cc688a82",
+      "SocialLink",
+      "data/sociallink.105.bejson",
+      "Social media links",
+      0,
+      "1.0",
+      "social_uuid"
+    ],
+    [
+      "e648c3f8-7f15-4e6d-8203-3addacb9bb40",
+      "AdUnit",
+      "data/adunit.105.bejson",
+      "Zone-scoped advertisement or promo banners",
+      0,
+      "1.0",
+      "ad_uuid"
+    ],
+    [
+      "71284cf7-ca3f-496f-b1f0-600b8ac3a70e",
+      "ExternalConfig",
+      "data/externalconfig.105.bejson",
+      "External service integration config and vault pointers",
+      0,
+      "1.0",
+      "config_key"
+    ],
+    [
+      "d51c4a73-2d0b-4fc6-8f2f-241af79d2177",
+      "ProjectShowcase",
+      "data/projectshowcase.105.bejson",
+      "Portfolio project showcases and GitHub metadata",
+      0,
+      "1.0",
+      "project_uuid"
+    ],
+    [
+      "62910493-fbc0-43e2-8324-e71beade3421",
+      "PageRecord",
+      "data/pagerecord.105.bejson",
+      "Editorial blog posts, pages, and articles",
+      0,
+      "1.0",
+      "page_uuid"
+    ],
+    [
+      "785e0fb5-f6e7-4440-9f3a-91d61043bb1b",
+      "DocumentRecord",
+      "data/documentrecord.105.bejson",
+      "Technical documentation pages and e-book chapters",
+      0,
+      "1.0",
+      "doc_uuid"
+    ],
+    [
+      "a6746f43-db82-4c72-bc6f-7ded65f5c7b1",
+      "SpecificationMetadata",
+      "data/specificationmetadata.105.bejson",
+      "Formal specification metadata cascaded to DocumentRecord",
+      0,
+      "1.0",
+      "spec_uuid"
+    ],
+    [
+      "982b1537-6cb3-44ed-9f35-d4e9636a700d",
+      "ExternalMedia",
+      "data/externalmedia.105.bejson",
+      "Video hub external streaming media records",
+      0,
+      "1.0",
+      "extmedia_uuid"
+    ],
+    [
+      "275b9665-3359-4e4a-adcb-e76fc08d6f91",
+      "MediaPlaylist",
+      "data/mediaplaylist.105.bejson",
+      "Curated playlists referencing ExternalMedia UUIDs",
+      0,
+      "1.0",
+      "playlist_uuid"
+    ],
+    [
+      "23e216ef-cdcf-4345-a363-d763deaaabc8",
+      "StandaloneApp",
+      "data/standaloneapp.105.bejson",
+      "Standalone HTML5 web applications",
+      0,
+      "1.0",
+      "app_uuid"
+    ]
+  ],
+  "Ref_Integrity": "true"
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ THEME_DEFAULT }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ FEED_TITLE }} | {{ SITE_TITLE }}</title>
+  <meta name="description" content="{{ META_DESCRIPTION }}">
+  <link rel="stylesheet" href="{{ REL_PREFIX }}style.css">
+  <script defer src="{{ REL_PREFIX }}becss-site.js"></script>
+</head>
+<body>
+  <a class="becss-skip" href="#becss-main">Skip</a>
+  <header class="becss-topbar">
+    <div class="becss-topbar__inner">
+      <div class="becss-topbar__left">
+        <button type="button" class="becss-topbar__menu-btn" data-becss-menu-toggle aria-expanded="false" aria-controls="becss-drawer" aria-label="Menu">
+          <span class="becss-topbar__menu-icon" aria-hidden="true">
+            <span class="becss-topbar__menu-bar"></span>
+            <span class="becss-topbar__menu-bar"></span>
+            <span class="becss-topbar__menu-bar"></span>
+          </span>
+        </button>
+        <a class="becss-topbar__brand" href="{{ REL_PREFIX }}index.html"><span class="becss-topbar__brand-mark" aria-hidden="true"></span>{{ SITE_TITLE }}</a>
+      </div>
+      <nav class="becss-topbar__nav" aria-label="Primary">{{ NAV_LINKS }}</nav>
+      <div class="becss-topbar__actions">
+        <button type="button" class="becss-topbar__theme-btn" data-becss-theme-toggle aria-label="Theme">
+          <span class="becss-topbar__theme-dot" aria-hidden="true"></span>
+          <span data-becss-theme-label>DARK</span>
+        </button>
+      </div>
+    </div>
+  </header>
+  <div class="becss-drawer-backdrop" data-becss-drawer-backdrop></div>
+  <aside id="becss-drawer" class="becss-drawer" aria-hidden="true" aria-label="Menu">
+    <div class="becss-drawer__header">
+      <span class="becss-drawer__title">Menu</span>
+      <button type="button" class="becss-drawer__close" data-becss-drawer-close aria-label="Close">X</button>
+    </div>
+    <nav class="becss-drawer__nav" aria-label="Mobile">{{ NAV_LINKS }}</nav>
+    <div class="becss-drawer__footer">
+      <span class="becss-drawer__label">Palette</span>
+      <div class="becss-palette-switch" role="group" aria-label="Theme">
+        <button type="button" class="becss-palette-switch__btn" data-becss-set-theme="light" aria-pressed="false">Light</button>
+        <button type="button" class="becss-palette-switch__btn" data-becss-set-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </aside>
+  <div class="becss-shell">
+    {{ AD_HEADER }}
+    <main id="becss-main" class="becss-main">
+      <div class="becss-page-header">
+        <h1 class="becss-page-header__title">{{ FEED_TITLE }}</h1>
+      </div>
+      <section class="becss-grid">{{ PROJECT_CARDS }}</section>
+    </main>
+    {{ AD_FOOTER }}
+  </div>
+  <footer class="becss-footer">
+    <div class="becss-footer__inner">
+      <span class="becss-footer__brand">{{ SITE_TITLE }}</span>
+      <div class="becss-footer__links">{{ SOCIAL_LINKS }}</div>
+    </div>
+  </footer>
+</body>
+</html>

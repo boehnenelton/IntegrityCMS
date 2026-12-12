@@ -1,0 +1,93 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "AIGlobalConfig"
+  ],
+  "Fields": [
+    {
+      "name": "setting_key",
+      "type": "string",
+      "field_uuid": "5967965b-b304-408c-9492-a5fbe19012db"
+    },
+    {
+      "name": "setting_value_json",
+      "type": "string",
+      "field_uuid": "46cdfb74-b0f2-4c33-bf48-bd1fe32abfd4"
+    },
+    {
+      "name": "setting_type_label",
+      "type": "string",
+      "field_uuid": "9c5eb771-94ac-4575-b01d-963453d84d0e"
+    }
+  ],
+  "Values": [
+    [
+      "ea75c223-ac15-47b0-806d-b6855f601e33",
+      "tooling_enabled",
+      "false",
+      "bool"
+    ],
+    [
+      "0041be52-e6bc-41d1-bb7f-ce755b2a2f39",
+      "active_tooling_system",
+      "\"interactions_tools\"",
+      "str"
+    ],
+    [
+      "132116d6-e671-45eb-a62e-829b58e2e2e3",
+      "default_provider",
+      "\"geminirest\"",
+      "str"
+    ],
+    [
+      "b3ec2500-7bf7-4169-809a-c0900bafd4fc",
+      "default_model",
+      "\"gemini-3.8-flash\"",
+      "str"
+    ],
+    [
+      "21a1ac40-ac03-49e7-ae47-9773d84ae013",
+      "max_tool_roundtrips",
+      "5",
+      "int"
+    ],
+    [
+      "aeea2310-b5e9-48e3-b711-e63dd8da1fcb",
+      "stdout_routing",
+      "false",
+      "bool"
+    ],
+    [
+      "2b1b0aea-8c49-483e-8e05-dc986c013e18",
+      "global_pre_parser_enabled",
+      "true",
+      "bool"
+    ],
+    [
+      "792264d0-0f17-45ac-aa39-f32bf0cab70a",
+      "global_post_parser_enabled",
+      "true",
+      "bool"
+    ],
+    [
+      "9cb5bb56-dc04-45c8-b2c4-b575cc3f7169",
+      "extension_parser_enabled",
+      "false",
+      "bool"
+    ],
+    [
+      "4d319293-b4b3-4b7f-97bc-7683f4589053",
+      "renderer_enabled",
+      "true",
+      "bool"
+    ],
+    [
+      "be3f81fc-75ba-45bd-a41d-fcf1329206ba",
+      "active_renderer",
+      "\"profile_modular_renderer\"",
+      "str"
+    ]
+  ]
+}

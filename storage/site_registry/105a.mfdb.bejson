@@ -1,0 +1,68 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "MFDB_Version": "1.40",
+  "Network_Role": "Master",
+  "DB_Name": "site_registry",
+  "DB_Description": "IntegrityCMS Multi-Site Slotted Router MFDB",
+  "Schema_Version": "1.0.0",
+  "Author": "Elton Boehnen",
+  "Created_At": "2026-12-12T00:43:53Z",
+  "Records_Type": [
+    "mfdb"
+  ],
+  "Fields": [
+    {
+      "name": "entity_name",
+      "type": "string",
+      "field_uuid": "206929a4-e24a-4d4b-b5c9-73da3775a1f8"
+    },
+    {
+      "name": "file_path",
+      "type": "string",
+      "field_uuid": "8000e3e2-b085-43ae-b23d-147c3f9d4396"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "field_uuid": "f562c034-7d3e-4855-9e2b-3daa35f2a9c1"
+    },
+    {
+      "name": "record_count",
+      "type": "integer",
+      "field_uuid": "69567fa2-8fc6-4238-9dab-557accbcb525"
+    },
+    {
+      "name": "schema_version",
+      "type": "string",
+      "field_uuid": "d1689770-f80a-4af2-85e9-b1d472bd2a55"
+    },
+    {
+      "name": "primary_key",
+      "type": "string",
+      "field_uuid": "6b920f56-9d88-49ac-9d4c-226056a7a8a3"
+    }
+  ],
+  "Values": [
+    [
+      "2b1faf14-f72e-401f-a14d-d1568185cb2a",
+      "SiteRegistryConfig",
+      "data/siteregistryconfig.bejson",
+      "Global build mode (internal/external), external root, and active site slot key",
+      3,
+      "1.0",
+      "reg_key"
+    ],
+    [
+      "5b668355-ef0f-4271-8676-feb4309db364",
+      "SiteSlot",
+      "data/siteslot.bejson",
+      "Fixed 5-slot site directory routing table for internal and external builds",
+      10,
+      "1.0",
+      "slot_key"
+    ]
+  ],
+  "Ref_Integrity": "true"
+}

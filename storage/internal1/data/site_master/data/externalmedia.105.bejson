@@ -1,0 +1,66 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "ExternalMedia"
+  ],
+  "Fields": [
+    {
+      "name": "extmedia_uuid",
+      "type": "string",
+      "field_uuid": "cfcdcff9-e439-4573-ae49-b51fa264fe10"
+    },
+    {
+      "name": "extmedia_slug",
+      "type": "string",
+      "field_uuid": "4e9bb5b3-3b07-4c78-a70e-9ad67ed80127"
+    },
+    {
+      "name": "extmedia_title",
+      "type": "string",
+      "field_uuid": "6ccd20f1-4d99-4a70-bbf7-79dfb3914299"
+    },
+    {
+      "name": "extmedia_type",
+      "type": "string",
+      "field_uuid": "81ed7d40-78ef-4c55-97a8-9d6d5590ac9f"
+    },
+    {
+      "name": "extmedia_url",
+      "type": "string",
+      "field_uuid": "df75f5de-6ff9-4c7b-bc9d-c3b06b36f397"
+    },
+    {
+      "name": "extmedia_duration_sec",
+      "type": "integer",
+      "field_uuid": "0802d04e-772c-4b76-9cc2-456fee9ad141"
+    },
+    {
+      "name": "extmedia_duration_formatted",
+      "type": "string",
+      "field_uuid": "cff27c91-bc44-48b9-953e-2722b8acaa3c"
+    },
+    {
+      "name": "extmedia_cat_uuid_fk",
+      "type": "string",
+      "field_uuid": "3226d1d6-4f04-4290-bb47-cd97a1126918",
+      "fk_target_entity": "Category",
+      "fk_on_delete": "restrict"
+    },
+    {
+      "name": "extmedia_thumb_asset_fk",
+      "type": "string",
+      "field_uuid": "b62ca7c1-ab21-4b7e-aa59-c79eb82bb761",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "extmedia_created_at",
+      "type": "string",
+      "field_uuid": "093ab0a4-d40e-451f-be47-f11b6c80b3cc"
+    }
+  ],
+  "Values": []
+}

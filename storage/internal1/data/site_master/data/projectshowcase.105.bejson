@@ -1,0 +1,76 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "ProjectShowcase"
+  ],
+  "Fields": [
+    {
+      "name": "project_uuid",
+      "type": "string",
+      "field_uuid": "dffaf731-5382-43ea-bbfe-1467aa3858ff"
+    },
+    {
+      "name": "project_slug",
+      "type": "string",
+      "field_uuid": "09aa3a47-15c0-4503-b044-58e461362416"
+    },
+    {
+      "name": "project_title",
+      "type": "string",
+      "field_uuid": "19160326-c3dc-4391-a343-5a7fc8eed4a3"
+    },
+    {
+      "name": "project_sub",
+      "type": "string",
+      "field_uuid": "a9430e28-c1ef-4f59-8d0b-77820101407d"
+    },
+    {
+      "name": "project_era",
+      "type": "string",
+      "field_uuid": "d270aba4-d75d-476f-baf6-31e268e80192"
+    },
+    {
+      "name": "project_tech_stack",
+      "type": "string",
+      "field_uuid": "3eb25216-51c0-4c28-88cc-c7b89ffe5985"
+    },
+    {
+      "name": "project_cat_uuid_fk",
+      "type": "string",
+      "field_uuid": "def65beb-a346-42e1-870d-96a822f9dc63",
+      "fk_target_entity": "Category",
+      "fk_on_delete": "restrict"
+    },
+    {
+      "name": "project_featured_asset_fk",
+      "type": "string",
+      "field_uuid": "7e126eb9-6d42-4e68-a36d-fb4e0829618e",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "project_github_url",
+      "type": "string",
+      "field_uuid": "046de5ba-7c2c-4984-8ddf-7d2be292b217"
+    },
+    {
+      "name": "project_demo_url",
+      "type": "string",
+      "field_uuid": "befa2877-6218-45d0-8d1b-0d4969978bd0"
+    },
+    {
+      "name": "project_spec_meta_json",
+      "type": "string",
+      "field_uuid": "ab1dadf1-ed24-4f14-b934-44aee9a8c9e4"
+    },
+    {
+      "name": "project_created_at",
+      "type": "string",
+      "field_uuid": "2a69ab93-c68a-4fab-b0d7-3c9d58b50ec3"
+    }
+  ],
+  "Values": []
+}

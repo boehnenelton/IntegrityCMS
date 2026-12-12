@@ -1,0 +1,46 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "SiteRegistryConfig"
+  ],
+  "Fields": [
+    {
+      "name": "reg_key",
+      "type": "string",
+      "field_uuid": "9250aef1-3290-4cdc-9520-a75f9482f3f8"
+    },
+    {
+      "name": "reg_value",
+      "type": "string",
+      "field_uuid": "5145e08d-ada2-46bc-8b3d-238aea2444af"
+    },
+    {
+      "name": "reg_updated_at",
+      "type": "string",
+      "field_uuid": "e7d58955-56bc-4557-b873-1efc32cd1421"
+    }
+  ],
+  "Values": [
+    [
+      "5f9e7906-fa56-4b6f-8599-c61b220839eb",
+      "build_mode",
+      "internal",
+      "2026-12-12T00:43:53Z"
+    ],
+    [
+      "8b27b2ca-1643-475d-bbac-1c77ee53ab16",
+      "external_build_root",
+      "",
+      "2026-12-12T00:43:53Z"
+    ],
+    [
+      "04313f11-e2f6-4157-a957-9496e3627c1e",
+      "active_site_key",
+      "internal1",
+      "2026-12-12T00:43:53Z"
+    ]
+  ]
+}

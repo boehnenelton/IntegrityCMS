@@ -1,0 +1,32 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "SocialLink"
+  ],
+  "Fields": [
+    {
+      "name": "social_uuid",
+      "type": "string",
+      "field_uuid": "4fe08730-7d93-4a89-8ddb-8841170e1f09"
+    },
+    {
+      "name": "social_platform_name",
+      "type": "string",
+      "field_uuid": "f91f4763-1208-4982-b9d9-bc0194bcc156"
+    },
+    {
+      "name": "social_target_url",
+      "type": "string",
+      "field_uuid": "58f0623e-e457-4621-bf53-f073f8ff04e5"
+    },
+    {
+      "name": "social_order",
+      "type": "integer",
+      "field_uuid": "6283214a-74b2-4914-94e5-8e4cf18b105a"
+    }
+  ],
+  "Values": []
+}

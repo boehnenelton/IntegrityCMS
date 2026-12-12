@@ -1,0 +1,163 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "SiteSlot"
+  ],
+  "Fields": [
+    {
+      "name": "slot_key",
+      "type": "string",
+      "field_uuid": "bc3b0142-431a-428f-8706-b9d26a59959d"
+    },
+    {
+      "name": "slot_label",
+      "type": "string",
+      "field_uuid": "4ea9fc44-1947-4284-966f-d9dff42bf445"
+    },
+    {
+      "name": "slot_mode",
+      "type": "string",
+      "field_uuid": "5b0a3347-8d71-4dbc-9bdd-866d4fd6a189"
+    },
+    {
+      "name": "slot_data_dir",
+      "type": "string",
+      "field_uuid": "8a691e41-480c-49b5-8f6d-9bffef72b3f7"
+    },
+    {
+      "name": "slot_build_dir",
+      "type": "string",
+      "field_uuid": "b7e4172f-318d-4f7d-bc64-d160ba44ad94"
+    },
+    {
+      "name": "slot_is_initialized",
+      "type": "boolean",
+      "field_uuid": "c0e27e62-ed08-4cef-aff3-061a5d8099b6"
+    },
+    {
+      "name": "slot_created_at",
+      "type": "string",
+      "field_uuid": "bdbd8c83-549c-4baf-b9bb-528fc50594be"
+    },
+    {
+      "name": "slot_last_opened_at",
+      "type": "string",
+      "field_uuid": "b6c93241-4702-45a3-9961-af761082851e"
+    }
+  ],
+  "Values": [
+    [
+      "25f24607-7a2b-473e-81cd-61b55b700457",
+      "internal1",
+      "Internal 1",
+      "internal",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal1/data",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal1/build",
+      true,
+      "2026-12-12T00:43:53Z",
+      "2026-12-12T21:32:32Z"
+    ],
+    [
+      "159ce82e-8ada-44cb-b4a5-c525b018a199",
+      "internal2",
+      "Internal 2",
+      "internal",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal2/data",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal2/build",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "eaaa7ee5-2161-479d-b7f1-327637517fa1",
+      "internal3",
+      "Internal 3",
+      "internal",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal3/data",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal3/build",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "6e295b37-d723-454b-8cee-7c97de6b2ae3",
+      "internal4",
+      "Internal 4",
+      "internal",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal4/data",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal4/build",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "c4473a3f-8c6f-4dc9-a27a-79870753be53",
+      "internal5",
+      "Internal 5",
+      "internal",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal5/data",
+      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal5/build",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "e6979083-5fbb-434f-ae2d-775ac569014d",
+      "external1",
+      "External 1",
+      "external",
+      "",
+      "",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "441ecd94-06d3-4b42-b036-cf147c272cf6",
+      "external2",
+      "External 2",
+      "external",
+      "",
+      "",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "e26155e8-8f63-4d92-9c0e-b8e2fc6f83d8",
+      "external3",
+      "External 3",
+      "external",
+      "",
+      "",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "54804d4d-d542-4075-b450-136fef192699",
+      "external4",
+      "External 4",
+      "external",
+      "",
+      "",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ],
+    [
+      "3afcb29e-22d5-47c1-b8ab-0a944bbd22e7",
+      "external5",
+      "External 5",
+      "external",
+      "",
+      "",
+      false,
+      "2026-12-12T00:43:53Z",
+      ""
+    ]
+  ]
+}

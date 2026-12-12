@@ -1,0 +1,40 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Records_Type": ["ScriptConfig"],
+  "Schema_Version": "1.0.0",
+  "Release_Version": 320,
+  "Fields": [
+    {
+      "name": "cfg_key",
+      "type": "string",
+      "field_uuid": "2a49c0e1-9f32-4a71-8c10-105a00000001"
+    },
+    {
+      "name": "cfg_value",
+      "type": "string",
+      "field_uuid": "2a49c0e1-9f32-4a71-8c10-105a00000002"
+    },
+    {
+      "name": "cfg_type",
+      "type": "string",
+      "field_uuid": "2a49c0e1-9f32-4a71-8c10-105a00000003"
+    },
+    {
+      "name": "cfg_description",
+      "type": "string",
+      "field_uuid": "2a49c0e1-9f32-4a71-8c10-105a00000004"
+    }
+  ],
+  "Values": [
+    ["a1050000-0000-4000-8000-000000000001", "admin_host", "127.0.0.1", "string", "Unified Flask Admin bind host"],
+    ["a1050000-0000-4000-8000-000000000002", "admin_port", "5001", "integer", "Unified Flask Admin port"],
+    ["a1050000-0000-4000-8000-000000000003", "preview_host", "127.0.0.1", "string", "Local static preview server bind host"],
+    ["a1050000-0000-4000-8000-000000000004", "preview_port", "8000", "integer", "Local static preview server port"],
+    ["a1050000-0000-4000-8000-000000000005", "default_theme", "dark", "string", "Default BECSS theme (light or dark)"],
+    ["a1050000-0000-4000-8000-000000000006", "mfdb_version", "1.40", "string", "Target MFDB version for site_master"],
+    ["a1050000-0000-4000-8000-000000000007", "prune_unused_build_assets", "true", "boolean", "Strip unreferenced images during static build"],
+    ["a1050000-0000-4000-8000-000000000008", "admin_auth_token_ref", "ENV:INTEGRITY_CMS_ADMIN_TOKEN", "string", "Optional vault/env pointer for admin auth"]
+  ]
+}

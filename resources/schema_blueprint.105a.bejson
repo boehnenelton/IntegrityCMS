@@ -1,0 +1,188 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "SchemaBlueprint"
+  ],
+  "Schema_Version": "1.0.0",
+  "Release_Version": 310,
+  "Fields": [
+    {
+      "name": "bp_entity_name",
+      "type": "string",
+      "field_uuid": "d42330e2-999d-464d-9caa-f79f716c7b09"
+    },
+    {
+      "name": "bp_primary_key",
+      "type": "string",
+      "field_uuid": "e9fd0ebe-9627-4154-9e58-2fe0217019bb"
+    },
+    {
+      "name": "bp_description",
+      "type": "string",
+      "field_uuid": "fd5d1cae-2880-488b-ae44-aedf0dbef9dd"
+    },
+    {
+      "name": "bp_file_path",
+      "type": "string",
+      "field_uuid": "2cfbfe0e-0e23-42e3-b158-0753f6f259a5"
+    },
+    {
+      "name": "bp_schema_version",
+      "type": "string",
+      "field_uuid": "28df61d5-aff6-43bc-9c05-a8ea904d9a7b"
+    },
+    {
+      "name": "bp_fields_json",
+      "type": "string",
+      "field_uuid": "fa8d7ee2-4663-47c0-886a-c24321a92a33"
+    }
+  ],
+  "Values": [
+    [
+      "06ebbea9-989c-4f91-bb46-9387428f6e96",
+      "SiteConfig",
+      "sys_key",
+      "Global site identity, theme, SEO, and runtime settings",
+      "data/siteconfig.105.bejson",
+      "1.0",
+      "[{\"name\":\"sys_key\",\"type\":\"string\",\"field_uuid\":\"95afd7d5-f511-47ef-b0f1-cf8ac05e4f61\"},{\"name\":\"sys_value\",\"type\":\"string\",\"field_uuid\":\"63c1d710-8612-47ea-83e0-335863a07da8\"},{\"name\":\"sys_group\",\"type\":\"string\",\"field_uuid\":\"bd82d2f9-c983-495a-b17d-ee925adabab8\"},{\"name\":\"sys_updated_at\",\"type\":\"string\",\"field_uuid\":\"9c7ba04e-31dd-42ec-a3d4-6deacba9ba90\"}]"
+    ],
+    [
+      "000e5e15-506e-428d-853b-06f17930a851",
+      "ArchetypeRegistry",
+      "arch_id",
+      "Installed and toggleable MTV archetypes",
+      "data/archetyperegistry.105.bejson",
+      "1.0",
+      "[{\"name\":\"arch_id\",\"type\":\"string\",\"field_uuid\":\"a32a9e02-eeeb-4e71-b712-92ad83c3956c\"},{\"name\":\"arch_name\",\"type\":\"string\",\"field_uuid\":\"d8cef053-2262-437c-a4ae-fe71293e6147\"},{\"name\":\"arch_enabled\",\"type\":\"boolean\",\"field_uuid\":\"0c4734c2-6172-4595-bdf4-1e005ae1d5c4\"},{\"name\":\"arch_route_prefix\",\"type\":\"string\",\"field_uuid\":\"e248a108-f415-4124-80e4-1d0b1c40d3dc\"},{\"name\":\"arch_manifest_path\",\"type\":\"string\",\"field_uuid\":\"10799446-258d-4d30-a3c2-f14f98ceaa7a\"}]"
+    ],
+    [
+      "0446d13a-58fe-4b6e-8a27-4477f2fbf630",
+      "MediaAsset",
+      "asset_uuid",
+      "Deduplicated media assets and brand default backdrops",
+      "data/mediaasset.105.bejson",
+      "1.0",
+      "[{\"name\":\"asset_uuid\",\"type\":\"string\",\"field_uuid\":\"d1b8c5d5-7262-46f9-8d84-13330afe47be\"},{\"name\":\"asset_filename\",\"type\":\"string\",\"field_uuid\":\"525c09e6-da5a-40ee-a50f-b43762cfdf43\"},{\"name\":\"asset_original_name\",\"type\":\"string\",\"field_uuid\":\"5dd01a9a-b7b3-4870-ab07-a27ea7fd62b2\"},{\"name\":\"asset_file_hash\",\"type\":\"string\",\"field_uuid\":\"78fb6935-fbbf-4e0c-a90d-651316cf9942\"},{\"name\":\"asset_file_size\",\"type\":\"integer\",\"field_uuid\":\"3a9315de-95b9-4e5c-a243-0aee61fc5af6\"},{\"name\":\"asset_mime_type\",\"type\":\"string\",\"field_uuid\":\"0936e35e-5853-4112-9c9a-34531568a5b1\"},{\"name\":\"asset_aspect_ratio\",\"type\":\"string\",\"field_uuid\":\"f8ae3f26-8528-4c92-af21-0c3a1a2edfec\"},{\"name\":\"asset_caption\",\"type\":\"string\",\"field_uuid\":\"16c51bd6-1a42-43a6-b86c-b348fd9702f1\"},{\"name\":\"asset_is_brand_default\",\"type\":\"boolean\",\"field_uuid\":\"21ce79a5-6495-4f0f-885f-5c9ce32f449b\"},{\"name\":\"asset_uploaded_at\",\"type\":\"string\",\"field_uuid\":\"b46d8f9e-aa9e-484c-9ea3-99b6cab4b68d\"}]"
+    ],
+    [
+      "fa4cb13f-566b-482a-921f-18d448c631b0",
+      "Category",
+      "cat_uuid",
+      "Hierarchical site taxonomy categories",
+      "data/category.105.bejson",
+      "1.0",
+      "[{\"name\":\"cat_uuid\",\"type\":\"string\",\"field_uuid\":\"1bd3089c-db74-4869-a259-e1406c84f89f\"},{\"name\":\"cat_slug\",\"type\":\"string\",\"field_uuid\":\"cd6e97b4-ffba-425c-8b16-b9d86b2a917c\"},{\"name\":\"cat_name\",\"type\":\"string\",\"field_uuid\":\"93bd4c14-b3d0-42b4-a96d-369a930cb8ed\"},{\"name\":\"cat_description\",\"type\":\"string\",\"field_uuid\":\"647fb5f7-c19a-4791-8d05-d855795c65c8\"},{\"name\":\"cat_parent_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"4f0b42a0-ef1a-4521-ad09-88e561a73c59\",\"fk_target_entity\":\"Category\",\"fk_on_delete\":\"null\"},{\"name\":\"cat_archetype_id\",\"type\":\"string\",\"field_uuid\":\"e3bfda3a-16b0-4395-8b70-39f564c85861\"},{\"name\":\"cat_order\",\"type\":\"integer\",\"field_uuid\":\"8e197532-1dc5-4d4e-b15e-39b872ed913f\"},{\"name\":\"cat_active\",\"type\":\"boolean\",\"field_uuid\":\"b8946e9b-4c51-4546-8de9-8b6a4f6478a3\"}]"
+    ],
+    [
+      "6ac2fc46-e627-4651-8352-aefb847c4253",
+      "AuthorProfile",
+      "author_uuid",
+      "Site authors and contributor bios",
+      "data/authorprofile.105.bejson",
+      "1.0",
+      "[{\"name\":\"author_uuid\",\"type\":\"string\",\"field_uuid\":\"32d12ccc-9409-49b1-b9cb-8e2be15e6f98\"},{\"name\":\"author_display_name\",\"type\":\"string\",\"field_uuid\":\"8e820abd-72e3-4b71-a36a-cba6368ad559\"},{\"name\":\"author_bio\",\"type\":\"string\",\"field_uuid\":\"1ca16f5c-8f83-43f0-bb70-508dc24368df\"},{\"name\":\"author_avatar_asset_fk\",\"type\":\"string\",\"field_uuid\":\"2d76d6b2-ce40-495b-822f-95e7fe148a1b\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"author_links_json\",\"type\":\"string\",\"field_uuid\":\"e2564d27-9708-41f3-b817-360b6b44f348\"}]"
+    ],
+    [
+      "6a163dc0-5f73-49a7-a9fd-224f1d9e79de",
+      "NavLink",
+      "nav_uuid",
+      "Header and footer navigation links",
+      "data/navlink.105.bejson",
+      "1.0",
+      "[{\"name\":\"nav_uuid\",\"type\":\"string\",\"field_uuid\":\"566f5f9a-ae8e-4704-b700-9b70bce199bb\"},{\"name\":\"nav_display_label\",\"type\":\"string\",\"field_uuid\":\"1be030a8-fe25-415e-920f-b872fb087702\"},{\"name\":\"nav_target_url\",\"type\":\"string\",\"field_uuid\":\"9ace41d1-6858-4ad9-9de8-cb78a0473d0a\"},{\"name\":\"nav_order\",\"type\":\"integer\",\"field_uuid\":\"4f4611c8-ab22-467e-b082-9b81193250a6\"},{\"name\":\"nav_zone\",\"type\":\"string\",\"field_uuid\":\"34765470-a3b0-42a0-a82e-13e83ac89ff2\"}]"
+    ],
+    [
+      "6b47e182-f960-405f-84d0-8749a6a25828",
+      "SocialLink",
+      "social_uuid",
+      "Social media links",
+      "data/sociallink.105.bejson",
+      "1.0",
+      "[{\"name\":\"social_uuid\",\"type\":\"string\",\"field_uuid\":\"4fe08730-7d93-4a89-8ddb-8841170e1f09\"},{\"name\":\"social_platform_name\",\"type\":\"string\",\"field_uuid\":\"f91f4763-1208-4982-b9d9-bc0194bcc156\"},{\"name\":\"social_target_url\",\"type\":\"string\",\"field_uuid\":\"58f0623e-e457-4621-bf53-f073f8ff04e5\"},{\"name\":\"social_order\",\"type\":\"integer\",\"field_uuid\":\"6283214a-74b2-4914-94e5-8e4cf18b105a\"}]"
+    ],
+    [
+      "ffc5ddda-7f7f-48b7-bc24-d947618ee090",
+      "AdUnit",
+      "ad_uuid",
+      "Zone-scoped advertisement or promo banners",
+      "data/adunit.105.bejson",
+      "1.0",
+      "[{\"name\":\"ad_uuid\",\"type\":\"string\",\"field_uuid\":\"718b1bdb-a145-441f-993e-cf9d6eb966bd\"},{\"name\":\"ad_name\",\"type\":\"string\",\"field_uuid\":\"276ba910-8b9a-41ac-b1df-803403ef5c91\"},{\"name\":\"ad_banner_asset_fk\",\"type\":\"string\",\"field_uuid\":\"2627802f-4158-43e9-815a-3de990f8480f\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"ad_target_url\",\"type\":\"string\",\"field_uuid\":\"b2e5af71-4781-4bf2-b793-ecc791344b91\"},{\"name\":\"ad_zone\",\"type\":\"string\",\"field_uuid\":\"22f3598e-ce77-4f94-974d-90a5e932fd9b\"},{\"name\":\"ad_active\",\"type\":\"boolean\",\"field_uuid\":\"bb93c3e6-2cc4-48b5-952c-ba223e19c207\"}]"
+    ],
+    [
+      "e063db24-0171-4682-9999-6d3ad89e8f70",
+      "ExternalConfig",
+      "config_key",
+      "External service integration config and vault pointers",
+      "data/externalconfig.105.bejson",
+      "1.0",
+      "[{\"name\":\"service_name\",\"type\":\"string\",\"field_uuid\":\"4da8927b-42a6-40f2-9e75-2a5666dbee9d\"},{\"name\":\"config_key\",\"type\":\"string\",\"field_uuid\":\"a00503cf-be5d-40c5-9efe-16840c3dc606\"},{\"name\":\"config_val\",\"type\":\"string\",\"field_uuid\":\"cc2cf6e1-6564-4bd2-981c-8920cc40fd33\"},{\"name\":\"pointer_ref\",\"type\":\"string\",\"field_uuid\":\"f4039eec-9460-471c-8929-0e2e0642cc35\"},{\"name\":\"description\",\"type\":\"string\",\"field_uuid\":\"a161a8aa-14d0-40c4-8f07-ace5ddfe5126\"}]"
+    ],
+    [
+      "c5a462f2-69f8-4d0c-808c-5ae28a5b4c71",
+      "ProjectShowcase",
+      "project_uuid",
+      "Portfolio project showcases and GitHub metadata",
+      "data/projectshowcase.105.bejson",
+      "1.0",
+      "[{\"name\":\"project_uuid\",\"type\":\"string\",\"field_uuid\":\"dffaf731-5382-43ea-bbfe-1467aa3858ff\"},{\"name\":\"project_slug\",\"type\":\"string\",\"field_uuid\":\"09aa3a47-15c0-4503-b044-58e461362416\"},{\"name\":\"project_title\",\"type\":\"string\",\"field_uuid\":\"19160326-c3dc-4391-a343-5a7fc8eed4a3\"},{\"name\":\"project_sub\",\"type\":\"string\",\"field_uuid\":\"a9430e28-c1ef-4f59-8d0b-77820101407d\"},{\"name\":\"project_era\",\"type\":\"string\",\"field_uuid\":\"d270aba4-d75d-476f-baf6-31e268e80192\"},{\"name\":\"project_tech_stack\",\"type\":\"string\",\"field_uuid\":\"3eb25216-51c0-4c28-88cc-c7b89ffe5985\"},{\"name\":\"project_cat_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"def65beb-a346-42e1-870d-96a822f9dc63\",\"fk_target_entity\":\"Category\",\"fk_on_delete\":\"restrict\"},{\"name\":\"project_featured_asset_fk\",\"type\":\"string\",\"field_uuid\":\"7e126eb9-6d42-4e68-a36d-fb4e0829618e\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"project_github_url\",\"type\":\"string\",\"field_uuid\":\"046de5ba-7c2c-4984-8ddf-7d2be292b217\"},{\"name\":\"project_demo_url\",\"type\":\"string\",\"field_uuid\":\"befa2877-6218-45d0-8d1b-0d4969978bd0\"},{\"name\":\"project_spec_meta_json\",\"type\":\"string\",\"field_uuid\":\"ab1dadf1-ed24-4f14-b934-44aee9a8c9e4\"},{\"name\":\"project_created_at\",\"type\":\"string\",\"field_uuid\":\"2a69ab93-c68a-4fab-b0d7-3c9d58b50ec3\"}]"
+    ],
+    [
+      "e096adab-9989-4e57-8b4c-d1e82e62d998",
+      "PageRecord",
+      "page_uuid",
+      "Editorial blog posts, pages, and articles",
+      "data/pagerecord.105.bejson",
+      "1.0",
+      "[{\"name\":\"page_uuid\",\"type\":\"string\",\"field_uuid\":\"3bfd7e56-42b9-4500-8f6f-623ee9e9b7ec\"},{\"name\":\"page_slug\",\"type\":\"string\",\"field_uuid\":\"1c0facfd-888a-450e-88d5-81166787193d\"},{\"name\":\"page_title\",\"type\":\"string\",\"field_uuid\":\"80fdd9c9-89ff-4f43-894a-bbf8c532437c\"},{\"name\":\"page_type\",\"type\":\"string\",\"field_uuid\":\"95c786c2-ba18-4850-a907-f2a412501977\"},{\"name\":\"page_cat_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"cd542894-c37b-482d-9f54-5cb0aecf9231\",\"fk_target_entity\":\"Category\",\"fk_on_delete\":\"restrict\"},{\"name\":\"page_author_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"a7ebbe25-7f69-4a01-8a41-614f36a84f0e\",\"fk_target_entity\":\"AuthorProfile\",\"fk_on_delete\":\"null\"},{\"name\":\"page_featured_asset_fk\",\"type\":\"string\",\"field_uuid\":\"66047208-36bc-4504-9566-4a576a08d097\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"page_project_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"f5196c9e-0a24-4ea0-9c0d-1b3eff69eccb\",\"fk_target_entity\":\"ProjectShowcase\",\"fk_on_delete\":\"null\"},{\"name\":\"page_template_key\",\"type\":\"string\",\"field_uuid\":\"1f8fba2b-8247-4692-b703-d6f54edc46e2\"},{\"name\":\"page_excerpt\",\"type\":\"string\",\"field_uuid\":\"36514cb1-4061-4a47-a8d4-58e140909bfc\"},{\"name\":\"page_topical_links_json\",\"type\":\"string\",\"field_uuid\":\"6a29e31c-3b28-4808-8e08-cf043691d5c5\"},{\"name\":\"page_featured_diagram_fk\",\"type\":\"string\",\"field_uuid\":\"e363cac9-fe4a-4144-90ac-80c6bf73493e\"},{\"name\":\"page_status\",\"type\":\"string\",\"field_uuid\":\"3c8a856e-d8b5-4331-b078-792dc16841ec\"},{\"name\":\"page_created_at\",\"type\":\"string\",\"field_uuid\":\"4ae23de6-2023-440b-b800-f1a8dc3c46bb\"},{\"name\":\"page_updated_at\",\"type\":\"string\",\"field_uuid\":\"8169a9d7-baec-4c74-b150-25b85b891829\"}]"
+    ],
+    [
+      "f5ed7be0-dd81-4c18-8e42-281d4591881f",
+      "DocumentRecord",
+      "doc_uuid",
+      "Technical documentation pages and e-book chapters",
+      "data/documentrecord.105.bejson",
+      "1.0",
+      "[{\"name\":\"doc_uuid\",\"type\":\"string\",\"field_uuid\":\"6e026796-99aa-4685-94c0-d520cf439df1\"},{\"name\":\"doc_slug\",\"type\":\"string\",\"field_uuid\":\"0cef52b6-c92c-407b-9ade-3f88d6018f50\"},{\"name\":\"doc_title\",\"type\":\"string\",\"field_uuid\":\"231f40cf-677c-4d2f-8c91-e5f7c6b4ec4c\"},{\"name\":\"doc_format\",\"type\":\"string\",\"field_uuid\":\"cfaa8c09-e9bb-4782-b24c-bc991f79e976\"},{\"name\":\"doc_toc_level\",\"type\":\"integer\",\"field_uuid\":\"3bab7dfb-59bd-4d21-ac7d-5209aa3ef14e\"},{\"name\":\"doc_toc_order\",\"type\":\"integer\",\"field_uuid\":\"99a20fac-4740-4226-8063-3b5d4fd9a96b\"},{\"name\":\"doc_cat_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"4d10b48f-0030-4b75-84d5-b681865539ca\",\"fk_target_entity\":\"Category\",\"fk_on_delete\":\"restrict\"},{\"name\":\"doc_parent_doc_fk\",\"type\":\"string\",\"field_uuid\":\"91927825-8c68-404d-84ce-2e5fe7abdd59\",\"fk_target_entity\":\"DocumentRecord\",\"fk_on_delete\":\"null\"},{\"name\":\"doc_status\",\"type\":\"string\",\"field_uuid\":\"5aeb7d6d-ab72-48cd-a57c-53b17a035f57\"},{\"name\":\"doc_created_at\",\"type\":\"string\",\"field_uuid\":\"d90e6f15-4e0b-4332-b51c-b75ae2faec6a\"}]"
+    ],
+    [
+      "4e633df9-3cf8-48c1-a609-bb07bb2b6b53",
+      "SpecificationMetadata",
+      "spec_uuid",
+      "Formal specification metadata cascaded to DocumentRecord",
+      "data/specificationmetadata.105.bejson",
+      "1.0",
+      "[{\"name\":\"spec_uuid\",\"type\":\"string\",\"field_uuid\":\"3bf9f4d0-c13c-4a01-ab6a-8bc3df804f78\"},{\"name\":\"spec_doc_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"6c200e84-580a-44c3-a65e-7affb7b82763\",\"fk_target_entity\":\"DocumentRecord\",\"fk_on_delete\":\"cascade\"},{\"name\":\"spec_version\",\"type\":\"string\",\"field_uuid\":\"ea562efb-4728-4de0-a902-7788915c1b87\"},{\"name\":\"spec_relational_id\",\"type\":\"string\",\"field_uuid\":\"23a99267-286f-492c-86db-7ad5dd09c8f5\"},{\"name\":\"spec_author\",\"type\":\"string\",\"field_uuid\":\"707b3567-2dfa-45d1-b569-4aef5ddb11e8\"},{\"name\":\"spec_release_ver\",\"type\":\"string\",\"field_uuid\":\"23b31484-d035-46a2-807b-f21ccd38e090\"}]"
+    ],
+    [
+      "edf7e77e-984f-4f58-95a1-fe9c7dfccc61",
+      "ExternalMedia",
+      "extmedia_uuid",
+      "Video hub external streaming media records",
+      "data/externalmedia.105.bejson",
+      "1.0",
+      "[{\"name\":\"extmedia_uuid\",\"type\":\"string\",\"field_uuid\":\"cfcdcff9-e439-4573-ae49-b51fa264fe10\"},{\"name\":\"extmedia_slug\",\"type\":\"string\",\"field_uuid\":\"4e9bb5b3-3b07-4c78-a70e-9ad67ed80127\"},{\"name\":\"extmedia_title\",\"type\":\"string\",\"field_uuid\":\"6ccd20f1-4d99-4a70-bbf7-79dfb3914299\"},{\"name\":\"extmedia_type\",\"type\":\"string\",\"field_uuid\":\"81ed7d40-78ef-4c55-97a8-9d6d5590ac9f\"},{\"name\":\"extmedia_url\",\"type\":\"string\",\"field_uuid\":\"df75f5de-6ff9-4c7b-bc9d-c3b06b36f397\"},{\"name\":\"extmedia_duration_sec\",\"type\":\"integer\",\"field_uuid\":\"0802d04e-772c-4b76-9cc2-456fee9ad141\"},{\"name\":\"extmedia_duration_formatted\",\"type\":\"string\",\"field_uuid\":\"cff27c91-bc44-48b9-953e-2722b8acaa3c\"},{\"name\":\"extmedia_cat_uuid_fk\",\"type\":\"string\",\"field_uuid\":\"3226d1d6-4f04-4290-bb47-cd97a1126918\",\"fk_target_entity\":\"Category\",\"fk_on_delete\":\"restrict\"},{\"name\":\"extmedia_thumb_asset_fk\",\"type\":\"string\",\"field_uuid\":\"b62ca7c1-ab21-4b7e-aa59-c79eb82bb761\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"extmedia_created_at\",\"type\":\"string\",\"field_uuid\":\"093ab0a4-d40e-451f-be47-f11b6c80b3cc\"}]"
+    ],
+    [
+      "3fd4185f-301a-49bb-9c51-fa17ccd1ffff",
+      "MediaPlaylist",
+      "playlist_uuid",
+      "Curated playlists referencing ExternalMedia UUIDs",
+      "data/mediaplaylist.105.bejson",
+      "1.0",
+      "[{\"name\":\"playlist_uuid\",\"type\":\"string\",\"field_uuid\":\"7327d72e-4012-47af-986d-cdb9e40921cc\"},{\"name\":\"playlist_slug\",\"type\":\"string\",\"field_uuid\":\"10227fd2-c529-4dab-923c-37d89759fcd8\"},{\"name\":\"playlist_title\",\"type\":\"string\",\"field_uuid\":\"1b1ca19f-4c53-44c7-9102-069484a6ba2d\"},{\"name\":\"playlist_desc\",\"type\":\"string\",\"field_uuid\":\"bea10e95-c483-4a88-a4eb-292f4dd805aa\"},{\"name\":\"playlist_extmedia_uuids_json\",\"type\":\"string\",\"field_uuid\":\"1addbb7e-4d8c-414c-8028-af1e9a12de5c\"},{\"name\":\"playlist_created_at\",\"type\":\"string\",\"field_uuid\":\"b25ce0d7-67aa-4b6c-89a5-1ec509efaec9\"}]"
+    ],
+    [
+      "6e8a9509-e960-4699-9249-eac98d9be01a",
+      "StandaloneApp",
+      "app_uuid",
+      "Standalone HTML5 web applications",
+      "data/standaloneapp.105.bejson",
+      "1.0",
+      "[{\"name\":\"app_uuid\",\"type\":\"string\",\"field_uuid\":\"3ab1df68-abbb-45c3-af59-e788001dbf17\"},{\"name\":\"app_name\",\"type\":\"string\",\"field_uuid\":\"3ed0eccf-b527-41d1-a859-08a4736a5c16\"},{\"name\":\"app_slug\",\"type\":\"string\",\"field_uuid\":\"2af00fbd-11a2-48b6-a0b6-1b6364020643\"},{\"name\":\"app_description\",\"type\":\"string\",\"field_uuid\":\"96ebb890-5679-4315-b506-9ae1769f18af\"},{\"name\":\"app_entry_file\",\"type\":\"string\",\"field_uuid\":\"a59d0837-c499-40b5-9c3a-4b6bdfda27df\"},{\"name\":\"app_featured_asset_fk\",\"type\":\"string\",\"field_uuid\":\"45e4a0f3-ca40-46d9-902e-041a4ed474e2\",\"fk_target_entity\":\"MediaAsset\",\"fk_on_delete\":\"null\"},{\"name\":\"app_created_at\",\"type\":\"string\",\"field_uuid\":\"57d23928-0f96-417e-94bb-451e6e3dbd9e\"}]"
+    ]
+  ]
+}

@@ -1,0 +1,535 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Schema_Name": "mfdb140",
+  "Schema_Version": "1.40",
+  "Schema_Description": "Standard schema for chunking single projects.",
+  "Chunk_Date": "2026-12-09",
+  "Session_Is_Mounted": false,
+  "Mount_Path": "",
+  "Package_Version": "1",
+  "Records_Type": [
+    "mfdb140"
+  ],
+  "Fields": [
+    {
+      "name": "File_Name",
+      "type": "string",
+      "field_uuid": "962cda2a-b453-49ce-b895-9902e77a9da1"
+    },
+    {
+      "name": "File_Extension",
+      "type": "string",
+      "field_uuid": "6384ffc4-1a67-46d6-ab71-3e375b03fc8a"
+    },
+    {
+      "name": "File_Content",
+      "type": "string",
+      "field_uuid": "2754d4ea-864e-47bc-81b5-44144c50a247"
+    },
+    {
+      "name": "File_Version",
+      "type": "string",
+      "field_uuid": "786089f2-22e4-4cce-b071-35f9029aacb2"
+    },
+    {
+      "name": "File_Hash",
+      "type": "string",
+      "field_uuid": "39232656-06d9-4555-9cf0-076a706b3879"
+    },
+    {
+      "name": "Relative_Path",
+      "type": "string",
+      "field_uuid": "47b59be6-aac6-4cdb-8d22-b2dbdc8d0c15"
+    },
+    {
+      "name": "Is_Binary",
+      "type": "boolean",
+      "field_uuid": "3350da73-cccc-499a-ac82-697932ba5e2a"
+    },
+    {
+      "name": "Is_Mounted",
+      "type": "boolean",
+      "field_uuid": "f10ed2d8-ead6-4152-b361-b4eedda2b8ac"
+    }
+  ],
+  "Values": [
+    [
+      "f226defc-9663-4b56-b34b-8db8ebb12078",
+      "105a.mfdb.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"105a\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"MFDB_Version\": \"1.31\",\n  \"Network_Role\": \"Master\",\n  \"DB_Name\": \"AI_Core_105_Architecture\",\n  \"DB_Description\": \"\",\n  \"Schema_Version\": \"1.0.0\",\n  \"Author\": \"Elton Boehnen\",\n  \"Created_At\": \"2026-12-09T05:32:17Z\",\n  \"Records_Type\": [\n    \"mfdb\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"entity_name\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"file_path\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"description\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"record_count\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"schema_version\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"primary_key\",\n      \"type\": \"string\"\n    }\n  ],\n  \"Values\": [\n    [\n      \"diagram_meta\",\n      \"data/diagram_meta.bejson\",\n      \"Diagram metadata and canvas properties\",\n      1,\n      \"1.0\",\n      \"diagram_uuid\"\n    ],\n    [\n      \"shape_001\",\n      \"data/shape_001.bejson\",\n      \"Shape entity 1\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_002\",\n      \"data/shape_002.bejson\",\n      \"Shape entity 2\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_003\",\n      \"data/shape_003.bejson\",\n      \"Shape entity 3\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_004\",\n      \"data/shape_004.bejson\",\n      \"Shape entity 4\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_005\",\n      \"data/shape_005.bejson\",\n      \"Shape entity 5\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_006\",\n      \"data/shape_006.bejson\",\n      \"Shape entity 6\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_007\",\n      \"data/shape_007.bejson\",\n      \"Shape entity 7\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_008\",\n      \"data/shape_008.bejson\",\n      \"Shape entity 8\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_009\",\n      \"data/shape_009.bejson\",\n      \"Shape entity 9\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_010\",\n      \"data/shape_010.bejson\",\n      \"Shape entity 10\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_011\",\n      \"data/shape_011.bejson\",\n      \"Shape entity 11\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_012\",\n      \"data/shape_012.bejson\",\n      \"Shape entity 12\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_013\",\n      \"data/shape_013.bejson\",\n      \"Shape entity 13\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_014\",\n      \"data/shape_014.bejson\",\n      \"Shape entity 14\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_015\",\n      \"data/shape_015.bejson\",\n      \"Shape entity 15\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_016\",\n      \"data/shape_016.bejson\",\n      \"Shape entity 16\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_017\",\n      \"data/shape_017.bejson\",\n      \"Shape entity 17\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"shape_018\",\n      \"data/shape_018.bejson\",\n      \"Shape entity 18\",\n      1,\n      \"1.0\",\n      \"shape_id\"\n    ],\n    [\n      \"line_001\",\n      \"data/line_001.bejson\",\n      \"Line entity 1\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_002\",\n      \"data/line_002.bejson\",\n      \"Line entity 2\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_003\",\n      \"data/line_003.bejson\",\n      \"Line entity 3\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_004\",\n      \"data/line_004.bejson\",\n      \"Line entity 4\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_005\",\n      \"data/line_005.bejson\",\n      \"Line entity 5\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_006\",\n      \"data/line_006.bejson\",\n      \"Line entity 6\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_007\",\n      \"data/line_007.bejson\",\n      \"Line entity 7\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_008\",\n      \"data/line_008.bejson\",\n      \"Line entity 8\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_009\",\n      \"data/line_009.bejson\",\n      \"Line entity 9\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_010\",\n      \"data/line_010.bejson\",\n      \"Line entity 10\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_011\",\n      \"data/line_011.bejson\",\n      \"Line entity 11\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_012\",\n      \"data/line_012.bejson\",\n      \"Line entity 12\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_013\",\n      \"data/line_013.bejson\",\n      \"Line entity 13\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_014\",\n      \"data/line_014.bejson\",\n      \"Line entity 14\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_015\",\n      \"data/line_015.bejson\",\n      \"Line entity 15\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_016\",\n      \"data/line_016.bejson\",\n      \"Line entity 16\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_017\",\n      \"data/line_017.bejson\",\n      \"Line entity 17\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_018\",\n      \"data/line_018.bejson\",\n      \"Line entity 18\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_019\",\n      \"data/line_019.bejson\",\n      \"Line entity 19\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_020\",\n      \"data/line_020.bejson\",\n      \"Line entity 20\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_021\",\n      \"data/line_021.bejson\",\n      \"Line entity 21\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_022\",\n      \"data/line_022.bejson\",\n      \"Line entity 22\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ],\n    [\n      \"line_023\",\n      \"data/line_023.bejson\",\n      \"Line entity 23\",\n      1,\n      \"1.0\",\n      \"line_id\"\n    ]\n  ]\n}",
+      "1.32",
+      "ca1a9e0a8f1deb0c9959a5e61a3f2645d7de75bd7f84f9640d6a7037d87b701a",
+      "105a.mfdb.bejson",
+      false,
+      false
+    ],
+    [
+      "c03c29f1-548d-4451-9a7e-61698f640fbd",
+      "diagram_meta.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"diagram_meta\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"diagram_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"db_name\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"anchor_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"auto_anchor\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"theme\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"canvas_mode\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"world_width\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"world_height\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"show_grid\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"next_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"next_line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"updated_at\",\n      \"type\": \"string\"\n    }\n  ],\n  \"Values\": [\n    [\n      \"2a02d6f9-23c4-470c-835c-186ceba69d95\",\n      \"AI_Core_105_Architecture\",\n      \"complex\",\n      true,\n      \"dark\",\n      1,\n      2560,\n      1440,\n      false,\n      19,\n      24,\n      \"2026-12-09T05:32:17.860Z\"\n    ]\n  ]\n}",
+      "1.32",
+      "275a63a93a8e4ce38628686ea44b7c9605c198c93be0bccaef46aeba85bcc4c6",
+      "data/diagram_meta.bejson",
+      false,
+      false
+    ],
+    [
+      "f77868e1-6c98-4d4c-9126-40af0709953f",
+      "line_001.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_001\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      1,\n      \"88b2946e-1639-4864-804d-d439969181f3\",\n      1,\n      \"E\",\n      384,\n      140,\n      4,\n      \"W\",\n      456,\n      360,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "96112bc64bdfd6648e44d2ddc816f136df199a34801e64d3fab3ff41322df4f1",
+      "data/line_001.bejson",
+      false,
+      false
+    ],
+    [
+      "f26d9e6b-c6f1-41b6-ba86-24aa0b72d0e2",
+      "line_002.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_002\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      2,\n      \"ea24d26e-b13d-42e8-b0c4-510f3034efe4\",\n      1,\n      \"E\",\n      384,\n      140,\n      5,\n      \"W\",\n      1056,\n      360,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "e0842d81d739048489b7d79afb41040c05730e51674af03a56bf57406b6c9741",
+      "data/line_002.bejson",
+      false,
+      false
+    ],
+    [
+      "28350f7c-9de5-4a74-9938-0adeb9add529",
+      "line_003.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_003\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      3,\n      \"8675b73b-532a-44b0-9165-f34197a96fc1\",\n      2,\n      \"W\",\n      896,\n      140,\n      8,\n      \"E\",\n      704,\n      600,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "fa0908e527cf7411d375aad813630ff2d32cd13351a61084e6bace8211ec6552",
+      "data/line_003.bejson",
+      false,
+      false
+    ],
+    [
+      "68ab36ff-9272-4f32-be78-b07bca263aeb",
+      "line_004.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_004\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      4,\n      \"cbf42475-b57c-4cb5-87ef-0edf58950617\",\n      4,\n      \"E\",\n      584,\n      360,\n      3,\n      \"W\",\n      1536,\n      140,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "39879dfd2e493a7f7c61b3070bfb7ca85182b9c9879c417488b67009253efc64",
+      "data/line_004.bejson",
+      false,
+      false
+    ],
+    [
+      "0885e3df-592e-40a4-83df-77d205512f23",
+      "line_005.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_005\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      5,\n      \"70b7f4e8-eb1d-47a1-9944-70d1e3cfb835\",\n      4,\n      \"E\",\n      584,\n      360,\n      5,\n      \"W\",\n      1056,\n      360,\n      \"duplex\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "cd87b75c4f202de6c1c4860aafeb197d61b248976bb502e4c7493bb2c22078f7",
+      "data/line_005.bejson",
+      false,
+      false
+    ],
+    [
+      "2795399d-da04-4090-969a-6ac7545efdf4",
+      "line_006.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_006\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      6,\n      \"640a5423-6194-4dbc-a256-ff6a72bbd135\",\n      4,\n      \"W\",\n      456,\n      360,\n      7,\n      \"E\",\n      304,\n      600,\n      \"duplex\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "7716235b21e56b9b2dbbf1fd4c8e576e89cc30cb4315a33c02d3357b2d0c64be",
+      "data/line_006.bejson",
+      false,
+      false
+    ],
+    [
+      "2ac65f52-1806-4b57-bceb-63f16a81cfdc",
+      "line_007.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_007\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      7,\n      \"128d5e9b-4fed-409a-be91-128fb37c1eff\",\n      4,\n      \"S\",\n      520,\n      392,\n      8,\n      \"N\",\n      640,\n      568,\n      \"duplex\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "369aae7ee80766bc4c837691d177f14c2ef262be87af6ced0f7027a11aefbe2d",
+      "data/line_007.bejson",
+      false,
+      false
+    ],
+    [
+      "023abff2-6ca5-4ffc-b1d2-9b9a1151bc43",
+      "line_008.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_008\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      8,\n      \"4d18fb1e-1f6f-437e-a238-c95398f18195\",\n      4,\n      \"E\",\n      584,\n      360,\n      9,\n      \"W\",\n      976,\n      600,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "fee16e64c04a37c0bedce4411e8b5347abb02c371d1a258d9241253402883c10",
+      "data/line_008.bejson",
+      false,
+      false
+    ],
+    [
+      "ee4a7d10-6568-4691-8d69-3ef7e14e1044",
+      "line_009.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_009\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      9,\n      \"ae4dce95-6b89-424c-b1e7-edaf4144b1d8\",\n      5,\n      \"E\",\n      1184,\n      360,\n      10,\n      \"W\",\n      1376,\n      600,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "6605a4cb7157fc4f37bededca27cf22970a8fbdfb051adaa720a15629e8fe797",
+      "data/line_009.bejson",
+      false,
+      false
+    ],
+    [
+      "9b01784d-bb97-4544-8549-5f18ac31239a",
+      "line_010.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_010\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      10,\n      \"8f756ee3-17b2-42e0-b28a-e1561203494c\",\n      6,\n      \"S\",\n      1720,\n      392,\n      11,\n      \"N\",\n      1840,\n      568,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "9817695270916e1a839c81231459c3ac0d00b98edbff62f8f2b877c4151dd426",
+      "data/line_010.bejson",
+      false,
+      false
+    ],
+    [
+      "0367c46e-4a95-40eb-a02f-c9f39f65d5c3",
+      "line_011.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_011\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      11,\n      \"01ff1cea-2f88-4074-96d2-3a7e37225d47\",\n      7,\n      \"S\",\n      240,\n      632,\n      12,\n      \"N\",\n      360,\n      828,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "e46da8b16900342327d3f2d120ce4be6b7c539f69dd6cadfba8ec8e640277216",
+      "data/line_011.bejson",
+      false,
+      false
+    ],
+    [
+      "f7e36a7b-9339-4bcf-a580-52f95c337b07",
+      "line_012.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_012\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      12,\n      \"71277613-bc4b-402b-9682-38cde3c8bb5d\",\n      8,\n      \"E\",\n      704,\n      600,\n      13,\n      \"W\",\n      896,\n      860,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "08888cbd676c3eb01276bfb72319bb7b2816011e904287322ca5eda4f91256f7",
+      "data/line_012.bejson",
+      false,
+      false
+    ],
+    [
+      "3dca6236-d5d8-4461-9c68-fe1d91116905",
+      "line_013.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_013\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      13,\n      \"a63784b9-ff83-4445-a9c8-1b8602653de1\",\n      9,\n      \"S\",\n      1040,\n      632,\n      13,\n      \"N\",\n      960,\n      828,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "490ebe50f7721cf65ef52b53839515186298494077bcade0f7358b691feb313e",
+      "data/line_013.bejson",
+      false,
+      false
+    ],
+    [
+      "2d473bbc-93b5-41cc-82af-cbd963d83cfc",
+      "line_014.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_014\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      14,\n      \"dad95646-bdcd-4146-b9db-66933fb68d8b\",\n      10,\n      \"S\",\n      1440,\n      632,\n      14,\n      \"N\",\n      1560,\n      828,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "970a7f1f9a696fe42e6598975faf4b035f1309667ec1180140edd332b2f85c67",
+      "data/line_014.bejson",
+      false,
+      false
+    ],
+    [
+      "2f18cd70-2d19-4b58-bc4a-70c1b02a47ad",
+      "line_015.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_015\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      15,\n      \"95f89dd5-b58b-4b77-87e0-3ca1a4b72cd8\",\n      12,\n      \"S\",\n      360,\n      892,\n      15,\n      \"N\",\n      280,\n      1088,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "52f6d650032de00592edf459d4105cf5e3354a61aba8fa68bff76dd7ba6905f8",
+      "data/line_015.bejson",
+      false,
+      false
+    ],
+    [
+      "8e317fe4-1fd8-40b3-a27c-08922205fc57",
+      "line_016.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_016\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      16,\n      \"86ec2913-519a-4ca1-a6dc-30f489723e51\",\n      13,\n      \"E\",\n      1024,\n      860,\n      14,\n      \"W\",\n      1496,\n      860,\n      \"duplex\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "1b401267f2c7b43576b7631799202b673ffc54669f54f9d6360ecbb311fbfdcd",
+      "data/line_016.bejson",
+      false,
+      false
+    ],
+    [
+      "121147ff-c184-467e-aec3-e0ab4e1d49b2",
+      "line_017.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_017\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      17,\n      \"b2cc3b92-ff86-4d22-9bba-846802e6cb3e\",\n      12,\n      \"E\",\n      424,\n      860,\n      17,\n      \"W\",\n      1216,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "04f600016dc54b1815754295b7fc87e7c6fc73e2c5f2094c63481cf0a8327f57",
+      "data/line_017.bejson",
+      false,
+      false
+    ],
+    [
+      "60d37de8-1dfc-46b3-8a6f-bf0eac7ab8a6",
+      "line_018.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_018\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      18,\n      \"19acb3eb-560b-47a9-a3e5-789bfed70dcc\",\n      13,\n      \"E\",\n      1024,\n      860,\n      17,\n      \"W\",\n      1216,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "938e1386e7ea5aa823244480c7c039472207a6fe424e61c0fc2aec991902f13e",
+      "data/line_018.bejson",
+      false,
+      false
+    ],
+    [
+      "b8ed6f69-95a6-4c52-bb71-e9374bb92de0",
+      "line_019.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_019\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      19,\n      \"93f35878-43ed-42a6-9933-e967d48a94cc\",\n      14,\n      \"W\",\n      1496,\n      860,\n      17,\n      \"E\",\n      1344,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "5605fa04a8949e3ec4a31ae4e5b42eecf991304659ed8cd6da78a35e95fbfa73",
+      "data/line_019.bejson",
+      false,
+      false
+    ],
+    [
+      "5dbe140d-68bd-4c9d-98e0-f9ffdf6d0c83",
+      "line_020.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_020\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      20,\n      \"49a2ab43-b303-4741-bcb8-c11cfe982511\",\n      15,\n      \"E\",\n      344,\n      1120,\n      16,\n      \"W\",\n      696,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "4319f8855d00a977a0aae24878598d43bd07bcce2c7c34bb4f8c1159736fbd22",
+      "data/line_020.bejson",
+      false,
+      false
+    ],
+    [
+      "de71cb24-314f-4da8-95c8-59da3da84077",
+      "line_021.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_021\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      21,\n      \"5dd6131d-7f21-401e-a1d3-4402df506c31\",\n      16,\n      \"E\",\n      824,\n      1120,\n      17,\n      \"W\",\n      1216,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "85a4726baef49ec34d77bc97b5538f16c7c56613b1604402419fc7ed48d18ca3",
+      "data/line_021.bejson",
+      false,
+      false
+    ],
+    [
+      "db71d278-34a6-474d-9d32-15d91202a7be",
+      "line_022.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_022\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      22,\n      \"08c99e91-fb1f-40cd-aba4-c4717e9b5482\",\n      17,\n      \"E\",\n      1344,\n      1120,\n      18,\n      \"W\",\n      1696,\n      1120,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "2ca1f7da3b5ccf3fd46b0ec1f67c8686586c96de144352c5216b4bd51228ec4d",
+      "data/line_022.bejson",
+      false,
+      false
+    ],
+    [
+      "e5364170-1411-4be6-b6b5-a0722ebc126e",
+      "line_023.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"line_023\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"line_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"line_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"src_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"src_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"src_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dst_anchor\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dst_x\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"dst_y\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"flow_mode\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"irremovable\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"Values\": [\n    [\n      23,\n      \"191aaa91-ad29-4b68-8a73-27c3fcf9bcb4\",\n      4,\n      \"S\",\n      520,\n      392,\n      15,\n      \"N\",\n      280,\n      1088,\n      \"directed\",\n      96,\n      false\n    ]\n  ]\n}",
+      "1.32",
+      "f5251e9e60f9f1b0d1545df131cc678d6e0df9c69c7cde90a16753a483376215",
+      "data/line_023.bejson",
+      false,
+      false
+    ],
+    [
+      "75049402-a8e9-40de-8f94-38ae794c5355",
+      "shape_001.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_001\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      1,\n      \"89be6b44-3f7e-4f34-823f-0c5fb6447516\",\n      \"rectangle\",\n      \"AI_Core __init__\",\n      \"Entry point (__init__.py v2.2.1): AI_Dispatch, AI_Dispatch_Async, exports 32 AI_Core modules\",\n      320,\n      140,\n      128,\n      64,\n      \"#DE2626\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "a1cf07b5502a5e59ecd0c164c7ef4269d7896d82841bbfdf31fdba90cf5eefc1",
+      "data/shape_001.bejson",
+      false,
+      false
+    ],
+    [
+      "598d9ecd-ce68-4a5e-b7c9-4258cc75c551",
+      "shape_002.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_002\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      2,\n      \"93215666-38e2-46c3-bb76-346e43741ae0\",\n      \"rectangle\",\n      \"Global Config\",\n      \"config_manager.py: AI_Global_Config_Manager backed by config/ai_global_config.105a.bejson\",\n      960,\n      140,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "e639f5650e42ce14ad555c54532b76e8dc60853fc9262188dfcd89b086d7a21e",
+      "data/shape_002.bejson",
+      false,
+      false
+    ],
+    [
+      "6849e3d7-741e-4b8c-b02b-5d216ca038ce",
+      "shape_003.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_003\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      3,\n      \"dd6e40fe-e457-465b-b703-429637323a61\",\n      \"rectangle\",\n      \"Models & Router\",\n      \"models.py + router.py: Resolve_Model_Identifier, ACTIVE_TEXT_MODELS_REGISTRY, provider routing\",\n      1600,\n      140,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "43ae38f6de3d7271626f1f38cff17efe1f7b7807fe5ff48bf79e2532fefa5656",
+      "data/shape_003.bejson",
+      false,
+      false
+    ],
+    [
+      "06b0f679-fd25-48d6-99e3-055ac573f438",
+      "shape_004.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_004\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      4,\n      \"7b576d64-7280-48e6-ac54-0b4eea42ba3d\",\n      \"rectangle\",\n      \"Tier1 AIDispatcher\",\n      \"dispatcher.py: Tier 1 sync/async orchestrator, tool roundtrips, pipeline gates\",\n      520,\n      360,\n      128,\n      64,\n      \"#DE2626\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "adf3957dafedc8818dfe6d4fed1ed483e31abcb2f97ae3d0e009f4dc7c19676e",
+      "data/shape_004.bejson",
+      false,
+      false
+    ],
+    [
+      "44ad207e-bff1-4ff6-b195-ed59d1be3de7",
+      "shape_005.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_005\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      5,\n      \"08c2ca85-d076-44ad-bfbb-b9ab8fedab9e\",\n      \"rectangle\",\n      \"Tier1 AITranslator\",\n      \"translator.py: Tier 1 payload & BEJSON 105 AI response normalizer\",\n      1120,\n      360,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "0e1ffd133d02854c9ad399a24839d47c3ce548607c45f326137416fb8b8ddff5",
+      "data/shape_005.bejson",
+      false,
+      false
+    ],
+    [
+      "66f375ab-f9f7-4cb5-8d28-edf35e50b163",
+      "shape_006.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_006\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      6,\n      \"93c3ff0f-9ad9-41e6-b2e4-03ee01029bf5\",\n      \"rectangle\",\n      \"Interfaces Common\",\n      \"interfaces.py, features_common.py (redact_provider_error_text), local_guard.py\",\n      1720,\n      360,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "2ab01e645abf32ae135e3a90bee08d63cd77da82561cd7b64068abfe7d015530",
+      "data/shape_006.bejson",
+      false,
+      false
+    ],
+    [
+      "c6c056a1-01d0-4962-9cb9-2ab3640eff0c",
+      "shape_007.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_007\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      7,\n      \"aabe05d1-5477-4efd-a632-9f34527e21d4\",\n      \"rectangle\",\n      \"Pre/Post Gates\",\n      \"Tier 2 Gates: preprocessor.py + postprocessor.py\",\n      240,\n      600,\n      128,\n      64,\n      \"#2A2A2A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "167abc72286a000c7c2827d35d7b579a609c81b18af68f8ba4b93066c180447b",
+      "data/shape_007.bejson",
+      false,
+      false
+    ],
+    [
+      "a44e279d-292b-4915-a723-526189be4cbc",
+      "shape_008.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_008\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      8,\n      \"12cdb076-eff0-4076-b1b3-3eb5733f7f48\",\n      \"rectangle\",\n      \"Tooling Registry\",\n      \"Tier 2 Tooling: tooling_registry.py, tooling_base.py, tooling_interactions.py\",\n      640,\n      600,\n      128,\n      64,\n      \"#2A2A2A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "a5fca77b69fe60ef466096528a5fa4d4ee8bfb3e10cc70037d2cdb5075674a3b",
+      "data/shape_008.bejson",
+      false,
+      false
+    ],
+    [
+      "bd5dba5a-6a3d-4cf4-a87d-2253ad946e03",
+      "shape_009.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_009\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      9,\n      \"e7598628-b12c-4956-ae31-5546b46ddae6\",\n      \"rectangle\",\n      \"Parser Registries\",\n      \"Tier 2 Parsers: parser_registry.py, parser_base.py, extension_parser.py\",\n      1040,\n      600,\n      128,\n      64,\n      \"#2A2A2A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "edf8c863390da06c1a31f91be01080090da580cf378a748c0437ce482f0a2e03",
+      "data/shape_009.bejson",
+      false,
+      false
+    ],
+    [
+      "33059067-9cde-43df-9d19-c54825564517",
+      "shape_010.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_010\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      10,\n      \"e8251ca9-7749-454b-845a-4d9993ec016d\",\n      \"rectangle\",\n      \"Plugin Registry\",\n      \"Tier 2 Plugins: plugin_registry.py, plugin_base.py, plugin_schema.py (pre/post/render)\",\n      1440,\n      600,\n      128,\n      64,\n      \"#2A2A2A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "4dd553a0f9e8a114325b625b8ef05a030efe90a55365e2e481164605e87938c2",
+      "data/shape_010.bejson",
+      false,
+      false
+    ],
+    [
+      "d4f1cb02-a9f6-47ef-bf0e-59cad339d13d",
+      "shape_011.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_011\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      11,\n      \"7d93574c-3b79-4995-ad4d-226c2cee937d\",\n      \"rectangle\",\n      \"Renderer Registry\",\n      \"Tier 2 Renderers: renderer_registry.py, renderer_base.py\",\n      1840,\n      600,\n      128,\n      64,\n      \"#2A2A2A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "e06aeb63fcfa4621f70fb102040ea6cf43cf4e51a5bf641629e917320e9af284",
+      "data/shape_011.bejson",
+      false,
+      false
+    ],
+    [
+      "7dd9adb5-4978-4f61-ad28-ae631ff37838",
+      "shape_012.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_012\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      12,\n      \"58dfe5bd-17b8-47fc-bf4a-d9a746733b8d\",\n      \"rectangle\",\n      \"Context & Bubbles\",\n      \"context_bubble.py, context_files.py, bubble_allotments.py\",\n      360,\n      860,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "115636a2834b867485a809eb7e9e34a66c4c7c4ec03a34c89024643c97bb4290",
+      "data/shape_012.bejson",
+      false,
+      false
+    ],
+    [
+      "e77b49df-99e3-4f7b-9c63-96d10a6d48c7",
+      "shape_013.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_013\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      13,\n      \"5755e10f-25d1-4ead-8716-3f8b204a91cd\",\n      \"rectangle\",\n      \"Sessions & Logger\",\n      \"interactions_session.py + session_logger.py (redacts secrets via local_guard)\",\n      960,\n      860,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "12bcd1224c7baf5cd4e7c588fe23b635682d10df2f0d705014c5a4bde04665d9",
+      "data/shape_013.bejson",
+      false,
+      false
+    ],
+    [
+      "af4922eb-5968-4077-976b-2584102d1220",
+      "shape_014.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_014\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      14,\n      \"96777c61-9621-4d0d-8f7e-ff4ee0290d7f\",\n      \"rectangle\",\n      \"Profiles 105\",\n      \"profiles.py, profile_extensions.py, profiles_agents.py (BEJSON 105 AI_Profile_v3)\",\n      1560,\n      860,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "39672cda99ae6c59b8b049b662f09335c4d2ac245fe3b3bfa50689e2ce0ab876",
+      "data/shape_014.bejson",
+      false,
+      false
+    ],
+    [
+      "96f67e43-7831-4403-9a2e-0de61d20cfdc",
+      "shape_015.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_015\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      15,\n      \"f0814358-7e20-499c-b25b-c0b672900a9c\",\n      \"rectangle\",\n      \"Tier3 AI Clients\",\n      \"client_base.py, client_geminirest.py, client_geminiinteractions.py\",\n      280,\n      1120,\n      128,\n      64,\n      \"#DE2626\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "bfe904b5bdf6534188ef7f4d54489d74402617c6c04bb023fa9e753be87524ec",
+      "data/shape_015.bejson",
+      false,
+      false
+    ],
+    [
+      "503d8481-5af3-4d1a-bf90-cee7adf2c64a",
+      "shape_016.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_016\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      16,\n      \"1d5e82ee-0aa2-46f1-ac6c-c22982f48834\",\n      \"rectangle\",\n      \"Tier3 Key Security\",\n      \"jit_key_handler.py, key_rotator.py, env_vault.py (x-goog-api-key header only)\",\n      760,\n      1120,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "20f6c86a570b2804b80370daecffa9a6ec0052656e977cb706f7e238c19b20a7",
+      "data/shape_016.bejson",
+      false,
+      false
+    ],
+    [
+      "e2054a50-e09e-478f-8565-3668ca7527e4",
+      "shape_017.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_017\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      17,\n      \"1bed6180-c828-4697-b6c0-24374b0d7c1d\",\n      \"rectangle\",\n      \"Core Bridge\",\n      \"core_bridge.py: Sole importer of lib_bejson_Core_* (104/105/MFDB)\",\n      1280,\n      1120,\n      128,\n      64,\n      \"#DE2626\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "657cbb57271e4eaed69c88cfad92ef216479dc3a7e936180ac106174a79fb1e6",
+      "data/shape_017.bejson",
+      false,
+      false
+    ],
+    [
+      "af12b264-d8e1-4a4e-826e-f7c93f4e9130",
+      "shape_018.bejson",
+      ".bejson",
+      "{\n  \"Format\": \"BEJSON\",\n  \"Format_Version\": \"104\",\n  \"Format_Creator\": \"Elton Boehnen\",\n  \"Parent_Hierarchy\": \"../105a.mfdb.bejson\",\n  \"Records_Type\": [\n    \"shape_018\"\n  ],\n  \"Fields\": [\n    {\n      \"name\": \"shape_id\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"shape_uuid\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_type\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_label\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"shape_context\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"pos_cx\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"pos_cy\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"width\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"height\",\n      \"type\": \"number\"\n    },\n    {\n      \"name\": \"shape_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"font_color\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"z_index\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"custom_fields_json\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"parent_node\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"Values\": [\n    [\n      18,\n      \"69360e9b-4191-43c9-bd69-b99eed36a41b\",\n      \"rectangle\",\n      \"Errors & Validator\",\n      \"errors.py (AIException codes 200-249) + validator.py (AST rules & freeze manifest)\",\n      1760,\n      1120,\n      128,\n      64,\n      \"#1A1A1A\",\n      \"#FFFFFF\",\n      128,\n      \"[]\",\n      0\n    ]\n  ]\n}",
+      "1.32",
+      "41bd00444be021a1b54e973fdce6a565573c6ecc5fc1f7fc7a79e5116c672d0e",
+      "data/shape_018.bejson",
+      false,
+      false
+    ]
+  ],
+  "MFDB_Version": "1.40",
+  "DB_Name": "AI_Core_105_Architecture",
+  "Package_Format": "MFDB-Chunked-105a"
+}
