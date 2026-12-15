@@ -9,9 +9,11 @@ import html
 from flask import Blueprint, current_app, jsonify, redirect, request
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
-from src.services.svc_entity_crud import EntityCRUDService, slugify
+from src.domain.dom_security import sanitize_slug
+from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_github import GitHubPortfolioService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.web.ui_components import redirect_with_flash, wants_html_response
 
 bp_portfolio = Blueprint("bp_portfolio", __name__)
 
@@ -29,12 +31,19 @@ def projects_index():
     )
     body = (
         '<div class="card"><a class="btn btn-red" href="/projects/new">New Project</a>'
-        '<form method="post" action="/projects/github/import" style="display:inline;margin-left:12px;">' + csrf_input() + ''
-        '<input type="text" name="username" placeholder="GitHub username" style="width:180px;display:inline;">'
+        '<form class="icms-inline-form--spaced" method="post" action="/projects/github/import">' + csrf_input() + ''
+        '<input class="icms-input-inline" type="text" name="username" placeholder="GitHub username">'
         '<button class="btn" type="submit">Import GitHub Repos</button></form></div>'
         f'<div class="card">{render_scroll_table(["Actions", "Title", "Stack"], rows_html, empty_message="No projects yet.")}</div>'
     )
-    return render_admin_shell("Projects", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Projects")
+    return render_admin_shell(
+        "Projects",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Projects",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info"),
+    )
 
 
 @bp_portfolio.route("/projects/new", methods=["GET", "POST"])
@@ -46,7 +55,7 @@ def projects_new():
         crud.create_record(
             "ProjectShowcase",
             {
-                "project_slug": request.form.get("project_slug", "").strip() or slugify(title),
+                "project_slug": request.form.get("project_slug", "").strip() or sanitize_slug(title),
                 "project_title": title,
                 "project_sub": request.form.get("project_sub", ""),
                 "project_era": request.form.get("project_era", "105"),
@@ -115,6 +124,12 @@ def projects_github_import():
     paths = current_app.config["CMS_PATHS"]
     username = request.form.get("username", "").strip()
     if not username:
+        if wants_html_response():
+            return redirect_with_flash("/projects", "GitHub username is required.", "err")
         return jsonify({"ok": False, "error": "username required"}), 400
     res = GitHubPortfolioService(paths).import_user_repos(username)
+    if wants_html_response():
+        if res.get("ok"):
+            return redirect_with_flash("/projects", f"Imported GitHub repos for {username}.")
+        return redirect_with_flash("/projects", str(res.get("error") or "GitHub import failed."), "err")
     return jsonify(res)

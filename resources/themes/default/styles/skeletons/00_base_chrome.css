@@ -1,0 +1,402 @@
+/* Skeleton 00: Base Elements, Topbar, Slide-Over Drawer & Footer */
+
+/* Base Elements */
+body {
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  line-height: 1.65;
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.is-drawer-open {
+  overflow: hidden;
+}
+
+a {
+  color: var(--fg-primary);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+a:hover,
+a:focus-visible {
+  color: var(--accent-red);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-red);
+  outline-offset: 2px;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Skip Link for Keyboard Accessibility */
+.becss-skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: var(--fw-z-skip);
+  padding: 8px 16px;
+  background: var(--accent-red);
+  color: var(--accent-red-fg);
+  font-weight: 700;
+  font-size: var(--text-sm);
+}
+
+.becss-skip:focus {
+  left: 0;
+}
+
+/* ==========================================================================
+   TOPBAR & HAMBURGER NAVIGATION (Z-LAYER 4 | Ry = 64px)
+   ========================================================================== */
+.becss-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--fw-z-chrome);
+  width: 100%;
+  min-height: var(--fw-header-h);
+  background-color: var(--bg-canvas);
+  border-bottom: 2px solid var(--accent-red);
+}
+
+.becss-topbar__inner {
+  max-width: 1240px;
+  min-height: var(--fw-header-h);
+  margin: 0 auto;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.becss-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.becss-topbar__menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background-color: var(--bg-surface);
+  color: var(--fg-primary);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.becss-topbar__menu-btn:hover,
+.becss-topbar__menu-btn[aria-expanded="true"] {
+  background-color: var(--accent-red);
+  border-color: var(--accent-red);
+  color: var(--accent-red-fg);
+}
+
+.becss-topbar__menu-icon {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 18px;
+  height: 18px;
+}
+
+.becss-topbar__menu-bar {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background-color: currentColor;
+}
+
+.becss-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-weight: 800;
+  font-size: var(--text-base);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.becss-topbar__brand-mark {
+  display: inline-block;
+  width: 4px;
+  height: 20px;
+  background-color: var(--accent-red);
+  flex: 0 0 auto;
+}
+
+.becss-topbar__nav {
+  display: none;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.becss-topbar__nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-secondary);
+  border-bottom: 2px solid transparent;
+}
+
+.becss-topbar__nav a:hover,
+.becss-topbar__nav a.is-active {
+  color: var(--fg-primary);
+  border-bottom-color: var(--accent-red);
+}
+
+.becss-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 0 0 auto;
+}
+
+.becss-topbar__theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 12px;
+  background-color: var(--bg-surface);
+  color: var(--fg-primary);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.becss-topbar__theme-btn:hover {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--accent-red);
+}
+
+.becss-topbar__theme-dot {
+  width: 8px;
+  height: 8px;
+  background-color: var(--accent-red);
+  display: inline-block;
+}
+
+/* ==========================================================================
+   SLIDE-OVER HAMBURGER DRAWER (Z-LAYER 4 PRODUCTION OCCLUSION)
+   ========================================================================== */
+.becss-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fw-z-backdrop);
+  background-color: rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.becss-drawer-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.becss-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  height: 100vh;
+  max-height: 100dvh;
+  z-index: var(--fw-z-drawer);
+  width: min(300px, 86vw);
+  background-color: var(--bg-canvas);
+  border-right: 2px solid var(--accent-red);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-100%);
+  transition: transform 0.22s ease;
+  overflow: hidden;
+}
+
+.becss-drawer.is-open {
+  transform: translateX(0);
+}
+
+.becss-drawer__header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--fw-header-h);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.becss-drawer__title {
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-primary);
+}
+
+.becss-drawer__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.becss-drawer__close:hover {
+  background-color: var(--accent-red);
+  border-color: var(--accent-red);
+  color: var(--accent-red-fg);
+}
+
+.becss-drawer__nav {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.becss-drawer__nav a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-primary);
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.becss-drawer__nav a:hover,
+.becss-drawer__nav a.is-active {
+  background-color: var(--bg-surface);
+  border-left-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+.becss-drawer__footer {
+  flex-shrink: 0;
+  padding: 16px;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.becss-drawer__label {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.becss-palette-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--border-strong);
+}
+
+.becss-palette-switch__btn {
+  height: 36px;
+  border: 0;
+  background-color: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.becss-palette-switch__btn.is-active,
+.becss-palette-switch__btn[aria-pressed="true"] {
+  background-color: var(--accent-red);
+  color: var(--accent-red-fg);
+}
+
+/* ==========================================================================
+   FOOTER
+   ========================================================================== */
+.becss-footer {
+  width: 100%;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  margin-top: auto;
+}
+
+.becss-footer__inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.becss-footer__brand {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-primary);
+}
+
+.becss-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

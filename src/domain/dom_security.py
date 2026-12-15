@@ -49,7 +49,6 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "site_description",
         "site_creator",
         "base_url",
-        "og_image_mode",
         "robots_policy",
         "theme_pack",
     }
@@ -63,6 +62,46 @@ ALLOWED_SKELETON_SLOT_KEYS = frozenset(
         "projects_slot",
     }
 )
+
+
+ALLOWED_SERVICE_SITE_CONFIG_KEYS = (
+    ALLOWED_SITE_CONFIG_KEYS
+    | ALLOWED_SKELETON_SLOT_KEYS
+    | frozenset(
+        {
+            "active_theme",
+            "bulletin_banner",
+            "bulletin_body",
+            "bulletin_enabled",
+            "bulletin_mode",
+            "bulletin_title",
+            "bulletin_url",
+            "home_exclude_top_ids",
+            "home_featured_category_uuid",
+            "home_featured_heading",
+            "home_featured_limit",
+            "home_featured_mode",
+            "home_mid_left_widget_config",
+            "home_mid_left_widget_type",
+            "home_mid_right_widget_config",
+            "home_mid_right_widget_type",
+            "home_top_enabled",
+            "home_top_widget_config",
+            "home_top_widget_type",
+            "taxonomy_apps_enabled",
+            "taxonomy_documentation_enabled",
+            "taxonomy_editorial_enabled",
+            "taxonomy_portfolio_enabled",
+            "taxonomy_video_hub_enabled",
+        }
+    )
+)
+
+
+def is_allowed_site_config_key(config_key: str) -> bool:
+    """Return True only when a SiteConfig key belongs to the exact closed service-level allowlist."""
+    clean_key = str(config_key or "").strip()
+    return clean_key in ALLOWED_SERVICE_SITE_CONFIG_KEYS
 
 _FORBIDDEN_EXTERNAL_SUBTREES = tuple(
     Path(forbidden_path)
@@ -133,7 +172,7 @@ _ALLOWED_HTML_TAGS = frozenset(
 )
 
 _VOID_HTML_TAGS = frozenset({"br", "hr", "img"})
-_DROP_CONTENT_TAGS = frozenset({"script", "style", "iframe", "object", "embed", "svg", "math"})
+_DROP_CONTENT_TAGS = frozenset({"script", "style", "iframe", "object", "svg", "math"})
 _ALLOWED_HTML_ATTRS = frozenset({"href", "src", "alt", "title", "class", "id", "colspan", "rowspan"})
 
 _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9]+")
@@ -257,7 +296,7 @@ def sanitize_url(url: Any, allow_relative: bool = True, default: str = "#") -> s
         return default
     parsed = urlparse(raw)
     scheme = parsed.scheme.lower()
-    if scheme in ("http", "https"):
+    if scheme in ("http", "https") and parsed.netloc:
         return raw
     if scheme == "" and allow_relative and not raw.startswith("//") and not raw.startswith("\\"):
         return raw
@@ -282,7 +321,7 @@ def sanitize_html(raw_html: str) -> str:
     parser = _AllowlistHTMLSanitizer()
     parser.feed(raw_html)
     parser.close()
-    return parser.get_html()
+    return parser.get_html().replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
 
 
 def safe_int(val: Any, default: int = 0) -> int:
@@ -301,3 +340,8 @@ def sanitize_theme_pack(theme_pack: Optional[str]) -> str:
     """Validate a theme bundle directory name under resources/themes/<name>."""
     cleaned = (theme_pack or "default").strip().lower()
     return cleaned if _THEME_PACK_RE.match(cleaned) else "default"
+
+
+def escape_user_text(raw: Any, quote: bool = True) -> str:
+    """HTML-escape user-origin text and neutralize template double-brace delimiters."""
+    return html.escape("" if raw is None else str(raw), quote=quote).replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")

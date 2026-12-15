@@ -20,17 +20,27 @@ from pathlib import Path
 
 try:
     from termux_playwright import launch_sync, sync_playwright_termux
-    _HAS_TERMUX_PLAYWRIGHT = True
+    _PLAYWRIGHT_BACKEND = "termux"
 except ImportError:
     launch_sync = None  # type: ignore[assignment]
     sync_playwright_termux = None  # type: ignore[assignment]
-    _HAS_TERMUX_PLAYWRIGHT = False
+    try:
+        from playwright.sync_api import sync_playwright as sync_playwright_termux  # type: ignore[no-redef]
+
+        def launch_sync(playwright_instance, headless: bool = True):  # type: ignore[no-redef]
+            return playwright_instance.chromium.launch(headless=headless)
+
+        _PLAYWRIGHT_BACKEND = "standard"
+    except ImportError:
+        _PLAYWRIGHT_BACKEND = ""
+_HAS_TERMUX_PLAYWRIGHT = bool(_PLAYWRIGHT_BACKEND)
 from werkzeug.serving import make_server
 
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_preview_server import PreviewServerManager
 from src.services.svc_site_builder import StaticSiteBuilder
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
@@ -52,9 +62,10 @@ def _attach_monitor_if_available(browser_page) -> None:
         pass
 
 
-@unittest.skipUnless(_HAS_TERMUX_PLAYWRIGHT, "termux_playwright not installed in this environment")
+@unittest.skipUnless(_HAS_TERMUX_PLAYWRIGHT, "Neither termux_playwright nor playwright.sync_api is installed in this environment")
 class TestPlaywrightE2E(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self.temp_dir_handle = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.temp_root = Path(self.temp_dir_handle.name)

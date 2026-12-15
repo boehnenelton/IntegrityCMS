@@ -1,0 +1,243 @@
+"""
+Tier 5 Blueprint: Schema-Driven Home Page Editor (/home-editor, /home-editor/save).
+Configures the 8x3 top widget zone (default: News / Latest Bulletin Post Feed),
+2-column 4x4 widget row (default: Customizable CTA Cards), and Featured Posts feed.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from typing import Any, Dict, List, Tuple
+from urllib.parse import quote
+
+from flask import Blueprint, current_app, redirect, request
+
+from src.domain.dom_home_widgets import (
+    HOME_LAYOUT_GROUP,
+    HOME_WIDGET_REGISTRY,
+    parse_home_layout_config,
+    widgets_for_slot_size,
+)
+from src.domain.dom_security import safe_int
+from src.infra.inf_web_shell import csrf_input, render_admin_shell
+from src.services.svc_entity_crud import EntityCRUDService
+from src.services.svc_lifecycle import get_dashboard_summary
+from src.services.svc_site_builder import StaticSiteBuilder
+
+bp_home_editor = Blueprint("bp_home_editor", __name__)
+
+
+def _editorial_categories(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
+    return [
+        cat_item
+        for cat_item in crud_service.list_records("Category")
+        if (cat_item.get("cat_archetype_id") or "editorial").strip().lower() == "editorial"
+    ]
+
+
+def _render_select_html(name: str, options: List[Tuple[str, str]], selected_value: str) -> str:
+    option_parts: List[str] = []
+    for opt_value, opt_label in options:
+        selected_attr = " selected" if opt_value == selected_value else ""
+        option_parts.append(
+            f'<option value="{html.escape(opt_value, quote=True)}"{selected_attr}>{html.escape(opt_label)}</option>'
+        )
+    return f'<select name="{html.escape(name, quote=True)}">{"".join(option_parts)}</select>'
+
+
+def _render_param_field(
+    prefix: str,
+    param_spec: Dict[str, Any],
+    current_values: Dict[str, str],
+    editorial_cats: List[Dict[str, Any]],
+) -> str:
+    field_name = f"{prefix}__{param_spec['name']}"
+    field_label = html.escape(param_spec["label"])
+    field_type = param_spec.get("type", "text")
+    current_val = current_values.get(param_spec["name"], param_spec.get("default", ""))
+
+    if field_type == "textarea":
+        control = f'<textarea name="{html.escape(field_name, quote=True)}" rows="3">{html.escape(current_val)}</textarea>'
+    elif field_type == "select":
+        control = _render_select_html(field_name, list(param_spec.get("options", [])), current_val)
+    elif field_type == "editorial_category":
+        cat_opts = [("", "All Editorial Pages")] + [
+            (cat["record_uuid"], cat.get("cat_name") or cat.get("cat_slug") or "")
+            for cat in editorial_cats
+        ]
+        control = _render_select_html(field_name, cat_opts, current_val)
+    elif field_type == "number":
+        control = f'<input type="number" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
+    else:
+        control = f'<input type="text" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
+    return f'<div class="icms-mb-12"><label>{field_label}</label>{control}</div>'
+
+
+def _render_slot_editor_card(
+    title: str,
+    slot_size: str,
+    prefix: str,
+    selected_type: str,
+    current_values: Dict[str, str],
+    editorial_cats: List[Dict[str, Any]],
+    extra_header_html: str = "",
+) -> str:
+    widget_choices = [(key, spec["label"]) for key, spec in widgets_for_slot_size(slot_size)]
+    type_select = _render_select_html(f"{prefix}_widget_type", widget_choices, selected_type)
+    active_spec = HOME_WIDGET_REGISTRY.get(selected_type, {})
+    desc_text = html.escape(active_spec.get("description") or "")
+    fields_html = "".join(
+        _render_param_field(prefix, param_spec, current_values, editorial_cats)
+        for param_spec in active_spec.get("params", [])
+    )
+    return (
+        f'<div class="card"><h2>{html.escape(title)}</h2>'
+        f"{extra_header_html}"
+        f'<div class="icms-mb-12"><label>Widget Type ({html.escape(slot_size)})</label>{type_select}</div>'
+        f'<p class="muted icms-mb-12">{desc_text}</p>'
+        f"{fields_html}</div>"
+    )
+
+
+def _extract_slot_params(prefix: str, widget_type: str) -> Dict[str, str]:
+    spec = HOME_WIDGET_REGISTRY.get(widget_type, {})
+    extracted: Dict[str, str] = {}
+    for param_spec in spec.get("params", []):
+        param_name = param_spec["name"]
+        form_key = f"{prefix}__{param_name}"
+        if form_key in request.form:
+            extracted[param_name] = request.form.get(form_key, "").strip()
+        else:
+            extracted[param_name] = str(param_spec.get("default", ""))
+    return extracted
+
+
+@bp_home_editor.route("/home-editor")
+def home_editor_index():
+    paths = current_app.config["CMS_PATHS"]
+    crud = EntityCRUDService(paths)
+    layout_cfg = parse_home_layout_config(crud.get_site_config_map())
+    editorial_cats = _editorial_categories(crud)
+
+    top_checked = " checked" if layout_cfg["top_enabled"] else ""
+    top_toggle = (
+        '<div class="icms-mb-12"><label>'
+        f'<input type="checkbox" name="home_top_enabled" value="true"{top_checked}> Enable Top 8x3 Widget Zone'
+        "</label></div>"
+    )
+    top_card = _render_slot_editor_card(
+        "Zone 1: Top 8x3 Widget Space",
+        "8x3",
+        "home_top",
+        layout_cfg["top_type"],
+        layout_cfg["top_config"],
+        editorial_cats,
+        extra_header_html=top_toggle,
+    )
+    left_card = _render_slot_editor_card(
+        "Zone 2A: Left 4x4 Widget Space",
+        "4x4",
+        "home_mid_left",
+        layout_cfg["mid_left_type"],
+        layout_cfg["mid_left_config"],
+        editorial_cats,
+    )
+    right_card = _render_slot_editor_card(
+        "Zone 2B: Right 4x4 Widget Space",
+        "4x4",
+        "home_mid_right",
+        layout_cfg["mid_right_type"],
+        layout_cfg["mid_right_config"],
+        editorial_cats,
+    )
+
+    mode_select = _render_select_html(
+        "home_featured_mode",
+        [("latest_published", "Latest Published Pages"), ("category_filtered", "Filter by Editorial Category")],
+        layout_cfg["featured_mode"],
+    )
+    cat_opts = [("", "All Editorial Categories")] + [
+        (cat["record_uuid"], cat.get("cat_name") or cat.get("cat_slug") or "") for cat in editorial_cats
+    ]
+    cat_select = _render_select_html("home_featured_category_uuid", cat_opts, layout_cfg["featured_category_uuid"])
+    dedup_checked = " checked" if layout_cfg["exclude_top_ids"] else ""
+
+    featured_card = (
+        '<div class="card"><h2>Zone 3: Featured Posts Feed</h2>'
+        '<div class="row">'
+        f'<div class="icms-col"><label>Feed Heading</label><input type="text" name="home_featured_heading" value="{html.escape(layout_cfg["featured_heading"], quote=True)}"></div>'
+        f'<div class="icms-col--sm"><label>Feed Mode</label>{mode_select}</div>'
+        f'<div class="icms-col--sm"><label>Category Filter</label>{cat_select}</div>'
+        f'<div class="icms-col--xs"><label>Max Cards</label><input type="number" name="home_featured_limit" value="{layout_cfg["featured_limit"]}"></div>'
+        "</div>"
+        '<div class="icms-mt-12"><label>'
+        f'<input type="checkbox" name="home_exclude_top_ids" value="true"{dedup_checked}> Deduplicate 8x3 lead post from Featured Feed'
+        "</label></div></div>"
+    )
+
+    body = (
+        '<form method="post" action="/home-editor/save">'
+        + csrf_input()
+        + top_card
+        + f'<div class="card-grid">{left_card}{right_card}</div>'
+        + featured_card
+        + '<div class="row-actions icms-mt-12">'
+        '<button class="btn" type="submit" name="submit_action" value="save">Save Home Layout</button>'
+        '<button class="btn btn-red" type="submit" name="submit_action" value="save_and_build">Save &amp; Run Static Build</button>'
+        "</div></form>"
+    )
+    return render_admin_shell(
+        "Home Page Editor",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Home Page Editor",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info"),
+    )
+
+
+@bp_home_editor.route("/home-editor/save", methods=["POST"])
+def home_editor_save():
+    paths = current_app.config["CMS_PATHS"]
+    crud = EntityCRUDService(paths)
+
+    top_enabled = "true" if request.form.get("home_top_enabled") == "true" else "false"
+    top_type = request.form.get("home_top_widget_type", "news_latest_bulletin_feed").strip()
+    if top_type not in HOME_WIDGET_REGISTRY or "8x3" not in HOME_WIDGET_REGISTRY[top_type]["compatible_slots"]:
+        top_type = "news_latest_bulletin_feed"
+
+    left_type = request.form.get("home_mid_left_widget_type", "cta_card").strip()
+    if left_type not in HOME_WIDGET_REGISTRY or "4x4" not in HOME_WIDGET_REGISTRY[left_type]["compatible_slots"]:
+        left_type = "cta_card"
+
+    right_type = request.form.get("home_mid_right_widget_type", "cta_card").strip()
+    if right_type not in HOME_WIDGET_REGISTRY or "4x4" not in HOME_WIDGET_REGISTRY[right_type]["compatible_slots"]:
+        right_type = "cta_card"
+
+    updates: Dict[str, str] = {
+        "home_top_enabled": top_enabled,
+        "home_top_widget_type": top_type,
+        "home_top_widget_config": json.dumps(_extract_slot_params("home_top", top_type)),
+        "home_mid_left_widget_type": left_type,
+        "home_mid_left_widget_config": json.dumps(_extract_slot_params("home_mid_left", left_type)),
+        "home_mid_right_widget_type": right_type,
+        "home_mid_right_widget_config": json.dumps(_extract_slot_params("home_mid_right", right_type)),
+        "home_featured_heading": request.form.get("home_featured_heading", "Featured Posts").strip() or "Featured Posts",
+        "home_featured_mode": (
+            request.form.get("home_featured_mode", "latest_published")
+            if request.form.get("home_featured_mode") in ("latest_published", "category_filtered")
+            else "latest_published"
+        ),
+        "home_featured_category_uuid": request.form.get("home_featured_category_uuid", "").strip(),
+        "home_featured_limit": str(max(1, min(48, safe_int(request.form.get("home_featured_limit"), 12)))),
+        "home_exclude_top_ids": "true" if request.form.get("home_exclude_top_ids") == "true" else "false",
+    }
+    crud.set_site_configs(updates, group=HOME_LAYOUT_GROUP)
+
+    if request.form.get("submit_action") == "save_and_build":
+        build_res = StaticSiteBuilder(paths).build(clean=True, prune_unused_assets=True)
+        status_note = "Saved home layout and rebuilt static site." if build_res.get("ok") else "Saved layout, but build reported lint issues."
+        level = "info" if build_res.get("ok") else "err"
+        return redirect(f"/home-editor?msg={quote(status_note)}&level={level}")
+    return redirect("/home-editor?msg=" + quote("Saved Home Page layout."))

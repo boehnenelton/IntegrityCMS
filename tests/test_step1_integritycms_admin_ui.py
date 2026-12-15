@@ -18,11 +18,13 @@ from pathlib import Path
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_site_builder import StaticSiteBuilder
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
 class TestStep1IntegrityCMSAdminUI(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)

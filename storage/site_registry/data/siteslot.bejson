@@ -54,19 +54,19 @@
       "internal1",
       "Internal 1",
       "internal",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal1/data",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal1/build",
+      "storage/internal1/data",
+      "storage/internal1/build",
       true,
       "2026-12-12T00:43:53Z",
-      "2026-12-12T21:32:32Z"
+      "2026-12-15T09:14:31Z"
     ],
     [
       "159ce82e-8ada-44cb-b4a5-c525b018a199",
       "internal2",
       "Internal 2",
       "internal",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal2/data",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal2/build",
+      "storage/internal2/data",
+      "storage/internal2/build",
       false,
       "2026-12-12T00:43:53Z",
       ""
@@ -76,8 +76,8 @@
       "internal3",
       "Internal 3",
       "internal",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal3/data",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal3/build",
+      "storage/internal3/data",
+      "storage/internal3/build",
       false,
       "2026-12-12T00:43:53Z",
       ""
@@ -87,8 +87,8 @@
       "internal4",
       "Internal 4",
       "internal",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal4/data",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal4/build",
+      "storage/internal4/data",
+      "storage/internal4/build",
       false,
       "2026-12-12T00:43:53Z",
       ""
@@ -98,8 +98,8 @@
       "internal5",
       "Internal 5",
       "internal",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal5/data",
-      "/working_dir/c_a31d7eaaa902884c/work_cms/Integrity_CMS/BUILD/v4/IntegrityCMS/storage/internal5/build",
+      "storage/internal5/data",
+      "storage/internal5/build",
       false,
       "2026-12-12T00:43:53Z",
       ""

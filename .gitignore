@@ -7,3 +7,7 @@ storage/tmp/
 storage/exports/
 *.env
 secureenv*.json
+storage/internal*/build/
+storage/internal*/data/tmp/
+*.tmp
+*.bak

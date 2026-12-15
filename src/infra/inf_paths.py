@@ -13,7 +13,9 @@ import re
 from pathlib import Path
 from typing import Optional, Union
 
-import src.lib  # noqa: F401 - ensures libraries_105 is registered on sys.path
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_IntegrityCMS_mtv_core import bejson_cms_resolve_confined_path
 
 

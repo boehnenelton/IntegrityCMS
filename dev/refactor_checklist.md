@@ -1,9 +1,11 @@
+> **Status:** Archived (Historical RF.1-RF.9 Refactor Checklist - Superseded by `dev/change-log.md` and `dev/TODO.md`)
+
 # BEJSON_CMS_105 AST Remediation & Refactor Checklist
 
 **Audit Source:** Ground-Up AST Code Quality & Complexity Audit (2026-12-05)
 **Current Status:** COMPLETE (RF.1-RF.9 Verified)
 **Active Step:** All Refactor Steps Complete
-**Last Updated:** 2026-12-05
+**Last Updated:** 2026-12-15 (Archived)
 
 ---
 

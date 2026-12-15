@@ -105,8 +105,7 @@ class TestRedTeamRemediation(unittest.TestCase):
     def test_f03_f04_f09_system_blueprint_hardening(self) -> None:
         sys_src = (self.project_root / "src" / "web" / "blueprints" / "bp_system.py").read_text(encoding="utf-8")
         self.assertIn("ALLOWED_SITE_CONFIG_KEYS", sys_src)
-        self.assertIn('storage_dir / "imports"', sys_src)
-        self.assertIn("resolve_confined(raw_src, imports_root)", sys_src)
+        self.assertNotIn("/system/import-104", sys_src)
         self.assertIn('_ALLOWED_EXPORT_TARGETS = frozenset({"db", "assets"})', sys_src)
         self.assertIn('methods=["POST"]', sys_src)
         self.assertNotIn("cloudflare_token_ref", ALLOWED_SITE_CONFIG_KEYS)
@@ -121,10 +120,9 @@ class TestRedTeamRemediation(unittest.TestCase):
         rendered = render_admin_shell("Test", "", get_dashboard_summary(self.paths))
         self.assertIn('name="_csrf_token"', rendered)
 
-        # cms_run.py refuses non-loopback bind when BEJSON_CMS_ADMIN_TOKEN is unset
+        # cms_run.py refuses non-loopback bind when INTEGRITY_CMS_ADMIN_TOKEN is unset
         env = dict(os.environ)
         env.pop("INTEGRITY_CMS_ADMIN_TOKEN", None)
-        env.pop("BEJSON_CMS_ADMIN_TOKEN", None)
         proc = subprocess.run(
             [sys.executable, str(self.project_root / "cms_run.py"), "--host", "0.0.0.0"],
             env=env,

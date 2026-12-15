@@ -12,7 +12,11 @@ import json
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-import src.lib  # noqa: F401
+from src.infra.inf_version import get_project_version
+
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_IntegrityCMS_mtv_core import bejson_105_construct_field_descriptor
 
 
@@ -68,9 +72,9 @@ def _field_descriptor(
     return {key: val for key, val in descriptor.items() if val is not None}
 
 
-def get_canonical_entities() -> List[Dict[str, Any]]:
-    """Return the 16 canonical Format 105 entity definitions for site_master."""
-    specs: List[Tuple[str, str, str, List[Dict[str, Any]]]] = [
+def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return the core system, media, navigation, and taxonomy Format 105 entity specs."""
+    return [
         # ---- Core CMS Entities (9) ----
         (
             "SiteConfig",
@@ -109,6 +113,12 @@ def get_canonical_entities() -> List[Dict[str, Any]]:
                 _field_descriptor("MediaAsset", "asset_aspect_ratio", "string"),
                 _field_descriptor("MediaAsset", "asset_caption", "string"),
                 _field_descriptor("MediaAsset", "asset_is_brand_default", "boolean"),
+                _field_descriptor("MediaAsset", "asset_domain", "string"),
+                _field_descriptor("MediaAsset", "asset_media_type", "string"),
+                _field_descriptor("MediaAsset", "asset_role", "string"),
+                _field_descriptor("MediaAsset", "asset_keep_unused", "boolean"),
+                _field_descriptor("MediaAsset", "asset_assoc_entity", "string"),
+                _field_descriptor("MediaAsset", "asset_assoc_uuid", "string"),
                 _field_descriptor("MediaAsset", "asset_uploaded_at", "string"),
             ],
         ),
@@ -207,6 +217,26 @@ def get_canonical_entities() -> List[Dict[str, Any]]:
                 _field_descriptor("ProjectShowcase", "project_created_at", "string"),
             ],
         ),
+    ]
+
+
+def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return the editorial, documentation, portfolio, video, and app Format 105 entity specs."""
+    return [
+        (
+            "BulletinRecord",
+            "bulletin_uuid",
+            "Short tweet-length news bulletins and site updates",
+            [
+                _field_descriptor("BulletinRecord", "bulletin_uuid", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_slug", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_title", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_body", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_status", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_created_at", "string"),
+                _field_descriptor("BulletinRecord", "bulletin_updated_at", "string"),
+            ],
+        ),
         (
             "PageRecord",
             "page_uuid",
@@ -219,6 +249,7 @@ def get_canonical_entities() -> List[Dict[str, Any]]:
                 _field_descriptor("PageRecord", "page_cat_uuid_fk", "string", "Category", "restrict"),
                 _field_descriptor("PageRecord", "page_author_uuid_fk", "string", "AuthorProfile", "null"),
                 _field_descriptor("PageRecord", "page_featured_asset_fk", "string", "MediaAsset", "null"),
+                _field_descriptor("PageRecord", "page_og_asset_fk", "string", "MediaAsset", "null"),
                 _field_descriptor("PageRecord", "page_project_uuid_fk", "string", "ProjectShowcase", "null"),
                 _field_descriptor("PageRecord", "page_template_key", "string"),
                 _field_descriptor("PageRecord", "page_excerpt", "string"),
@@ -305,6 +336,10 @@ def get_canonical_entities() -> List[Dict[str, Any]]:
         ),
     ]
 
+
+def get_canonical_entities() -> List[Dict[str, Any]]:
+    """Return the 16 canonical Format 105 entity definitions for site_master."""
+    specs = _core_cms_entity_specs() + _archetype_entity_specs()
     entities: List[Dict[str, Any]] = []
     for name, pk, desc, fields in specs:
         entities.append(
@@ -343,7 +378,7 @@ def build_schema_blueprint_doc(entities: List[Dict[str, Any]]) -> Dict[str, Any]
         "Format_Creator": "Elton Boehnen",
         "Records_Type": ["SchemaBlueprint"],
         "Schema_Version": "1.0.0",
-        "Release_Version": 310,
+        "Release_Version": get_project_version(),
         "Fields": BLUEPRINT_FIELDS,
         "Values": rows,
     }
@@ -424,7 +459,6 @@ def default_site_config_rows() -> List[Dict[str, str]]:
         {"sys_key": "base_url", "sys_value": "http://127.0.0.1:8000", "sys_group": "seo"},
         {"sys_key": "active_theme", "sys_value": "dark", "sys_group": "theme"},
         {"sys_key": "theme_pack", "sys_value": "default", "sys_group": "theme"},
-        {"sys_key": "og_image_mode", "sys_value": "theme_backdrop", "sys_group": "seo"},
         {"sys_key": "robots_policy", "sys_value": "User-agent: *\nAllow: /", "sys_group": "seo"},
         {"sys_key": "home_slot", "sys_value": "scaffold_master_index.html", "sys_group": "skeletons"},
         {"sys_key": "article_slot", "sys_value": "scaffold_blog_post.html", "sys_group": "skeletons"},

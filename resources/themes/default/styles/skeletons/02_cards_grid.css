@@ -1,0 +1,248 @@
+/* Skeleton 02: Flat Seamless Editorial Feed Grid, Cards, Quiet Footer Byline & Breakpoints */
+
+/* ==========================================================================
+   BECSS FLAT SEAMLESS EDITORIAL CARD GRID
+   ========================================================================== */
+.becss-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.becss-card {
+  background-color: transparent;
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.becss-card:hover {
+  background-color: var(--bg-surface);
+  transform: translateY(-2px);
+}
+
+.becss-card__link {
+  display: block;
+  text-decoration: none;
+}
+
+.becss-card__media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background-color: var(--bg-surface-elevated);
+  border-bottom: none;
+}
+
+.becss-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.28s ease;
+}
+
+.becss-card:hover .becss-card__media img {
+  transform: scale(1.03);
+}
+
+/* Minimal default-backdrop visual mark (never duplicates card title) */
+.becss-card__overlay {
+  position: absolute;
+  inset: 0;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.card-text-overlay-fallback {
+  display: none;
+}
+
+.becss-card__media.is-fallback .card-text-overlay-fallback {
+  display: flex;
+}
+
+.becss-card__overlay-rule {
+  width: 32px;
+  height: 3px;
+  background-color: var(--accent-red);
+}
+
+.becss-card__overlay-badge {
+  color: var(--overlay-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+html[data-theme="light"] .becss-card__media.is-default-backdrop .becss-card__overlay-badge,
+html[data-theme="light"] .becss-card__media.is-fallback .becss-card__overlay-badge,
+.card-theme-light .becss-card__overlay-badge {
+  color: var(--overlay-bg);
+}
+
+html[data-theme="dark"] .becss-card__media.is-default-backdrop .becss-card__overlay-badge,
+html[data-theme="dark"] .becss-card__media.is-fallback .becss-card__overlay-badge {
+  color: var(--overlay-muted);
+}
+
+/* ==========================================================================
+   CARD BODY: KICKER -> HEADLINE -> EXCERPT -> PINNED QUIET FOOTER
+   ========================================================================== */
+.becss-card__body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+}
+
+.becss-card__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--accent-red);
+  line-height: 1.2;
+}
+
+.becss-card__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 1.12rem;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: var(--fg-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.becss-card__title-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.becss-card:hover .becss-card__title-link,
+.becss-card__title-link:focus-visible {
+  color: var(--accent-red);
+}
+
+.becss-card__excerpt {
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 0.88rem;
+  line-height: 1.58;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.becss-card__byline {
+  margin-top: auto;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--fg-muted);
+}
+
+.becss-card__author-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.becss-card__avatar {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-surface);
+  color: var(--fg-primary);
+  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.becss-card__author {
+  color: var(--fg-secondary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.becss-card__date {
+  color: var(--fg-muted);
+  font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (MOBILE-FIRST -> TABLET -> DESKTOP)
+   ========================================================================== */
+@media (min-width: 640px) {
+  .becss-shell {
+    padding: 32px 24px 72px;
+  }
+  .becss-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .becss-footer__inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 960px) {
+  .becss-topbar__nav {
+    display: flex;
+  }
+  .becss-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .becss-doc-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+    align-items: start;
+  }
+  .becss-doc-sidebar {
+    position: sticky;
+    top: calc(var(--fw-header-h) + 16px);
+    max-height: calc(100vh - var(--fw-header-h) - 32px);
+    overflow-y: auto;
+  }
+}
+
+.becss-card__tag { display: inline-block; font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-red); margin-bottom: var(--space-2); }

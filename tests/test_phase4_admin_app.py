@@ -16,19 +16,28 @@ from PIL import Image
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_web_shell import render_admin_shell
 from src.services.svc_lifecycle import bootstrap_cms, get_dashboard_summary
-from src.services.svc_media import MediaService
+from src.services.svc_media import MediaService, thumbnail_filename
 
 EXPECTED_ROUTES = {
     "bp_dashboard.py": ["/", "/nav", "/social", "/ads"],
     "bp_archetypes.py": ["/blueprints", "/blueprints/<arch_id>/toggle", "/blueprints/custom/new"],
+    "bp_bulletins.py": ["/bulletins", "/bulletins/new", "/bulletins/edit/<record_uuid>", "/bulletins/delete/<record_uuid>"],
     "bp_editorial.py": [
         "/editorial",
         "/editorial/new",
         "/editorial/edit/<record_uuid>",
+        "/editorial/status/<record_uuid>",
+        "/editorial/duplicate/<record_uuid>",
+        "/editorial/preview/<record_uuid>",
         "/editorial/delete/<record_uuid>",
         "/editorial/api/md2html",
-        "/editorial/categories",
         "/editorial/authors",
+    ],
+    "bp_editorial_categories.py": [
+        "/editorial/categories",
+        "/editorial/categories/edit/<record_uuid>",
+        "/editorial/categories/toggle/<record_uuid>",
+        "/editorial/categories/delete/<record_uuid>",
     ],
     "bp_docs.py": ["/docs-admin", "/docs-admin/new", "/docs-admin/edit/<record_uuid>", "/docs-admin/ebook/build"],
     "bp_portfolio.py": ["/projects", "/projects/new", "/projects/edit/<record_uuid>", "/projects/github/sync", "/projects/github/import"],
@@ -38,8 +47,9 @@ EXPECTED_ROUTES = {
         "/media/list.json",
         "/media/upload",
         "/media/delete/<asset_uuid>",
+        "/media/toggle-keep/<asset_uuid>",
         "/media/replace/<theme_key>",
-        "/media/asset/<fname>",
+        "/media/asset/<path:fname>",
         "/media/thumb/<fname>",
     ],
     "bp_apps.py": ["/apps-admin", "/apps-admin/upload", "/apps-admin/delete/<app_uuid>"],
@@ -51,12 +61,16 @@ EXPECTED_ROUTES = {
         "/publish/skeletons",
         "/publish/preview/start",
         "/publish/preview/stop",
+        "/publish/preview/open",
         "/publish/cloudflare",
+        "/publish/download-zip",
     ],
+    "bp_home_editor.py": ["/home-editor", "/home-editor/save"],
+    "bp_sites.py": ["/sites", "/sites/switch", "/sites/rename", "/build-config/theme-pack", "/build-config/taxonomies", "/build-config"],
     "bp_system.py": [
         "/system",
         "/system/config",
-        "/system/import-104",
+        "/system/favicon",
         "/system/export/<target>",
         "/system/reset",
         "/system/reset/confirm",
@@ -90,7 +104,7 @@ class TestPhase4AdminApp(unittest.TestCase):
         self.assertFalse(first["deduplicated"])
         asset_uuid = first["asset"]["record_uuid"]
         self.assertTrue((self.paths.assets_dir / first["asset"]["asset_filename"]).exists())
-        self.assertTrue((self.paths.thumbs_dir / f"{Path(first['asset']['asset_filename']).stem}_thumb.webp").exists())
+        self.assertTrue((self.paths.thumbs_dir / thumbnail_filename(first['asset']['asset_filename'])).exists())
 
         # Second identical upload deduplicates
         second = svc.upload_bytes("photo_copy.png", raw, caption="Dup")
@@ -116,6 +130,27 @@ class TestPhase4AdminApp(unittest.TestCase):
         self.assertIn("105 Integrity: OK", rendered)
         self.assertIn("/publish/build", rendered)
         self.assertIn("/system", rendered)
+
+
+    def test_live_url_map_has_no_untracked_routes(self) -> None:
+        non_bp_routes = {
+            "/admin-assets/admin.css",
+            "/admin-assets/admin.js",
+            "/favicon.ico",
+            "/health",
+            "/mtv/",
+            "/mtv/api/custom/materialize",
+            "/mtv/api/export",
+            "/mtv/api/instantiate",
+            "/mtv/archetype/<archetype_id>",
+            "/mtv/custom",
+        }
+        expected = {route for routes in EXPECTED_ROUTES.values() for route in routes} | non_bp_routes
+        from src.web.app import create_app
+        app = create_app(self.paths)
+        live = {rule.rule for rule in app.url_map.iter_rules() if rule.endpoint != "static"}
+        self.assertEqual(sorted(live - expected), [], f"Untracked live routes: {sorted(live - expected)}")
+        self.assertEqual(sorted(expected - live), [], f"Stale expected routes: {sorted(expected - live)}")
 
     def test_all_10_blueprints_parse_and_declare_full_route_matrix(self) -> None:
         bp_dir = self.project_root / "src" / "web" / "blueprints"

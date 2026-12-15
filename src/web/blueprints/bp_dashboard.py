@@ -78,7 +78,7 @@ def _handle_delete_post(crud: EntityCRUDService, entity_name: str) -> bool:
 
 def _render_delete_action_cell(record_uuid: str) -> str:
     return (
-        f"<td><div class='row-actions'><form method='post' style='margin:0;'>{csrf_input()}"
+        f"<td><div class='row-actions'><form method='post' class='icms-inline-form'>{csrf_input()}"
         f"<input type='hidden' name='action' value='delete'>"
         f"<input type='hidden' name='record_uuid' value='{html.escape(record_uuid)}'>"
         "<button class='btn' type='submit'>Delete</button></form></div></td>"

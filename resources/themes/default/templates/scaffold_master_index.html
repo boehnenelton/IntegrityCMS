@@ -7,6 +7,7 @@
   <meta name="description" content="{{ META_DESCRIPTION }}">
   <link rel="stylesheet" href="{{ REL_PREFIX }}style.css">
   <script defer src="{{ REL_PREFIX }}becss-site.js"></script>
+  <link rel="alternate" type="application/rss+xml" title="{{ SITE_TITLE }} RSS" href="{{ REL_PREFIX }}feed.xml">
 </head>
 <body>
   <a class="becss-skip" href="#becss-main">Skip</a>
@@ -49,8 +50,23 @@
   <div class="becss-shell">
     {{ AD_HEADER }}
     <main id="becss-main" class="becss-main">
-      <div>{{ BULLETIN_BLOCK }}</div>
-      <section class="becss-grid">{{ FEATURED_GRID }}</section>
+      <div class="becss-page-header">
+        <h1 class="becss-page-header__title">{{ SITE_TITLE }}</h1>
+      </div>
+      {{ HOME_TOP_8X3 }}
+      {{ HOME_MID_4X4_ROW }}
+      {{ HOME_CATEGORY_BAR }}
+      <div class="becss-feed-controls">
+        <label class="becss-feed-controls__label" for="becss-feed-sort">Sort</label>
+        <select id="becss-feed-sort" class="becss-feed-controls__select" data-becss-feed-sort aria-label="Sort feed">
+          <option value="0" selected>Timestamp (Newest First)</option>
+          <option value="timestamp_asc">Timestamp (Oldest First)</option>
+          <option value="title_asc">Title (A-Z)</option>
+          <option value="title_desc">Title (Z-A)</option>
+          <option value="author_asc">Author (A-Z)</option>
+        </select>
+      </div>
+      <section class="becss-compact-list" data-becss-feed-grid>{{ FEATURED_GRID }}</section>
     </main>
     {{ AD_FOOTER }}
   </div>

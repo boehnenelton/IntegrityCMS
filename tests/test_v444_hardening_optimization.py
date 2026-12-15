@@ -16,6 +16,7 @@ from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_preview_server import PreviewServerManager
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
@@ -28,6 +29,7 @@ def _extract_csrf(html_text: str) -> str:
 
 class TestV444HardeningOptimization(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         repo_root = Path(__file__).resolve().parents[1]

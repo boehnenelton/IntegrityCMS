@@ -77,7 +77,7 @@
       "Category",
       "data/category.105.bejson",
       "Hierarchical site taxonomy categories",
-      0,
+      1,
       "1.0",
       "cat_uuid"
     ],
@@ -188,6 +188,15 @@
       0,
       "1.0",
       "app_uuid"
+    ],
+    [
+      "58249a0f-73d3-429d-9683-6863cf15b990",
+      "BulletinRecord",
+      "data/bulletinrecord.105.bejson",
+      "Short tweet-length news bulletins and site updates",
+      0,
+      "1.0",
+      "bulletin_uuid"
     ]
   ],
   "Ref_Integrity": "true"

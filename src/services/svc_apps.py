@@ -116,16 +116,20 @@ class StandaloneAppsService:
                 raise ValueError(f"Declared entry file '{clean_entry}' not found in uploaded app bundle.")
             shutil.move(str(stage_dir), str(app_dir))
 
-        return self.crud.create_record(
-            "StandaloneApp",
-            {
-                "app_name": app_name,
-                "app_slug": app_slug,
-                "app_description": description,
-                "app_entry_file": clean_entry,
-                "app_featured_asset_fk": featured_asset_fk,
-            },
-        )
+        try:
+            return self.crud.create_record(
+                "StandaloneApp",
+                {
+                    "app_name": app_name,
+                    "app_slug": app_slug,
+                    "app_description": description,
+                    "app_entry_file": clean_entry,
+                    "app_featured_asset_fk": featured_asset_fk,
+                },
+            )
+        except Exception:
+            shutil.rmtree(app_dir, ignore_errors=True)
+            raise
 
     def delete_app(self, app_uuid: str) -> bool:
         app_record = self.crud.get_record("StandaloneApp", app_uuid)

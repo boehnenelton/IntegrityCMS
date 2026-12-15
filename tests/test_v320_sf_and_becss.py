@@ -30,13 +30,14 @@ from src.infra.inf_paths import CMSPaths
 from src.infra.inf_web_shell import render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms, factory_reset
-from src.services.svc_migrate_104 import migrate_legacy_104_cms
 from src.services.svc_site_builder import StaticSiteBuilder
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
 class TestV320SFAndBECSS(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self.temp_dir_handle = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.temp_root = Path(self.temp_dir_handle.name)
@@ -79,47 +80,6 @@ class TestV320SFAndBECSS(unittest.TestCase):
         first_sf_record = next(iter(sf_records))
         self.assertEqual(first_sf_record["cat_slug"], "core")
 
-        # Verify svc_migrate_104 handles legacy 105db -> 105SF seamlessly
-        legacy_dir = self.temp_root / "legacy_105db_site"
-        data_dir = legacy_dir / "storage" / "mfdb" / "site_master" / "data"
-        data_dir.mkdir(parents=True, exist_ok=True)
-        legacy_105db_doc = {
-            "Format": "BEJSON",
-            "Format_Version": "105db",
-            "Format_Creator": "Elton Boehnen",
-            "Records_Type": ["PageRecord"],
-            "Fields": [
-                {"name": "page_uuid", "type": "string"},
-                {"name": "page_slug", "type": "string"},
-                {"name": "page_title", "type": "string"},
-                {"name": "page_type", "type": "string"},
-                {"name": "page_cat_name", "type": "string"},
-                {"name": "page_author_name", "type": "string"},
-                {"name": "page_featured_img", "type": "string"},
-                {"name": "page_project_uuid", "type": "string"},
-                {"name": "page_excerpt", "type": "string"},
-                {"name": "page_status", "type": "string"},
-            ],
-            "Values": [
-                [
-                    "33333333-3333-4333-8333-333333333333",
-                    "33333333-3333-4333-8333-333333333333",
-                    "sf-migrated-post",
-                    "SF Migrated Post",
-                    "blog",
-                    "Core",
-                    "Elton",
-                    "default_page_image.webp",
-                    "",
-                    "Converted via 105SF",
-                    "published",
-                ]
-            ],
-        }
-        (data_dir / "pages.bejson").write_text(json.dumps(legacy_105db_doc), encoding="utf-8")
-        migration_result = migrate_legacy_104_cms(self.cms_paths, legacy_dir, dry_run=False)
-        self.assertTrue(migration_result["ok"])
-        self.assertEqual(migration_result["migrated_pages"], 1)
 
     def test_policy_10_6_five_mandatory_enforcement_gates(self) -> None:
         db_gateway = DB105Gateway(self.cms_paths)
@@ -128,8 +88,8 @@ class TestV320SFAndBECSS(unittest.TestCase):
         # 1. Conformance: unknown entity or unregistered field raises
         with self.assertRaises(Exception):
             db_gateway.add_record("NonExistentEntity", {"bogus_field": "x"})
-        with self.assertRaises(Exception):
-            crud_service.create_category("Test", "test", unregistered_col="bad")
+        with self.assertRaises(ValueError):
+            crud_service.create_record("Category", {"cat_name": "Test", "cat_slug": "test", "unregistered_col": "bad"})
 
         # 2. Manifest Integrity: 105a.mfdb.bejson passes strict FK & schema validation
         mfdb_result = validate_mfdb_database(str(self.cms_paths.manifest_path), strict_fk=True)
@@ -170,8 +130,8 @@ class TestV320SFAndBECSS(unittest.TestCase):
     def test_becss_tri_color_contrast_and_overflow_compliance(self) -> None:
         light_css = (self.cms_paths.styles_dir / "light.css").read_text(encoding="utf-8")
         self.assertIn("--fg-primary: #000000;", light_css)
-        self.assertIn("--fg-secondary: #000000;", light_css)
-        self.assertIn("--fg-muted: #000000;", light_css)
+        self.assertIn("--fg-secondary: #27272A;", light_css)
+        self.assertIn("--fg-muted: #52525B;", light_css)
         self.assertIn("--accent-red: #DE2626;", light_css)
 
         dark_css = compose_theme_css(self.cms_paths.styles_dir, "dark")

@@ -5,7 +5,7 @@ Verifies:
 - scaffold_fluff_linter.audit_template() == 0 violations across all 14 root templates
 - 0 unreplaced {{ TOKEN }} strings when rendered via dom_token_engine
 - Dual-theme BECSS composition (light.css / dark.css + framework_core_layout.css)
-- Native light/dark overlay cards & onerror fallback in dom_card_renderer
+- Native light/dark overlay cards & CSP-safe data-fallback in dom_card_renderer
 - SEO sitemap.xml & robots.txt generation
 """
 
@@ -14,7 +14,9 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_card_renderer import render_feed_card
@@ -76,11 +78,11 @@ class TestPhase2TemplatesThemes(unittest.TestCase):
 
     def test_card_renderer_light_dark_and_onerror_fallback(self) -> None:
         light_card = render_feed_card("Spec Alpha", "/blog/spec/", "Docs", theme_name="light")
-        self.assertIn("assets/feed_img_light.webp", light_card)
+        self.assertIn("assets/branding/feed_img_light.webp", light_card)
         self.assertIn("card-theme-light", light_card)
 
         dark_card = render_feed_card("Spec Beta", "/blog/beta/", "Docs", theme_name="dark")
-        self.assertIn("assets/feed_img_dark.webp", dark_card)
+        self.assertIn("assets/branding/feed_img_dark.webp", dark_card)
         self.assertIn("card-theme-dark", dark_card)
 
         custom_card = render_feed_card(
@@ -92,7 +94,8 @@ class TestPhase2TemplatesThemes(unittest.TestCase):
             rel_prefix="../",
         )
         self.assertIn("../assets/hero.webp", custom_card)
-        self.assertIn("onerror=", custom_card)
+        self.assertIn("data-fallback=", custom_card)
+        self.assertNotIn("onerror=", custom_card)
         self.assertIn("card-text-overlay-fallback", custom_card)
 
     def test_seo_generators(self) -> None:

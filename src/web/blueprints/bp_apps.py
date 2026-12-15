@@ -20,7 +20,7 @@ def apps_index():
     paths = current_app.config["CMS_PATHS"]
     apps = StandaloneAppsService(paths).list_apps()
     rows_html = "".join(
-        f"<tr><td><div class='row-actions'><form method='post' action='/apps-admin/delete/{html.escape(app_record['record_uuid'])}' style='margin:0;'>{csrf_input()}"
+        f"<tr><td><div class='row-actions'><form method='post' action='/apps-admin/delete/{html.escape(app_record['record_uuid'])}' class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn' type='submit'>Delete</button></form></div></td>"
         f"<td>{html.escape(app_record.get('app_name') or '')}</td>"
         f"<td>{html.escape(app_record.get('app_slug') or '')}</td></tr>"

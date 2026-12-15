@@ -24,6 +24,7 @@ from src.services.svc_cloudflare import deploy_to_cloudflare_pages
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_site_builder import StaticSiteBuilder
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
@@ -36,6 +37,7 @@ def _extract_csrf(html_text: str) -> str:
 
 class TestV445CoverageRemediation(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp_root = Path(self._tmp.name)
         self.repo_root = Path(__file__).resolve().parents[1]
@@ -51,7 +53,7 @@ class TestV445CoverageRemediation(unittest.TestCase):
         clean_env = {
             k: v
             for k, v in os.environ.items()
-            if k not in ("INTEGRITY_CMS_ADMIN_TOKEN", "BEJSON_CMS_ADMIN_TOKEN")
+            if k != "INTEGRITY_CMS_ADMIN_TOKEN"
         }
         proc = subprocess.run(
             [sys.executable, str(self.repo_root / "cms_run.py"), "--host", "0.0.0.0", "--root", str(self.tmp_root)],
@@ -162,7 +164,8 @@ class TestV445CoverageRemediation(unittest.TestCase):
         self.assertEqual(resp_edit.status_code, 302)
         resp_ebook = client.post("/docs-admin/ebook/build", data={"_csrf_token": csrf})
         self.assertEqual(resp_ebook.status_code, 200)
-        self.assertIn("ok", resp_ebook.get_json())
+        ebook_payload = resp_ebook.get_json()
+        self.assertTrue(ebook_payload.get("ok"), ebook_payload)
 
         # 2. bp_portfolio: create and edit project
         resp_proj = client.post(
@@ -278,7 +281,7 @@ class TestV445CoverageRemediation(unittest.TestCase):
             302,
         )
         self.assertEqual(crud.get_site_config_map().get("site_title"), "Updated IntegrityCMS")
-        rst_resp = client.post("/system/reset/confirm", data={"_csrf_token": csrf})
+        rst_resp = client.post("/system/reset/confirm", data={"_csrf_token": csrf, "confirm_reset": "yes"})
         self.assertEqual(rst_resp.status_code, 200)
         self.assertEqual(rst_resp.get_json().get("parity_diffs"), [])
 

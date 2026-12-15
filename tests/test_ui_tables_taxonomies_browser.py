@@ -12,6 +12,7 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_preview_server import PreviewServerManager
 from src.services.svc_site_builder import StaticSiteBuilder, TAXONOMY_SKELETONS
 from src.services.svc_site_registry import SiteRegistryService
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
@@ -98,12 +99,11 @@ class _TableStructureParser(HTMLParser):
 
 class TestUITablesTaxonomiesBrowser(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory(prefix="icms_v440_")
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
         shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self._old_env = os.environ.get("CMS_ADMIN_TOKEN")
-        os.environ.pop("CMS_ADMIN_TOKEN", None)
         self.base_paths = CMSPaths.from_root(self.tmp_root)
         self.app = create_app(self.base_paths)
         self.client = self.app.test_client()
@@ -111,10 +111,6 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         self.active_paths = SiteRegistryService(self.base_paths).resolve_active_paths()
 
     def tearDown(self) -> None:
-        if self._old_env is None:
-            os.environ.pop("CMS_ADMIN_TOKEN", None)
-        else:
-            os.environ["CMS_ADMIN_TOKEN"] = self._old_env
         self._tmp.cleanup()
 
     def _authenticate(self) -> str:
@@ -348,7 +344,7 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         ):
             err_resp = self._post("/publish/preview/open", {})
             self.assertEqual(err_resp.status_code, 302)
-            self.assertIn("level=error", err_resp.headers.get("Location", ""))
+            self.assertIn("level=err", err_resp.headers.get("Location", ""))
 
 
     def test_theme_bundle_default_folder_and_custom_pack_redirection(self) -> None:

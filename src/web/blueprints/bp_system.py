@@ -1,22 +1,27 @@
 """
-Tier 5 Blueprint: System Configuration, 104->105 Importer, Export & Protected Factory Reset (Hardened).
+Tier 5 Blueprint: System Configuration, Export & Protected Factory Reset (Hardened).
 - Enforces ALLOWED_SITE_CONFIG_KEYS allowlist on POST /system/config (blocks mass assignment)
-- Confines POST /system/import-104 source_path strictly to storage/imports/
 - Allowlists export targets ("db", "assets"), scopes archives/pruning per site_key, and requires POST
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import html
+import os
+import secrets
+import tempfile
 import zipfile
-from datetime import datetime, timezone
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
-from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS
+from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, sanitize_url
+from src.infra.inf_time import utc_stamp_compact
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
-from src.services.svc_lifecycle import OperationConflictError, factory_reset, get_dashboard_summary
-from src.services.svc_migrate_104 import migrate_legacy_104_cms
+from src.services.svc_media import MediaService, thumbnail_filename
+from src.services.svc_lifecycle import OperationConflictError, acquire_operation_lock, factory_reset, get_dashboard_summary
+from src.web.ui_components import redirect_with_flash, wants_html_response
 
 bp_system = Blueprint("bp_system", __name__)
 _ALLOWED_EXPORT_TARGETS = frozenset({"db", "assets"})
@@ -27,46 +32,116 @@ _MAX_RETAINED_EXPORTS = 5
 def system_index():
     paths = current_app.config["CMS_PATHS"]
     cfg = EntityCRUDService(paths).get_site_config_map()
+    favicon_row = MediaService(paths).get_site_favicon()
+    if favicon_row and favicon_row.get("asset_filename"):
+        fav_thumb = html.escape(thumbnail_filename(favicon_row["asset_filename"]))
+        fav_status = (
+            f'<div class="icms-row--md icms-row--center icms-mb-8">'
+            f'<img class="icms-thumb" src="/media/thumb/{fav_thumb}" alt="Active site favicon">'
+            f'<span class="muted">Active: <code>{html.escape(favicon_row["asset_filename"])}</code></span></div>'
+        )
+    else:
+        fav_status = '<p class="muted">No custom site favicon uploaded yet.</p>'
     body = (
         '<div class="card"><h2>Global SiteConfig</h2><form method="post" action="/system/config">' + csrf_input() + ''
         f'<label>Site Title</label><input type="text" name="site_title" value="{html.escape(cfg.get("site_title", ""))}">'
         f'<label>Site Description</label><input type="text" name="site_description" value="{html.escape(cfg.get("site_description", ""))}">'
         f'<label>Base URL</label><input type="text" name="base_url" value="{html.escape(cfg.get("base_url", ""))}">'
         '<button class="btn btn-red" type="submit">Save SiteConfig</button></form></div>'
-        '<div class="card"><h2>Lossless 104 -> 105 Legacy Migration</h2>'
-        '<form method="post" action="/system/import-104">' + csrf_input() + ''
-        '<label>Staged Folder Name (inside storage/imports/)</label><input type="text" name="source_path" required>'
-        '<button class="btn" type="submit">Run 104 -> 105 Import</button></form></div>'
+        '<div class="card"><h2>Site Favicon</h2>'
+        f'{fav_status}'
+        '<form method="post" action="/system/favicon" enctype="multipart/form-data">' + csrf_input() + ''
+        '<label>Favicon Image (ICO, PNG, WebP, JPG, GIF)</label>'
+        '<input type="file" name="file" accept=".ico,.png,.webp,.jpg,.jpeg,.gif" required>'
+        '<button class="btn btn-red" type="submit">Upload Site Favicon</button></form></div>'
         '<div class="card"><h2>Protected Factory Reset</h2>'
+        f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. Wiping resets the active slot database and builds.</p>'
         '<form method="post" action="/system/reset/confirm">' + csrf_input() + ''
+        f'<label>Type active slot key (<code>{html.escape(paths.site_key)}</code>) to confirm</label>'
+        f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" required>'
+        '<label class="icms-check-chip"><input type="checkbox" name="confirm_reset" value="yes" required> Confirm permanent reset of active slot</label>'
         '<button class="btn btn-red" type="submit">Execute Protected Factory Reset</button></form></div>'
     )
-    return render_admin_shell("System & Reset", body, get_dashboard_summary(paths), breadcrumb="Dashboard / System")
+    return render_admin_shell(
+        "System & Reset",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / System",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info"),
+    )
+
+
+@bp_system.route("/system/favicon", methods=["POST"])
+def system_favicon_upload():
+    paths = current_app.config["CMS_PATHS"]
+    uploaded_file = request.files.get("file")
+    if not uploaded_file or not uploaded_file.filename:
+        return redirect_with_flash("/system", "Please select a favicon image file.", "err")
+    try:
+        MediaService(paths).set_site_favicon(uploaded_file.filename, uploaded_file.read())
+    except ValueError as exc:
+        return redirect_with_flash("/system", str(exc), "err")
+    return redirect_with_flash("/system", "Updated site favicon.")
 
 
 @bp_system.route("/system/config", methods=["POST"])
 def system_config_save():
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
-    for config_key, config_value in request.form.items():
-        if config_key in ALLOWED_SITE_CONFIG_KEYS:
-            crud.set_site_config(config_key, config_value, group="identity")
-    return redirect("/system")
+    allowed_updates = {
+        config_key: config_value
+        for config_key, config_value in request.form.items()
+        if config_key in ALLOWED_SITE_CONFIG_KEYS
+    }
+    if "base_url" in allowed_updates:
+        raw_base = str(allowed_updates["base_url"] or "").strip()
+        if raw_base and not sanitize_url(raw_base, allow_relative=False, default=""):
+            return redirect_with_flash("/system", "Base URL must be a valid http:// or https:// URL.", "err")
+        allowed_updates["base_url"] = raw_base
+    if "robots_policy" in allowed_updates:
+        raw_policy = str(allowed_updates["robots_policy"] or "").replace("\r", "")
+        allowed_updates["robots_policy"] = "".join(ch for ch in raw_policy if ch == "\n" or ord(ch) >= 32)
+    crud.set_site_configs(allowed_updates, group="identity")
+    return redirect_with_flash("/system", "Saved SiteConfig.")
 
 
-@bp_system.route("/system/import-104", methods=["POST"])
-def system_import_104():
-    paths = current_app.config["CMS_PATHS"]
-    imports_root = paths.storage_dir / "imports"
-    imports_root.mkdir(parents=True, exist_ok=True)
-    raw_src = request.form.get("source_path", "").strip()
+def _pack_dirs_to_zip(dir_pairs: list[tuple[str, Path]], tmp_path: Path) -> None:
+    with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for arc_prefix, src_dir in dir_pairs:
+            if not src_dir.exists():
+                continue
+            for source_file in sorted(src_dir.rglob("*")):
+                if not source_file.is_file() or source_file.is_symlink():
+                    continue
+                rel_path = source_file.relative_to(src_dir)
+                if any(part.startswith(".") for part in rel_path.parts):
+                    continue
+                arcname = Path(arc_prefix) / rel_path if arc_prefix else rel_path
+                archive.write(source_file, arcname)
+
+
+def _write_locked_export_zip(paths, src_dir: Path, zip_path: Path, target: str) -> None:
+    tmp_handle = tempfile.NamedTemporaryFile(
+        dir=str(zip_path.parent),
+        prefix=".export_",
+        suffix=".tmp",
+        delete=False,
+    )
+    tmp_path = Path(tmp_handle.name)
+    tmp_handle.close()
+    dir_pairs = (
+        [("site_master", paths.site_master_dir), ("content_bodies", paths.content_bodies_dir)]
+        if target == "db"
+        else [("", src_dir)]
+    )
     try:
-        confined_src = paths.resolve_confined(raw_src, imports_root)
-    except ValueError as exc:
-        return jsonify({"ok": False, "error": f"Import source must reside inside storage/imports/: {exc}"}), 400
-    dry_run = request.form.get("dry_run", "false").lower() == "true"
-    res = migrate_legacy_104_cms(paths, confined_src, dry_run=dry_run)
-    return jsonify(res), (200 if res.get("ok") else 400)
+        with acquire_operation_lock(paths, f"system_export_{target}"), EntityCRUDService(paths).db.write_lock():
+            _pack_dirs_to_zip(dir_pairs, tmp_path)
+        os.replace(tmp_path, zip_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 @bp_system.route("/system/export/<target>", methods=["POST"])
@@ -76,15 +151,11 @@ def system_export(target: str):
     paths = current_app.config["CMS_PATHS"]
     slot_exports_dir = paths.resolve_confined(paths.site_key, paths.exports_dir)
     slot_exports_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    stamp = utc_stamp_compact()
     src_dir = paths.site_master_dir if target == "db" else paths.assets_dir
-    zip_name = f"export_{paths.site_key}_{target}_{stamp}.zip"
+    zip_name = f"export_{paths.site_key}_{target}_{stamp}_{secrets.token_hex(4)}.zip"
     zip_path = paths.resolve_confined(zip_name, slot_exports_dir)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-        if src_dir.exists():
-            for source_file in src_dir.rglob("*"):
-                if source_file.is_file() and not source_file.is_symlink():
-                    archive.write(source_file, source_file.relative_to(src_dir))
+    _write_locked_export_zip(paths, src_dir, zip_path, target)
 
     # Prune old exports strictly within the active site slot directory
     existing = sorted(
@@ -106,9 +177,26 @@ def system_reset_page():
 @bp_system.route("/system/reset/confirm", methods=["POST"])
 def system_reset_confirm():
     paths = current_app.config["CMS_PATHS"]
+    wants_html = wants_html_response()
+    confirmed_flag = request.form.get("confirm_reset", "").strip().lower() in ("yes", "true", "1", "on")
+    submitted_slot = request.form.get("confirm_slot_key")
+    slot_mismatch = submitted_slot is not None and submitted_slot.strip() != paths.site_key
+    if not confirmed_flag or slot_mismatch or (wants_html and submitted_slot is None):
+        err_msg = (
+            f"Confirmation failed: check the box and type active slot key '{paths.site_key}'."
+            if slot_mismatch or wants_html
+            else "Explicit confirm_reset=yes confirmation is required."
+        )
+        if wants_html:
+            return redirect_with_flash("/system", err_msg, "err")
+        return jsonify({"ok": False, "error": err_msg}), 400
     preview_mgr = current_app.config.get("PREVIEW_MANAGER")
     try:
         res = factory_reset(paths, preview_manager=preview_mgr)
+        if wants_html:
+            return redirect_with_flash("/system", f"Factory reset completed for slot '{paths.site_key}'.")
         return jsonify(res), 200
     except OperationConflictError as exc:
+        if wants_html:
+            return redirect_with_flash("/system", str(exc), "err")
         return jsonify({"error": str(exc), "status_code": 409}), 409

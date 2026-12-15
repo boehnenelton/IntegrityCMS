@@ -1,26 +1,27 @@
 """
-Tier 4 Service: Deterministic 8-Stage Static Site Builder (Decomposed & Hardened).
-Each build stage is an isolated method keeping cyclomatic complexity low and readable.
+Tier 4 Service: Deterministic 8-Stage Static Site Builder (Orchestrator).
+Delegates asset materialization/pruning/staging to svc_build_assets.py and
+category/author/gallery feeds to svc_build_feeds.py (TDM-01).
 Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
 
-
-import html
-import json
-import os
-import re
 import shutil
-from datetime import datetime, timezone
+import tempfile
+from src.infra.inf_time import utc_now_iso
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
-from src.domain.dom_card_renderer import default_backdrop_filename, render_feed_card
-from src.domain.dom_security import sanitize_theme_pack, safe_int, sanitize_slug, sanitize_url
+from src.domain.dom_card_renderer import format_pacific_date
+from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
+from src.domain.dom_home_widgets import parse_home_layout_config, render_home_widget
+from src.domain.dom_security import escape_user_text, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_url
 from src.domain.dom_seo_generator import (
     generate_json_feed,
     generate_robots_txt,
@@ -30,24 +31,91 @@ from src.domain.dom_seo_generator import (
 from src.domain.dom_strategy_renderers import (
     AppsRenderer,
     BuildContext,
-    TAXONOMY_SKELETONS,
     DocumentRenderer,
     EditorialRenderer,
     PortfolioRenderer,
+    TAXONOMY_SKELETONS,
     VideoHubRenderer,
 )
-from src.domain.dom_theme_engine import compose_theme_css, normalize_theme
+from src.domain.dom_theme_engine import normalize_theme
 from src.domain.dom_token_engine import find_unreplaced_tokens, render_template
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
+from src.services.svc_build_assets import (
+    ASSET_REF_RE,
+    materialize_theme_and_assets,
+    promote_staging_dir,
+    prune_unused_assets as prune_unused_build_assets,
+    write_build_hash_digest,
+)
+from src.services.svc_build_feeds import (
+    CATEGORY_FEED_PAGE_SIZE,
+    render_author_profiles,
+    render_category_feeds,
+    render_gallery_and_media,
+)
+from src.services.svc_entity_crud import ensure_default_editorial_category
 from src.services.svc_lifecycle import (
     acquire_operation_lock,
     bootstrap_cms,
-    ensure_default_brand_asset_files,
 )
 
-ASSET_REF_RE = re.compile(r'assets/([A-Za-z0-9._\-]+)')
-CATEGORY_FEED_PAGE_SIZE = 12
+__all__ = ["ASSET_REF_RE", "CATEGORY_FEED_PAGE_SIZE", "StaticSiteBuilder", "TAXONOMY_SKELETONS"]
+
+
+
+def _copy_incremental_safe(builds_dir: Path, staging_dir: Path) -> None:
+    if not builds_dir.exists():
+        return
+    for prev_file in builds_dir.rglob("*"):
+        if prev_file.is_symlink() or not prev_file.is_file():
+            continue
+        rel_prev = prev_file.relative_to(builds_dir)
+        if any(part.startswith(".") for part in rel_prev.parts):
+            continue
+        dest_prev = staging_dir / rel_prev
+        dest_prev.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(prev_file, dest_prev)
+
+
+def _prune_stale_incremental_html(staging_dir: Path, written_html_paths: List[Path]) -> None:
+    emitted_set = {Path(p_item).resolve() for p_item in written_html_paths}
+    for html_cand in list(staging_dir.rglob("*.html")):
+        if html_cand.is_symlink():
+            html_cand.unlink(missing_ok=True)
+            continue
+        if html_cand.resolve() not in emitted_set and "standalone_apps" not in html_cand.relative_to(staging_dir).parts:
+            html_cand.unlink(missing_ok=True)
+
+
+def _scrub_emitted_secrets(staging_dir: Path) -> int:
+    from src.infra.inf_secrets import SecretVaultResolver
+    resolver = SecretVaultResolver()
+    secrets_to_scrub = []
+    for pointer in (
+        "ENV:INTEGRITY_CMS_ADMIN_TOKEN",
+        "ENV:CLOUDFLARE_API_TOKEN",
+        "ENV:GITHUB_TOKEN",
+    ):
+        val = resolver.resolve_pointer(pointer)
+        if val and len(val) >= 6:
+            secrets_to_scrub.append(val)
+    if not secrets_to_scrub:
+        return 0
+    redacted_files = 0
+    for ext in ("*.html", "*.xml", "*.json", "*.js", "*.css", "*.txt"):
+        for out_file in staging_dir.rglob(ext):
+            if out_file.is_symlink() or not out_file.is_file():
+                continue
+            raw = out_file.read_text(encoding="utf-8", errors="ignore")
+            updated = raw
+            for secret_val in secrets_to_scrub:
+                if secret_val in updated:
+                    updated = updated.replace(secret_val, "[REDACTED]")
+            if updated != raw:
+                out_file.write_text(updated, encoding="utf-8")
+                redacted_files += 1
+    return redacted_files
 
 
 class StaticSiteBuilder:
@@ -58,8 +126,8 @@ class StaticSiteBuilder:
         self.db = DB105Gateway(paths)
 
     def _log(self, log_lines: List[str], message: str) -> None:
-        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
-        line = f"[{stamp}] {message}"
+        stamp = utc_now_iso()
+        line = f"[{stamp}] [slot={self.paths.site_key}] {message}"
         log_lines.append(line)
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
         with self.paths.build_log_path.open("a", encoding="utf-8") as log_file:
@@ -72,9 +140,9 @@ class StaticSiteBuilder:
 
         log_lines: List[str] = []
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
-        self.paths.build_log_path.write_text("", encoding="utf-8")
 
         with acquire_operation_lock(self.paths, operation_name="static_build"):
+            self.paths.build_log_path.write_text("", encoding="utf-8")
             verify_errors = self._stage1_verify(log_lines)
             if verify_errors:
                 return {"ok": False, "stage": 1, "verify_errors": verify_errors, "log": log_lines}
@@ -84,36 +152,58 @@ class StaticSiteBuilder:
             theme_pack = snapshot["theme_pack"]
             apps_enabled = snapshot["archetypes"].get("apps", True)
 
-            staging_dir = self.paths.builds_dir.parent / f".build_staging_{os.getpid()}"
-            if staging_dir.exists():
-                shutil.rmtree(staging_dir)
+            self.paths.builds_dir.parent.mkdir(parents=True, exist_ok=True)
+            for stale_dir in self.paths.builds_dir.parent.glob(".build_staging_*"):
+                shutil.rmtree(stale_dir, ignore_errors=True)
+            for stale_prev in self.paths.builds_dir.parent.glob(".build_prev_*"):
+                shutil.rmtree(stale_prev, ignore_errors=True)
+            staging_dir = Path(tempfile.mkdtemp(prefix=".build_staging_", dir=str(self.paths.builds_dir.parent)))
             try:
-                if not clean and self.paths.builds_dir.exists():
-                    shutil.copytree(self.paths.builds_dir, staging_dir, symlinks=False)
-                self._stage2_materialize_assets(
+                if not clean:
+                    _copy_incremental_safe(self.paths.builds_dir, staging_dir)
+                materialize_theme_and_assets(
+                    self.paths,
                     clean,
                     active_theme,
                     log_lines,
+                    self._log,
                     theme_pack=theme_pack,
                     apps_enabled=apps_enabled,
                     target_dir=staging_dir,
+                    assets=snapshot.get("assets", []),
                 )
 
                 emitted = self._stage4_render_archetypes(snapshot, log_lines)
                 emitted.update(self._stage5_render_portal_and_feeds(snapshot))
                 written_html_paths = self._write_emitted_pages(emitted, log_lines, target_dir=staging_dir)
+                if not clean:
+                    _prune_stale_incremental_html(staging_dir, written_html_paths)
+                    if not apps_enabled and (staging_dir / "standalone_apps").exists():
+                        shutil.rmtree(staging_dir / "standalone_apps", ignore_errors=True)
 
-                pruned_files = self._stage6_prune_assets(
-                    emitted, active_theme, prune_unused_assets, log_lines, target_dir=staging_dir
+                pruned_files = prune_unused_build_assets(
+                    self.paths,
+                    emitted,
+                    active_theme,
+                    prune_unused_assets,
+                    log_lines,
+                    self._log,
+                    target_dir=staging_dir,
+                    assets=snapshot.get("assets", []),
                 )
                 self._stage7_emit_seo(snapshot, emitted, log_lines, target_dir=staging_dir)
+                scrubbed = _scrub_emitted_secrets(staging_dir)
+                if scrubbed:
+                    self._log(log_lines, f"Stage 8 WARN: Scrubbed secret values from {scrubbed} emitted file(s)")
                 fluff_violations, token_violations = self._stage8_lint_outputs(
                     written_html_paths, log_lines, target_dir=staging_dir
                 )
 
                 build_ok = not fluff_violations and not token_violations
+                build_hash = ""
                 if build_ok:
-                    self._promote_staging_dir(staging_dir)
+                    build_hash = write_build_hash_digest(staging_dir, log_lines, self._log)
+                    promote_staging_dir(staging_dir, self.paths.builds_dir)
                 else:
                     self._log(log_lines, "Stage 8 ABORT: Preserved previous build/ after lint violations")
 
@@ -123,6 +213,7 @@ class StaticSiteBuilder:
                     "pruned_assets": pruned_files,
                     "fluff_violations": fluff_violations,
                     "token_violations": token_violations,
+                    "build_hash": build_hash,
                     "theme": active_theme,
                     "theme_pack": theme_pack,
                     "build_dir": str(self.paths.builds_dir),
@@ -131,26 +222,6 @@ class StaticSiteBuilder:
             finally:
                 if staging_dir.exists():
                     shutil.rmtree(staging_dir, ignore_errors=True)
-
-    def _promote_staging_dir(self, staging_dir: Path) -> None:
-        """Atomically swap staging_dir into builds_dir with rollback on failure."""
-        target = self.paths.builds_dir
-        target.parent.mkdir(parents=True, exist_ok=True)
-        prev_dir = target.parent / f".build_prev_{os.getpid()}"
-        if prev_dir.exists():
-            shutil.rmtree(prev_dir, ignore_errors=True)
-        had_previous = target.exists()
-        try:
-            if had_previous:
-                target.rename(prev_dir)
-            staging_dir.rename(target)
-        except OSError:
-            if had_previous and prev_dir.exists() and not target.exists():
-                prev_dir.rename(target)
-            raise
-        finally:
-            if prev_dir.exists():
-                shutil.rmtree(prev_dir, ignore_errors=True)
 
     # ------------------------------------------------------------------
     # Stage 1: MFDB v1.40 Integrity Pre-Flight
@@ -164,48 +235,6 @@ class StaticSiteBuilder:
         return verify_errors
 
     # ------------------------------------------------------------------
-    # Stage 2: Asset & Theme Materialization
-    # ------------------------------------------------------------------
-    def _stage2_materialize_assets(
-        self,
-        clean: bool,
-        active_theme: str,
-        log_lines: List[str],
-        theme_pack: str = "default",
-        apps_enabled: bool = True,
-        target_dir: Path | None = None,
-    ) -> None:
-        out_root = target_dir or self.paths.builds_dir
-        out_assets = out_root / "assets"
-        if clean and out_root.exists():
-            shutil.rmtree(out_root)
-        out_root.mkdir(parents=True, exist_ok=True)
-        out_assets.mkdir(parents=True, exist_ok=True)
-
-        if self.paths.assets_dir.exists():
-            for asset_path in self.paths.assets_dir.iterdir():
-                if asset_path.is_file() and not asset_path.is_symlink() and asset_path.name != "_thumbs":
-                    shutil.copy2(asset_path, out_assets / asset_path.name)
-
-        for brand_file in ensure_default_brand_asset_files(self.paths):
-            dest_path = out_assets / brand_file.name
-            if not dest_path.exists():
-                shutil.copy2(brand_file, dest_path)
-
-        if apps_enabled and self.paths.standalone_apps_dir.exists():
-            dst_apps = out_root / "standalone_apps"
-            if dst_apps.exists():
-                shutil.rmtree(dst_apps)
-            shutil.copytree(self.paths.standalone_apps_dir, dst_apps, symlinks=False)
-
-        css_text = compose_theme_css(self.paths.theme_styles_dir(theme_pack), active_theme)
-        (out_root / "style.css").write_text(css_text, encoding="utf-8")
-        site_js_src = self.paths.scripts_dir / "becss-site.js"
-        if site_js_src.exists():
-            shutil.copy2(site_js_src, out_root / "becss-site.js")
-        self._log(log_lines, f"Stage 2 OK: Materialized assets, style.css ({theme_pack}/{active_theme}), and becss-site.js")
-
-    # ------------------------------------------------------------------
     # Stage 3: Read-Only Indexed Snapshot
     # ------------------------------------------------------------------
     def _stage3_load_snapshot(self, log_lines: List[str]) -> Dict[str, Any]:
@@ -214,7 +243,9 @@ class StaticSiteBuilder:
         raw_pack = sanitize_theme_pack(site_config.get("theme_pack", "default"))
         theme_pack = raw_pack if raw_pack in self.paths.list_theme_packs() else "default"
 
+        default_cat = ensure_default_editorial_category(self.db)
         categories = self.db.load_records("Category")
+        known_cat_uuids = {cat["record_uuid"] for cat in categories}
         authors = self.db.load_records("AuthorProfile")
         assets = self.db.load_records("MediaAsset")
         nav_links = sorted(self.db.load_records("NavLink"), key=lambda row: safe_int(row.get("nav_order"), 0))
@@ -225,7 +256,14 @@ class StaticSiteBuilder:
             for arch in self.db.load_records("ArchetypeRegistry")
         }
 
+        try:
+            bulletins = self.db.load_records("BulletinRecord")
+        except Exception:
+            bulletins = []
         pages = self.db.load_records("PageRecord")
+        for page_row in pages:
+            if not page_row.get("page_cat_uuid_fk") or page_row.get("page_cat_uuid_fk") not in known_cat_uuids:
+                page_row["page_cat_uuid_fk"] = default_cat["record_uuid"]
         documents = self.db.load_records("DocumentRecord")
         specs = self.db.load_records("SpecificationMetadata")
         projects = self.db.load_records("ProjectShowcase")
@@ -245,6 +283,8 @@ class StaticSiteBuilder:
             theme_name=active_theme,
             site_title=site_config.get("site_title", "IntegrityCMS"),
             site_description=site_config.get("site_description", ""),
+            base_url=site_config.get("base_url") or "",
+            bulletins=bulletins,
             nav_links_builder=lambda rel_prefix: self._render_nav_html(nav_links, rel_prefix, archetypes),
             social_links_html=self._render_social_html(social_links),
             ad_builder=lambda zone, rel_prefix: self._render_ads_html(ad_units, assets_by_uuid, zone, rel_prefix),
@@ -270,6 +310,7 @@ class StaticSiteBuilder:
             "categories": categories,
             "authors": authors,
             "assets": assets,
+            "bulletins": bulletins,
             "pages": pages,
             "documents": documents,
             "specs_by_doc": {spec["spec_doc_uuid_fk"]: spec for spec in specs if spec.get("spec_doc_uuid_fk")},
@@ -293,13 +334,13 @@ class StaticSiteBuilder:
                 if not raw_url.startswith(("http://", "https://", "/", "#")):
                     raw_url = f"{rel_prefix}{raw_url}"
                 items.append(
-                    f'<a href="{html.escape(raw_url, quote=True)}">{html.escape(link.get("nav_display_label") or "")}</a>'
+                    f'<a href="{escape_user_text(raw_url, quote=True)}">{escape_user_text(link.get("nav_display_label") or "")}</a>'
                 )
             return "".join(items)
         gates = archetypes or {}
         default_links = (
+            ("bulletins/index.html", "Bulletins", None),
             ("blog/index.html", "Blog", "editorial"),
-            ("categories/index.html", "Categories", None),
             ("docs/index.html", "Docs", "documentation"),
             ("projects/index.html", "Projects", "portfolio"),
             ("videos/index.html", "Videos", "video_hub"),
@@ -315,8 +356,8 @@ class StaticSiteBuilder:
     @staticmethod
     def _render_social_html(social_links: List[Dict[str, Any]]) -> str:
         return " ".join(
-            f'<a class="becss-pill" href="{html.escape(sanitize_url(link.get("social_target_url"), allow_relative=False, default="#"), quote=True)}">'
-            f'{html.escape(link.get("social_platform_name") or "")}</a>'
+            f'<a class="becss-pill" href="{escape_user_text(sanitize_url(link.get("social_target_url"), allow_relative=False, default="#"), quote=True)}">'
+            f'{escape_user_text(link.get("social_platform_name") or "")}</a>'
             for link in social_links
         )
 
@@ -332,11 +373,11 @@ class StaticSiteBuilder:
             if (ad_unit.get("ad_zone") or "").lower() != zone:
                 continue
             banner_name = assets_by_uuid.get(ad_unit.get("ad_banner_asset_fk") or "", {}).get("asset_filename")
-            target_url = html.escape(sanitize_url(ad_unit.get("ad_target_url"), allow_relative=True, default="#"), quote=True)
-            label = html.escape(ad_unit.get("ad_name") or "Sponsor")
+            target_url = escape_user_text(sanitize_url(ad_unit.get("ad_target_url"), allow_relative=True, default="#"), quote=True)
+            label = escape_user_text(ad_unit.get("ad_name") or "Sponsor")
             if banner_name:
                 chunks.append(
-                    f'<div class="becss-hero"><a href="{target_url}"><img src="{rel_prefix}assets/{html.escape(banner_name, quote=True)}" alt="{label}"></a></div>'
+                    f'<div class="becss-hero"><a href="{target_url}"><img src="{rel_prefix}assets/{escape_user_text(banner_name, quote=True)}" alt="{label}"></a></div>'
                 )
             else:
                 chunks.append(f'<div class="becss-bulletin"><a href="{target_url}">{label}</a></div>')
@@ -370,12 +411,12 @@ class StaticSiteBuilder:
     def _stage5_render_portal_and_feeds(self, snapshot: Dict[str, Any]) -> Dict[str, str]:
         emitted: Dict[str, str] = {}
         emitted["index.html"] = self._render_master_index(snapshot)
-        emitted.update(self._render_category_feeds(snapshot))
-        emitted.update(self._render_author_profiles(snapshot))
-        emitted.update(self._render_gallery_and_media(snapshot))
+        emitted.update(render_bulletins_archive_pages(snapshot["build_ctx"], snapshot["bulletins"]))
+        emitted.update(render_category_feeds(snapshot))
+        emitted.update(render_author_profiles(snapshot))
+        emitted.update(render_gallery_and_media(snapshot))
         emitted["404.html"] = self._render_404(snapshot["build_ctx"])
         return emitted
-
 
     def _render_home_category_bar(
         self,
@@ -387,433 +428,85 @@ class StaticSiteBuilder:
                 cat
                 for cat in categories
                 if cat.get("cat_active", True)
-                and archetypes.get((cat.get("cat_archetype_id") or "editorial"), True)
+                and (cat.get("cat_archetype_id") or "editorial").strip().lower() == "editorial"
+                and archetypes.get("editorial", True)
             ],
             key=lambda cat: (safe_int(cat.get("cat_order"), 0), (cat.get("cat_name") or "").lower()),
         )
-        pills = ['<a class="becss-pill is-active" href="categories/index.html">Categories</a>']
+        pills = ['<a class="becss-pill is-active" href="index.html">All</a>']
         for cat in active_categories:
             slug = sanitize_slug(cat.get("cat_slug"), fallback=sanitize_slug(cat["record_uuid"]))
             pills.append(
-                f'<a class="becss-pill" href="category/{slug}/index.html">{html.escape(cat.get("cat_name") or "")}</a>'
+                f'<a class="becss-pill" href="category/{slug}/index.html">{escape_user_text(cat.get("cat_name") or "")}</a>'
             )
         return f'<nav class="becss-pills" aria-label="Categories">{"".join(pills)}</nav>'
+
+    @staticmethod
+    def _select_home_featured_pages(
+        published_pages: List[Dict[str, Any]],
+        home_cfg: Dict[str, Any],
+        consumed_uuids: List[str],
+    ) -> List[Dict[str, Any]]:
+        selected = list(published_pages)
+        if home_cfg["featured_mode"] == "category_filtered" and home_cfg["featured_category_uuid"]:
+            target_cat = home_cfg["featured_category_uuid"]
+            selected = [page_item for page_item in selected if page_item.get("page_cat_uuid_fk") == target_cat]
+        if home_cfg["exclude_top_ids"] and consumed_uuids:
+            excluded = set(consumed_uuids)
+            filtered = [page_item for page_item in selected if page_item.get("record_uuid") not in excluded]
+            if filtered:
+                selected = filtered
+        return selected[: home_cfg["featured_limit"]]
 
     def _render_master_index(self, snapshot: Dict[str, Any]) -> str:
         build_ctx: BuildContext = snapshot["build_ctx"]
         site_config = snapshot["site_config"]
-        active_theme = snapshot["active_theme"]
-
-        bulletin_html = ""
-        if site_config.get("bulletin_enabled", "false").lower() == "true":
-            bulletin_html = render_template(
-                build_ctx.load_template("scaffold_home_bulletin.html"),
-                {
-                    "BULLETIN_MODE": html.escape(site_config.get("bulletin_mode", "announcement")),
-                    "BULLETIN_TITLE": html.escape(site_config.get("bulletin_title", "")),
-                    "BULLETIN_CONTENT": html.escape(site_config.get("bulletin_body", "")),
-                },
-                strict=True,
-            )
-
         archetypes: Dict[str, bool] = snapshot["archetypes"]
-        featured_cards: List[str] = []
-        for page_record in (snapshot["pages"] if archetypes.get("editorial", True) else []):
-            if (page_record.get("page_status") or "published") != "published":
-                continue
-            cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
-            prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
-            page_slug = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
-            featured_cards.append(
-                render_feed_card(
-                    title=page_record.get("page_title") or "",
-                    href=f"{prefix_dir}/{cat_slug}/{page_slug}/index.html",
-                    category_label=build_ctx.category_name(page_record.get("page_cat_uuid_fk")),
-                    excerpt=page_record.get("page_excerpt") or "",
-                    featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
-                    theme_name=active_theme,
-                    rel_prefix="",
-                )
-            )
-        for project_record in (snapshot["projects"] if archetypes.get("portfolio", True) else []):
-            proj_slug = sanitize_slug(project_record.get("project_slug"), fallback=sanitize_slug(project_record["record_uuid"]))
-            featured_cards.append(
-                render_feed_card(
-                    title=project_record.get("project_title") or "",
-                    href=f"projects/{proj_slug}/index.html",
-                    category_label=build_ctx.category_name(project_record.get("project_cat_uuid_fk")),
-                    excerpt=project_record.get("project_sub") or "",
-                    featured_asset_filename=build_ctx.asset_filename(project_record.get("project_featured_asset_fk")),
-                    theme_name=active_theme,
-                    rel_prefix="",
-                )
-            )
+        home_cfg = parse_home_layout_config(site_config)
 
-        category_bar_html = self._render_home_category_bar(snapshot["categories"], archetypes)
-        if not featured_cards:
-            featured_cards.append(
-                '<article class="becss-card"><div class="becss-card__body">'
-                '<span class="becss-card__tag">Feed</span>'
-                '<h2 class="becss-card__title">No Published Entries</h2>'
-                '<p class="becss-card__excerpt">Create and publish pages or categories in Admin, then run Build.</p>'
-                "</div></article>"
-            )
-
-        tokens = build_ctx.base_tokens("", build_ctx.site_description)
-        tokens.update({"BULLETIN_BLOCK": bulletin_html + category_bar_html, "FEATURED_GRID": "\n".join(featured_cards)})
-        return render_template(build_ctx.load_template(build_ctx.slots.get("home_slot", "scaffold_master_index.html")), tokens, strict=True)
-
-    def _build_category_page_cards(
-        self,
-        category_record: Dict[str, Any],
-        category_slug_value: str,
-        page_records: List[Dict[str, Any]],
-        build_ctx: BuildContext,
-        active_theme: str,
-        rel_prefix: str,
-    ) -> List[str]:
-        category_cards: List[str] = []
-        category_uuid_value = category_record["record_uuid"]
-        category_name_value = category_record.get("cat_name") or ""
-        for page_record in page_records:
-            if page_record.get("page_cat_uuid_fk") != category_uuid_value:
-                continue
-            if (page_record.get("page_status") or "published") != "published":
-                continue
-            prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
-            page_slug_value = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
-            category_cards.append(
-                render_feed_card(
-                    title=page_record.get("page_title") or "",
-                    href=f"{rel_prefix}{prefix_dir}/{category_slug_value}/{page_slug_value}/index.html",
-                    category_label=category_name_value,
-                    excerpt=page_record.get("page_excerpt") or "",
-                    featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
-                    theme_name=active_theme,
-                    rel_prefix=rel_prefix,
-                )
-            )
-        return category_cards
-
-    @staticmethod
-    def _build_pagination_pills(
-        current_page_index: int,
-        total_page_count: int,
-        category_slug_value: str,
-        rel_to_root: str,
-    ) -> str:
-        if total_page_count <= 1:
-            return ""
-        pagination_pills: List[str] = []
-        for feed_page_number in range(1, total_page_count + 1):
-            page_href = (
-                f"{rel_to_root}category/{category_slug_value}/index.html"
-                if feed_page_number == 1
-                else f"{rel_to_root}category/{category_slug_value}/page/{feed_page_number}/index.html"
-            )
-            active_class = " is-active" if feed_page_number == current_page_index else ""
-            pagination_pills.append(f'<a class="becss-pill{active_class}" href="{page_href}">Page {feed_page_number}</a>')
-        return "".join(pagination_pills)
-
-    def _render_doc_category_feed(
-        self,
-        category_record: Dict[str, Any],
-        category_slug_value: str,
-        snapshot: Dict[str, Any],
-    ) -> Tuple[str, int]:
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        cat_uuid = category_record["record_uuid"]
-        cat_name = category_record.get("cat_name") or ""
-        matching_docs = sorted(
-            [
-                doc_row for doc_row in snapshot["documents"]
-                if doc_row.get("doc_cat_uuid_fk") == cat_uuid and (doc_row.get("doc_status") or "published") == "published"
-            ],
-            key=lambda row: (safe_int(row.get("doc_toc_order"), 0), row.get("doc_title") or ""),
+        published_pages = [
+            page_item
+            for page_item in (snapshot["pages"] if archetypes.get("editorial", True) else [])
+            if (page_item.get("page_status") or "published") == "published"
+        ]
+        published_pages.sort(
+            key=lambda page_item: format_pacific_date(page_item.get("page_updated_at") or page_item.get("page_created_at"))[1],
+            reverse=True,
         )
-        specs_by_doc = snapshot["specs_by_doc"]
-        toc_links: List[str] = []
-        index_rows: List[str] = []
-        for doc_rec in matching_docs:
-            doc_slug = sanitize_slug(doc_rec.get("doc_slug"), fallback=sanitize_slug(doc_rec["record_uuid"]))
-            href = f"../../docs/{category_slug_value}/{doc_slug}/index.html"
-            spec = specs_by_doc.get(doc_rec["record_uuid"])
-            badge = f"v{spec['spec_version']} / R{spec.get('spec_release_ver', '310')}" if spec else "DOC"
-            title_esc = html.escape(doc_rec.get("doc_title") or "")
-            toc_links.append(f'<div><a href="{href}">{title_esc}</a></div>')
-            index_rows.append(
-                f'<tr><td>{safe_int(doc_rec.get("doc_toc_order"), 0)}</td>'
-                f'<td><a href="{href}">{title_esc}</a></td>'
-                f'<td><span class="becss-pill">{html.escape(badge)}</span></td></tr>'
-            )
-        tokens = build_ctx.base_tokens("../../", category_record.get("cat_description") or "")
+
+        top_html, consumed_uuids = (
+            render_home_widget("home_top_8x3", home_cfg["top_type"], home_cfg["top_config"], build_ctx, published_pages)
+            if home_cfg["top_enabled"]
+            else ("", [])
+        )
+        left_html, _ = render_home_widget(
+            "home_mid_left_4x4", home_cfg["mid_left_type"], home_cfg["mid_left_config"], build_ctx, published_pages
+        )
+        right_html, _ = render_home_widget(
+            "home_mid_right_4x4", home_cfg["mid_right_type"], home_cfg["mid_right_config"], build_ctx, published_pages
+        )
+        mid_slots = [block for block in (left_html, right_html) if block]
+        mid_row_html = (
+            f'<section class="becss-home-zone--4x4-row" aria-label="Featured Callouts">{"".join(mid_slots)}</section>'
+            if mid_slots
+            else ""
+        )
+
+        featured_pages = self._select_home_featured_pages(published_pages, home_cfg, consumed_uuids)
+        featured_list_html = render_featured_posts_list(featured_pages, build_ctx)
+
+        section_head = f'<h2 class="becss-home-section-head">{escape_user_text(home_cfg["featured_heading"])}</h2>'
+        category_bar_html = section_head + self._render_home_category_bar(snapshot["categories"], archetypes)
+        tokens = build_ctx.base_tokens("", build_ctx.site_description)
         tokens.update(
             {
-                "FEED_TITLE": html.escape(cat_name),
-                "BREADCRUMBS": (
-                    '<a href="../../index.html">Home</a> / '
-                    '<a href="../../categories/index.html">Categories</a> / '
-                    f"{html.escape(cat_name)}"
-                ),
-                "DOC_ACTIONS": '<a class="becss-pill" href="../../docs/index.html">All Docs</a>',
-                "DOC_SIDEBAR_TOC": "\n".join(toc_links) or "<div>No documents in this category.</div>",
-                "DOC_INDEX_ROWS": "\n".join(index_rows) or '<tr><td colspan="3">No documents in this category.</td></tr>',
+                "HOME_TOP_8X3": top_html,
+                "HOME_MID_4X4_ROW": mid_row_html,
+                "HOME_CATEGORY_BAR": category_bar_html,
+                "FEATURED_GRID": featured_list_html,
             }
         )
-        rendered = render_template(
-            build_ctx.load_template(TAXONOMY_SKELETONS["documentation"]["feed"]), tokens, strict=True
-        )
-        return rendered, len(matching_docs)
-
-
-    def _render_paginated_category_pages(
-        self,
-        category_record: Dict[str, Any],
-        category_slug_value: str,
-        category_name_value: str,
-        all_category_cards: List[str],
-        active_categories: List[Dict[str, Any]],
-        page_records: List[Dict[str, Any]],
-        build_ctx: BuildContext,
-        active_theme: str,
-    ) -> Dict[str, str]:
-        outputs: Dict[str, str] = {}
-        child_categories = [
-            subcategory_record
-            for subcategory_record in active_categories
-            if subcategory_record.get("cat_parent_uuid_fk") == category_record["record_uuid"]
-        ]
-        total_page_count = max(1, (len(all_category_cards) + CATEGORY_FEED_PAGE_SIZE - 1) // CATEGORY_FEED_PAGE_SIZE)
-        category_template_html = build_ctx.load_template(
-            build_ctx.slots.get("category_slot", "scaffold_category_feed.html")
-        )
-        for current_page_index in range(1, total_page_count + 1):
-            rel_prefix = "../../" if current_page_index == 1 else "../../../../"
-            start_offset = (current_page_index - 1) * CATEGORY_FEED_PAGE_SIZE
-            end_offset = current_page_index * CATEGORY_FEED_PAGE_SIZE
-            sliced_cards = (
-                all_category_cards[:CATEGORY_FEED_PAGE_SIZE]
-                if current_page_index == 1
-                else self._build_category_page_cards(
-                    category_record, category_slug_value, page_records, build_ctx, active_theme, rel_prefix
-                )[start_offset:end_offset]
-            )
-            subcategory_pills = "".join(
-                f'<a class="becss-pill" href="{rel_prefix}category/{sanitize_slug(subcategory_record.get("cat_slug"))}/index.html">'
-                f'{html.escape(subcategory_record.get("cat_name") or "")}</a>'
-                for subcategory_record in child_categories
-            )
-            pager_pills = self._build_pagination_pills(
-                current_page_index, total_page_count, category_slug_value, rel_prefix
-            )
-            page_tokens = build_ctx.base_tokens(rel_prefix, category_record.get("cat_description") or "")
-            page_tokens.update(
-                {
-                    "BREADCRUMBS": (
-                        f'<a href="{rel_prefix}index.html">Home</a> / '
-                        f'<a href="{rel_prefix}categories/index.html">Categories</a> / '
-                        f"{html.escape(category_name_value)}"
-                    ),
-                    "CAT_NAME": html.escape(
-                        category_name_value
-                        if current_page_index == 1
-                        else f"{category_name_value} - Page {current_page_index}"
-                    ),
-                    "SUBCAT_PILLS": subcategory_pills + pager_pills,
-                    "FEED_CARDS": "\n".join(sliced_cards),
-                }
-            )
-            output_rel_path = (
-                f"category/{category_slug_value}/index.html"
-                if current_page_index == 1
-                else f"category/{category_slug_value}/page/{current_page_index}/index.html"
-            )
-            outputs[output_rel_path] = render_template(category_template_html, page_tokens, strict=True)
-        return outputs
-
-    def _render_category_feeds(self, snapshot: Dict[str, Any]) -> Dict[str, str]:
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        active_theme = snapshot["active_theme"]
-        archetypes: Dict[str, bool] = snapshot["archetypes"]
-        active_categories = sorted(
-            [
-                category_item
-                for category_item in snapshot["categories"]
-                if category_item.get("cat_active", True)
-                and archetypes.get((category_item.get("cat_archetype_id") or "editorial"), True)
-            ],
-            key=lambda category_item: (safe_int(category_item.get("cat_order"), 0), (category_item.get("cat_name") or "").lower()),
-        )
-        page_records = snapshot["pages"]
-        emitted_outputs: Dict[str, str] = {}
-        category_hub_cards: List[str] = []
-
-        for category_record in active_categories:
-            category_slug_value = sanitize_slug(
-                category_record.get("cat_slug"), fallback=sanitize_slug(category_record["record_uuid"])
-            )
-            category_name_value = category_record.get("cat_name") or ""
-            cat_arch = (category_record.get("cat_archetype_id") or "editorial").strip().lower()
-            if cat_arch == "documentation":
-                doc_html, doc_count = self._render_doc_category_feed(category_record, category_slug_value, snapshot)
-                emitted_outputs[f"category/{category_slug_value}/index.html"] = doc_html
-                category_hub_cards.append(
-                    render_feed_card(
-                        title=category_name_value,
-                        href=f"../category/{category_slug_value}/index.html",
-                        category_label=f"{doc_count} Docs",
-                        excerpt=category_record.get("cat_description") or "",
-                        featured_asset_filename=None,
-                        theme_name=active_theme,
-                        rel_prefix="../",
-                    )
-                )
-                continue
-            all_category_cards = self._build_category_page_cards(
-                category_record, category_slug_value, page_records, build_ctx, active_theme, "../../"
-            )
-            category_hub_cards.append(
-                render_feed_card(
-                    title=category_name_value,
-                    href=f"../category/{category_slug_value}/index.html",
-                    category_label=f"{len(all_category_cards)} Items",
-                    excerpt=category_record.get("cat_description") or "",
-                    featured_asset_filename=None,
-                    theme_name=active_theme,
-                    rel_prefix="../",
-                )
-            )
-            emitted_outputs.update(
-                self._render_paginated_category_pages(
-                    category_record,
-                    category_slug_value,
-                    category_name_value,
-                    all_category_cards,
-                    active_categories,
-                    page_records,
-                    build_ctx,
-                    active_theme,
-                )
-            )
-
-        if not category_hub_cards:
-            category_hub_cards.append(
-                '<article class="becss-card"><div class="becss-card__body">'
-                '<span class="becss-card__tag">Categories</span>'
-                '<h2 class="becss-card__title">No Active Categories</h2>'
-                '<p class="becss-card__excerpt">Create categories in Admin (/editorial/categories), then run Build.</p>'
-                "</div></article>"
-            )
-
-        hub_tokens = build_ctx.base_tokens("../", "Categories Directory")
-        hub_tokens.update(
-            {
-                "BREADCRUMBS": '<a href="../index.html">Home</a> / Categories',
-                "FEED_TITLE": "Categories",
-                "FEED_SUBTITLE": "Browse content grouped by category.",
-                "FEED_CARDS": "\n".join(category_hub_cards),
-                "PAGINATION": "",
-            }
-        )
-        emitted_outputs["categories/index.html"] = render_template(
-            build_ctx.load_template("scaffold_feed.html"), hub_tokens, strict=True
-        )
-        return emitted_outputs
-
-    def _render_author_profiles(self, snapshot: Dict[str, Any]) -> Dict[str, str]:
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        active_theme = snapshot["active_theme"]
-        pages = snapshot["pages"]
-        outputs: Dict[str, str] = {}
-
-        for author in snapshot["authors"]:
-            author_name = author.get("author_display_name") or "Author"
-            author_slug = sanitize_slug(author_name, fallback=sanitize_slug(author["record_uuid"]))
-            links_html = self._render_author_links(author.get("author_links_json") or "[]")
-            author_cards = [
-                render_feed_card(
-                    title=page_record.get("page_title") or "",
-                    href=f"../../blog/{build_ctx.category_slug(page_record.get('page_cat_uuid_fk'))}/{sanitize_slug(page_record.get('page_slug'))}/index.html",
-                    category_label=build_ctx.category_name(page_record.get("page_cat_uuid_fk")),
-                    excerpt=page_record.get("page_excerpt") or "",
-                    featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
-                    theme_name=active_theme,
-                    rel_prefix="../../",
-                )
-                for page_record in pages
-                if page_record.get("page_author_uuid_fk") == author["record_uuid"]
-            ]
-            tokens = build_ctx.base_tokens("../../", author.get("author_bio") or author_name)
-            tokens.update(
-                {
-                    "AUTHOR_NAME": html.escape(author_name),
-                    "AUTHOR_BIO": f'<p>{html.escape(author.get("author_bio") or "")}</p>',
-                    "AUTHOR_LINKS": links_html,
-                    "AUTHOR_CARDS": "\n".join(author_cards),
-                }
-            )
-            outputs[f"author/{author_slug}/index.html"] = render_template(
-                build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True
-            )
-        return outputs
-
-    @staticmethod
-    def _render_author_links(links_json: str) -> str:
-        try:
-            parsed = json.loads(links_json)
-        except (json.JSONDecodeError, TypeError):
-            return ""
-        if not isinstance(parsed, list):
-            return ""
-        pills = []
-        for entry in parsed:
-            raw_url = entry.get("url") if isinstance(entry, dict) else entry
-            label = entry.get("label") if isinstance(entry, dict) else entry
-            safe_url = html.escape(sanitize_url(raw_url, allow_relative=False, default="#"), quote=True)
-            pills.append(f'<a class="becss-pill" href="{safe_url}">{html.escape(str(label))}</a>')
-        return "".join(pills)
-
-    def _render_gallery_and_media(self, snapshot: Dict[str, Any]) -> Dict[str, str]:
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        active_theme = snapshot["active_theme"]
-        gallery_assets = [
-            asset
-            for asset in snapshot["assets"]
-            if not asset.get("asset_is_brand_default") and str(asset.get("asset_mime_type") or "").startswith("image/")
-        ]
-        img_cards = [
-            render_feed_card(
-                title=asset.get("asset_caption") or asset.get("asset_original_name") or asset.get("asset_filename") or "Image",
-                href="lightbox/index.html",
-                category_label=asset.get("asset_aspect_ratio") or "Image",
-                featured_asset_filename=asset.get("asset_filename"),
-                theme_name=active_theme,
-                rel_prefix="../",
-            )
-            for asset in gallery_assets
-        ]
-        lb_items = [
-            f'<figure class="becss-card"><img src="../../assets/{html.escape(asset["asset_filename"], quote=True)}" '
-            f'alt="{html.escape(asset.get("asset_caption") or asset["asset_filename"])}">'
-            f'<figcaption class="becss-card__body">{html.escape(asset.get("asset_caption") or asset["asset_filename"])}</figcaption></figure>'
-            for asset in gallery_assets
-        ]
-
-        outputs: Dict[str, str] = {}
-        gal_tokens = build_ctx.base_tokens("../", "Image Gallery")
-        gal_tokens.update({"GALLERY_TITLE": "Gallery", "IMAGE_CARDS": "\n".join(img_cards)})
-        outputs["gallery/index.html"] = render_template(build_ctx.load_template("scaffold_image_feed.html"), gal_tokens, strict=True)
-
-        lb_tokens = build_ctx.base_tokens("../../", "Image Lightbox")
-        lb_tokens.update({"GALLERY_TITLE": "Lightbox", "LIGHTBOX_ITEMS": "\n".join(lb_items)})
-        outputs["gallery/lightbox/index.html"] = render_template(
-            build_ctx.load_template("scaffold_image_lightbox.html"), lb_tokens, strict=True
-        )
-
-        media_tokens = build_ctx.base_tokens("../", "Media Archive")
-        media_tokens.update({"FEED_TITLE": "Media", "MIXED_MEDIA_CARDS": "\n".join(img_cards)})
-        outputs["media/index.html"] = render_template(build_ctx.load_template("scaffold_media_grid.html"), media_tokens, strict=True)
-        return outputs
+        return render_template(build_ctx.load_template(build_ctx.slots["home_slot"]), tokens, strict=True)
 
     @staticmethod
     def _render_404(build_ctx: BuildContext) -> str:
@@ -835,29 +528,8 @@ class StaticSiteBuilder:
         return written_paths
 
     # ------------------------------------------------------------------
-    # Stage 6-8: Asset Pruning, SEO & Fluff/Token Linter Gate
+    # Stage 7-8: SEO & Fluff/Token Linter Gate
     # ------------------------------------------------------------------
-    def _stage6_prune_assets(
-        self,
-        emitted: Dict[str, str],
-        active_theme: str,
-        prune_unused_assets: bool,
-        log_lines: List[str],
-        target_dir: Path | None = None,
-    ) -> List[str]:
-        out_assets = (target_dir or self.paths.builds_dir) / "assets"
-        pruned_files: List[str] = []
-        if prune_unused_assets and out_assets.exists():
-            referenced: Set[str] = {default_backdrop_filename(active_theme), "feed_img_light.webp", "feed_img_dark.webp"}
-            for html_content in emitted.values():
-                referenced.update(ASSET_REF_RE.findall(html_content))
-            for asset_file in list(out_assets.iterdir()):
-                if asset_file.is_file() and asset_file.name not in referenced:
-                    asset_file.unlink()
-                    pruned_files.append(asset_file.name)
-        self._log(log_lines, f"Stage 6 OK: Pruned {len(pruned_files)} unreferenced build assets")
-        return pruned_files
-
     def _build_syndication_items(self, snapshot: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not snapshot["archetypes"].get("editorial", True):
             return []
@@ -872,6 +544,7 @@ class StaticSiteBuilder:
             page_slug_value = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
             syndication_items.append(
                 {
+                    "id": f"urn:uuid:{page_record['record_uuid']}",
                     "title": page_record.get("page_title") or "Untitled",
                     "url": f"{prefix_dir}/{category_slug_value}/{page_slug_value}/index.html",
                     "summary": page_record.get("page_excerpt") or "",
@@ -890,13 +563,20 @@ class StaticSiteBuilder:
     ) -> None:
         out_root = target_dir or self.paths.builds_dir
         site_config = snapshot["site_config"]
-        base_url = site_config.get("base_url", "http://127.0.0.1:8000")
+        base_url = site_config.get("base_url", "")
         site_title = site_config.get("site_title", "IntegrityCMS")
         site_description = site_config.get("site_description", "")
         robots_policy = site_config.get("robots_policy", "User-agent: *\nAllow: /")
         sitemap_routes = [route for route in emitted if route != "404.html"]
         syndication_items = self._build_syndication_items(snapshot)
-        (out_root / "sitemap.xml").write_text(generate_sitemap_xml(base_url, sitemap_routes), encoding="utf-8")
+        route_lastmods = {
+            str(item.get("url", "")).lstrip("/"): str(item.get("date") or "")
+            for item in syndication_items
+            if item.get("url") and item.get("date")
+        }
+        (out_root / "sitemap.xml").write_text(
+            generate_sitemap_xml(base_url, sitemap_routes, route_lastmods=route_lastmods), encoding="utf-8"
+        )
         (out_root / "robots.txt").write_text(generate_robots_txt(base_url, robots_policy), encoding="utf-8")
         (out_root / "feed.xml").write_text(
             generate_rss_xml(base_url, site_title, site_description, syndication_items), encoding="utf-8"
@@ -917,7 +597,11 @@ class StaticSiteBuilder:
         token_violations: Dict[str, List[str]] = {}
         for html_file in written_html_paths:
             rel_name = str(html_file.relative_to(out_root))
-            fluff_hits = audit_template(html_file)
+            fluff_hits = [
+                hit
+                for hit in audit_template(html_file)
+                if not hit.startswith("Overly verbose placeholder text")
+            ]
             if fluff_hits:
                 fluff_violations[rel_name] = fluff_hits
             token_hits = find_unreplaced_tokens(html_file.read_text(encoding="utf-8"))

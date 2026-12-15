@@ -56,13 +56,43 @@
       "name": "asset_uploaded_at",
       "type": "string",
       "field_uuid": "b46d8f9e-aa9e-484c-9ea3-99b6cab4b68d"
+    },
+    {
+      "name": "asset_domain",
+      "type": "string",
+      "field_uuid": "244d7564-ec2f-414e-8eda-c3904c443c6e"
+    },
+    {
+      "name": "asset_media_type",
+      "type": "string",
+      "field_uuid": "d8076519-bfb4-45ca-95a2-c25bb0c4836d"
+    },
+    {
+      "name": "asset_role",
+      "type": "string",
+      "field_uuid": "ada17daa-14a8-4f2b-ab6d-bad4250d7768"
+    },
+    {
+      "name": "asset_keep_unused",
+      "type": "boolean",
+      "field_uuid": "13ef764c-31fe-410f-bd84-0fe1e32cf524"
+    },
+    {
+      "name": "asset_assoc_entity",
+      "type": "string",
+      "field_uuid": "036b77b0-693e-4e84-8864-afcab63ef0de"
+    },
+    {
+      "name": "asset_assoc_uuid",
+      "type": "string",
+      "field_uuid": "bbe997b6-4e0e-4edd-8c51-20b3ce99ad60"
     }
   ],
   "Values": [
     [
-      "62d1d9a0-d788-47eb-bcdd-04880fa28935",
-      "62d1d9a0-d788-47eb-bcdd-04880fa28935",
-      "feed_img_light.webp",
+      "f978a2ec-d29b-48ea-9de6-1de232d7d44f",
+      "f978a2ec-d29b-48ea-9de6-1de232d7d44f",
+      "branding/feed_img_light.webp",
       "feed_img_light.webp",
       "0965be833ba7b1b7629339adf8d04c1b7f13e41ba6e3a1c4ac7f5f77ac46057c",
       2056,
@@ -70,12 +100,18 @@
       "1200:630",
       "Default brand asset (feed_img_light.webp)",
       true,
-      "2026-12-11T03:30:12Z"
+      "2026-12-13T00:12:30Z",
+      "branding",
+      "image",
+      "backdrop_light",
+      true,
+      null,
+      null
     ],
     [
-      "c7d63476-fa5a-4542-882f-f9c141e09b7a",
-      "c7d63476-fa5a-4542-882f-f9c141e09b7a",
-      "feed_img_dark.webp",
+      "b1a458a5-2396-47b2-86b1-6e88b1d96a22",
+      "b1a458a5-2396-47b2-86b1-6e88b1d96a22",
+      "branding/feed_img_dark.webp",
       "feed_img_dark.webp",
       "24f31673e9f9dd71ded341ec61c9023722525aafbae87ea1f1e884d6c5c707b1",
       2006,
@@ -83,12 +119,18 @@
       "1200:630",
       "Default brand asset (feed_img_dark.webp)",
       true,
-      "2026-12-11T03:30:12Z"
+      "2026-12-13T00:12:30Z",
+      "branding",
+      "image",
+      "backdrop_dark",
+      true,
+      null,
+      null
     ],
     [
-      "e03cb875-2b4f-4e63-9d28-e38279f0cd3f",
-      "e03cb875-2b4f-4e63-9d28-e38279f0cd3f",
-      "bejson_brand_3_icon.jpeg",
+      "52952d8e-d4af-4b05-b7d2-16c1b55e5799",
+      "52952d8e-d4af-4b05-b7d2-16c1b55e5799",
+      "branding/bejson_brand_3_icon.jpeg",
       "bejson_brand_3_icon.jpeg",
       "06680441fd7b0e3b78fd2749126d13e64007b40373bc12d1f12ccdd2dc06af68",
       7169,
@@ -96,7 +138,13 @@
       "256:256",
       "Default brand asset (bejson_brand_3_icon.jpeg)",
       true,
-      "2026-12-11T03:30:12Z"
+      "2026-12-13T00:12:30Z",
+      "branding",
+      "image",
+      "brand_icon",
+      true,
+      null,
+      null
     ]
   ]
 }

@@ -1,4 +1,214 @@
+## V467 / PKG134 (2026-12-15)
+- **Bulletins Simplified News Taxonomy:** Added `BulletinRecord` BEJSON 105 entity (7 fields, tweet-length `<= 280` chars, completely separate from Editorial `PageRecord`), `/bulletins` admin workspace (`bp_bulletins.py`), paginated full-text archive (`bulletins/index.html`, `bulletins/page/<n>/index.html`, 10/page), and individual bulletin permalink pages (`bulletins/<slug>/index.html`).
+- **Main Page Bulletins & Featured Posts Redesign:** Replaced the bloated 8x3 lead+rail card with a compact, bounded scrollable 2-column `<details>/<summary>` Bulletins table (latest 10, Title | Date, click to expand full bulletin + `Read bulletin ->` link). Redesigned Main Page Featured Posts to share the exact same compact 2-column table-list container with direct `<a href>` links.
+- **Restrained Buttons, Badges & Dividers:** Restyled `.becss-badge` to flat muted monochrome eyebrow text (removing loud red pill fills on `UNCATEGORIZED`, `GET STARTED`, `HIGHLIGHT`), replaced giant red CTA buttons with flat/inverted buttons and simple underlined `.becss-inline-link` text links, and tightened red divider vertical padding to half-row cadence.
+
+## V466 / PKG133 (2026-12-15)
+- **Site Favicon Editor (`/system/favicon`):** Added `MediaService.get_site_favicon()` and `MediaService.set_site_favicon()` (atomic multi-size `.ico` conversion under `write_lock`, automatic `domain="branding"`, `role="favicon"`, `keep_unused=True`, `assoc_entity="SiteConfig"`), plus a dedicated **Site Favicon** upload & preview card on `/system`.
+- **Media Library UX Simplification (`/media`):** Simplified the primary `/media` upload form to File + Caption + "Keep even if unused in HTML" (defaulting silently to `content` / `unassigned`) and moved raw Domain, Role, Assoc Entity, and Assoc UUID controls into a collapsed `<details class="icms-advanced-box">` disclosure.
+
+## V465 / PKG132 (2026-12-15)
+- **HA-01 (Portable Internal Slot Paths):** `SiteRegistryService` now serializes internal `SiteSlot` directories as project-relative POSIX paths (`storage/internalN/{data,build}`), resolves relative paths against `project_root`, and auto-normalizes existing absolute internal rows on bootstrap so packaged archives contain zero build-host paths.
+- **HA-02 (Atomic Locked Backdrop Swap):** `MediaService.swap_default_backdrop()` now writes to a temp file and atomically swaps via `os.replace()` inside `self.db.write_lock()` alongside thumbnail refresh and `MediaAsset` metadata sync.
+- **HA-03 (Closed Service Config Allowlist):** Replaced open `home_`/`taxonomy_`/`bulletin_` prefix matching in `dom_security.is_allowed_site_config_key()` with an exact closed `frozenset` of canonical keys.
+- **HA-04 (SEO Spec Compliance & Single Base-URL Helper):** Validated `<lastmod>` via `_parse_iso_datetime()` in `generate_sitemap_xml()`, preserved required RSS 2.0 `<link>/</link>` when `base_url` is unset, and routed `dom_strategy_renderers._is_public_base_url()` through `resolve_public_base_url()`.
+- **HA-05 (Full Manifest Normalization):** Preserved `file_path`, `description`, `schema_version`, and `primary_key` when hydrating raw list manifest rows in `DB105Gateway.normalize_manifest_entries()` and removed the dead dual-shape branch from `svc_lifecycle.introspect_live_entities()`.
+- **HA-06 (Orphan Audit Dotfile Skip):** Excluded `.nomedia` and other dotfiles from `MediaService.audit_orphan_assets()` so clean slots report `0` unregistered files.
+- **HA-07 (Immediate JS Image Fallback):** Attached the capture-phase `error` listener immediately in `becss-site.js` and swept `img[data-fallback]` for already-failed images on `boot()`.
+
+## V464 / PKG131 (2026-12-15)
+- **W-01 (Wildcard-Bind Host Trust):** Added `_enumerate_local_bind_hosts()` in `src/web/app.py` so `--host 0.0.0.0` / `::` auto-trusts local interface IPs and hostname while still rejecting untrusted external `Host` headers (`400`).
+- **W-02 (Gateway Manifest Normalization):** Added `DB105Gateway.normalize_manifest_entries()` and normalized `DB105Gateway.load_manifest() -> List[Dict[str, Any]]` at the Tier 2 boundary; simplified `svc_lifecycle.bootstrap_cms()`.
+- **W-04 / N-26 (Uniform SEO Public Base URL & RSS Stability):** Added `resolve_public_base_url()` in `src/domain/dom_seo_generator.py` across sitemap, robots, RSS, and JSON Feed (never emitting localhost URLs when `base_url` is empty/loopback); removed daily `utc_today_iso()` sitemap churn in favor of record `updated_at`; upgraded RSS to `urn:uuid` `<guid isPermaLink="false">`, `atom:link rel="self"`, and deterministic `<lastBuildDate>`.
+- **C-1 / C-2 (Media Audit & Backdrop Sync):** Added `missing_files` detection to `MediaService.audit_orphan_assets()` and surfaced it in `/media`; updated `swap_default_backdrop()` to sync `asset_file_hash`, `asset_file_size`, and `asset_uploaded_at` under `write_lock`.
+- **M-07 (Service-Level Config Allowlist):** Added `is_allowed_site_config_key()` in `src/domain/dom_security.py` and enforced it in `EntityCRUDService.set_site_configs()`.
+- **C-4 (Atomic Registry Config Write):** Switched `SiteRegistryService._set_config_unlocked()` to single-write `mfdb_core_update_entity_record_batch_105()`.
+- **C-5 (CSP-Safe Image Fallback):** Removed inline `onerror=` from `dom_card_renderer.py` and added a capture-phase `error` listener in `resources/scripts/becss-site.js`.
+- **W-06 / W-08 / C-6 / C-7 / D-03 (Ledger, Docs & Contract Gate):** Deduplicated historical `bejson_project.json` `Change_Log` versions, refreshed `Last_Updated`, synced `FALLBACK_PROJECT_VERSION = 464`, archived `dev/refactor_checklist.md`, updated `README.md`, cleaned `test_phase2_templates_themes.py` side-effect import, and added `tests/test_current_state_contract.py`.
+
+## V463 / PKG130 (2026-12-15T01:18:42Z)
+- **Pure BEJSON 105 Simplification & Final Deep-Inspection Remediation (`DR-01`..`DR-03`)**:
+  - **DR-01**: Removed the unused legacy 104 migration stack (`src/services/svc_migrate_104.py`, `POST /system/import-104` in `bp_system.py`, `cms_cli.py migrate-104`, and corresponding README/test hooks), eliminating ~400 LOC of legacy surface.
+  - **DR-02**: Wrapped `MediaService.swap_default_backdrop()` (`src/services/svc_media.py`) in `(UnidentifiedImageError, Image.DecompressionBombError, OSError)` -> `ValueError` handling with flash-redirect feedback in `bp_media.py`.
+  - **DR-03**: Guarded `MediaService.delete_asset()` against deleting `asset_is_brand_default` assets and wired `redirect_with_flash()` banners into `bp_media.py` (`/media`, `/media/delete/<uuid>`, `/media/replace/<theme_key>`).
+- **Verification**: Full unittest suite (clean + token-env), `cms_cli.py build`, and `cms_cli.py lint` all green with `0` violations.
+
+## V462 / PKG129 (2026-12-14T08:08:16Z)
+- **Red-Team Audit & Bug Uprooting Remediation (`RT-01`..`RT-08`)**:
+  - **RT-01**: Removed HTML5 void element `embed` from `_DROP_CONTENT_TAGS` in `src/domain/dom_security.py` so `<embed>` tags are stripped cleanly without permanently truncating subsequent article body HTML.
+  - **RT-02**: Required non-empty `parsed.netloc` for `http`/`https` schemes in `sanitize_url()` (`src/domain/dom_security.py`), blocking malformed `http:javascript:alert(1)` payloads.
+  - **RT-03**: Validated `base_url` (strict `http://`/`https://` or empty) and stripped control characters from `robots_policy` on `POST /system/config` (`bp_system.py`), and added defensive `_safe_seo_base_url()` and `_safe_robots_policy()` guards in `src/domain/dom_seo_generator.py` (plus restored `timezone` import for naive ISO dates in RSS generation).
+  - **RT-04**: Added ISO-BMFF `ftyp` (`avif`/`avis`/`mif1`) magic-byte verification for `.avif` uploads and set `Image.MAX_IMAGE_PIXELS = 25_000_000` in `src/services/svc_media.py`.
+  - **RT-05**: Enforced `^[a-z0-9][a-z0-9-]{0,62}$` on Cloudflare Pages `project_name` in `src/services/svc_cloudflare.py` to block CLI flag injection.
+  - **RT-06**: Wrapped `StandaloneAppsService.upload_app_bundle()` DB creation in `try/except` to roll back `app_dir` on failure (`src/services/svc_apps.py`).
+  - **RT-07**: Added non-editorial FK pre-check (`DocumentRecord`, `ProjectShowcase`, `ExternalMedia`) in `bp_editorial_categories.py` before reassigning `PageRecord` rows or clearing child category links.
+  - **RT-08**: Unified all `bp_sites.py` redirects onto `redirect_with_flash()` (with query-string-safe `?`/`&` joining in `src/web/ui_components.py`), synced `resources/schema_blueprint.105a.bejson` to `Release_Version: 462`, and closed the `/system/export/db` stream in `tests/test_v459_wave_abc_remediation.py` to eliminate the `ResourceWarning`.
+- **Verification**: Added `tests/test_v462_red_team_remediation.py` (`7` regression tests). `161` tests discovered (`160` passed, `1` skipped, `0` failures, `0` warnings in both clean and leaked-token runs), `cms_cli.py build` + `cms_cli.py lint` `0` violations.
+
+## V461 / PKG128 (2026-12-14T07:20:34Z)
+- **Cohesion, Pattern & Naming Consistency, Cleanliness & Redundancy Pass**:
+  - **Dead Code & Legacy Shim Removal**: Removed legacy `BEJSON_CMS_ADMIN_TOKEN` fallback shim across `cms_run.py`, `src/infra/inf_web_shell.py`, `src/services/svc_site_builder.py`, `README.md`, and test guards (`INTEGRITY_CMS_ADMIN_TOKEN` is now the sole canonical env var). Removed dead `og_image_mode` seed/allowlist key from `dom_schema_105.py`, `dom_security.py`, and `README.md`.
+  - **Shared Utilities & Naming Consistency**: Added `src/infra/inf_time.py` (`utc_now_iso`, `utc_today_iso`, `utc_stamp_compact`) replacing `12` scattered inline `datetime.now(timezone.utc)` calls and `_utc_now()`. Removed redundant `slugify()` alias from `svc_entity_crud.py` and switched all callers to `sanitize_slug()`. Standardized `cms_paths` -> `paths` in `bp_editorial.py` and `bp_editorial_categories.py`, and `site_base_url` -> `base_url` in `BuildContext` and `svc_site_builder.py`.
+  - **Blueprint Flash & Error Negotiation**: Added `wants_html_response()` to `src/web/ui_components.py`. Migrated `bp_system.py` off `session["_sys_flash"]` and `bp_publisher.py` off hand-rolled `quote(...)` redirects onto canonical `redirect_with_flash(..., "err" / "info")`, and added HTML flash negotiation to `bp_portfolio.py` GitHub import.
+  - **Structural Cohesion**: Extracted `_register_error_handlers()` and `_register_blueprints()` from `create_app()` in `src/web/app.py`. Moved canonical `ensure_default_editorial_category()` from `svc_lifecycle.py` into `svc_entity_crud.py` to remove the function-local lazy import. Collapsed duplicate `manifest_path` properties in `inf_db_105.py` and `svc_site_registry.py` onto private string helpers so `CMSPaths.manifest_path` is the single public property.
+- **Verification**: `154` tests discovered (`153` passed, `1` skipped, `0` failures in both clean and leaked-token runs), `cms_cli.py build` (`12` pages, `0` violations) + `cms_cli.py lint` (`0` violations).
+
+## V460 / PKG127 (2026-12-14T02:33:37Z)
+- **Self-Audit Remediation (`SA-01`..`SA-05`)**:
+  - **SA-01 (M-10)**: Implemented `_negotiated_error()` in `src/web/app.py` across `MFDBCoreError`, `OperationConflictError`, and `ValueError` handlers so browser navigations (`Accept: text/html`) receive styled HTML error pages while API clients retain JSON responses.
+  - **SA-02 (N-08 / L-12)**: Updated `_purge_legacy_flat_brand_rows()` to unlink legacy flat brand files on disk when `branding/<fname>` exists, and removed the 3 orphan flat files from `storage/internal1/data/assets/`.
+  - **SA-03 (N-12)**: Guarded `<link rel="canonical">` and `<meta property="og:url">` behind `is_public` alongside `og:image` in `EditorialRenderer._build_meta_head_tags()` so loopback/empty `base_url` never emits invalid relative canonical/OG URLs.
+  - **SA-04 (N-09)**: Added `/publish/preview/open` to `EXPECTED_ROUTES` and added bidirectional `test_live_url_map_has_no_untracked_routes()` in `tests/test_phase4_admin_app.py`.
+  - **SA-05 (D-01)**: Updated `README.md` version/package/test badges and runtime dependencies (`markdown`), and added a stderr notice in `cms_run.py` when binding `0.0.0.0`/`::` without `INTEGRITY_CMS_TRUSTED_HOSTS`.
+- **Verification**: `154` tests discovered (`153` passed, `1` skipped, `0` failures in both clean and leaked-token runs), `cms_cli.py build` + `cms_cli.py lint` 0 violations.
+
+## V460 / PKG126 (2026-12-14T02:13:57Z)
+- **Step 1 (Wave D1 - Regressions)**:
+  - **N-01 / N-19**: Updated `/system` Protected Factory Reset form with typed active slot-key confirmation (`confirm_slot_key`) + `confirm_reset=yes` checkbox and HTML flash-redirect negotiation for browser submits (preserving JSON responses for API clients).
+  - **N-02 / N-15**: Auto-trusted configured `--host` (`bind_host`) in `create_app()` / `cms_run.py` so token-authenticated LAN deployments work without manual env overrides; gated `"testserver"` to `app.config["TESTING"]` only.
+  - **N-03**: Aligned `.chip`, `.flash-info`, `.flash-err`, and `.muted` in `resources/scripts/admin-shell.css` to admin tokens (`--elev`, `--surf`, `--red`, `--bdr`, `--muted`) and `.becss-card__tag` in `02_cards_grid.css` to `--accent-red`.
+  - **N-05**: Added `{{ META_HEAD_TAGS }}` to `resources/themes/default/templates/scaffold_content_page.html` so standalone `page_type="page"` outputs emit canonical, RSS alternate, OpenGraph, and Twitter Card tags.
+  - **N-21**: Added dual-shape (dict and raw list/tuple row) manifest parsing in `svc_lifecycle.bootstrap_cms()`.
+- **Step 2 (Wave D2 - Half-Fixes, Security & Data Hygiene)**:
+  - **N-06 / RTA-32**: Added shared `escape_user_text()` in `src/domain/dom_security.py` and applied it across metadata, cards, home widgets, nav, and feed emitters so metadata-borne `{{ TOKEN }}` strings never abort builds.
+  - **N-07 / RTA-31**: Removed `staging_dir/standalone_apps` during incremental builds whenever the `apps` archetype gate is disabled.
+  - **N-04 / N-18**: Added deterministic UUID-sorted `BuildContext.author_slug()` shared by both `EditorialRenderer._build_author_byline()` and `render_author_profiles()`, plus `record_uuid` fallback on author-archive card slugs.
+  - **N-08 / L-12**: Backfilled NULL `asset_domain`, `asset_media_type`, `asset_role`, and `asset_keep_unused` on existing brand `MediaAsset` rows and purged the 3 legacy flat duplicate brand rows from live `internal1`.
+  - **N-12 / N-13 / N-16 / N-17**: Omitted `og:image` when `base_url` is empty/loopback, added strict unknown-field validation to `SiteRegistryService._add_record()`, locked page slug uniqueness check + insert under `db.write_lock()`, and ran secret scrubbing before Stage 8 lint across `.html`/`.xml`/`.json`/`.js`/`.css`/`.txt`.
+- **Step 3 (Wave D3 & D4 - Polish, Systems, Tests & Docs)**:
+  - **N-09 / Q-04, N-10, N-11**: Updated `EXPECTED_ROUTES` in `tests/test_phase4_admin_app.py`, fixed V456 wording in `dev/change-log.md`, and wired dynamic `Release_Version` (`get_project_version()`) into `build_schema_blueprint_doc()`.
+  - **M-10, L-05, L-14, Feed Polish**: Added HTML error negotiation on app error handlers, rebound rotating log sink on slot switch in `bp_sites.py`, added `requirements.txt`, stabilized JSON Feed `urn:uuid:` item IDs while omitting empty `date_published`, added RSS autodiscovery on home and editorial feed templates, and updated `README.md` / `DOMAIN_ONTOLOGY_MAP_RECIPE.md` headers.
+
+## V459 / PKG125 (2026-12-13T11:49:44Z)
+- **Pages-Feed Scoped Deep Audit & Red-Team Follow-Up Remediation (Wave A - Critical & High)**:
+  - **C-01 & M-09**: Upgraded `DB105Gateway.write_lock()` to thread-local re-entrant tracking, added `sync_entity_schema()` and strict `_validate_known_fields()` raising `ValueError` on unknown keys, wired `bootstrap_cms()` to sync missing tables/fields on existing DBs, and migrated live `storage/internal1` (`MediaAsset` and `PageRecord`, `verify_errors: []`).
+  - **C-02 & M-11**: Wrapped `factory_reset()` in `acquire_operation_lock(paths, "factory_reset")` (`409` on contention), preserved `tmp/` during selective wipe, and enforced mandatory `confirm_reset=yes` checkbox (`400` without).
+  - **H-01 & H-10**: Added `_is_trusted_host()` DNS-rebinding protection in `src/infra/inf_web_shell.py` (`400` on untrusted `Host` header) and refused `--debug` on non-loopback hosts in `cms_run.py` (exit `2`).
+  - **H-02 & M-02**: Gated `render_author_profiles()` on `archetypes["editorial"]`, filtered strictly to `page_status == "published"`, respected `page/` vs `blog/` prefix, and deduplicated colliding `author_slug` values (`-2..`).
+  - **H-03**: Neutralized `{{` / `}}` to `&#123;&#123;` / `&#125;&#125;` in `src/domain/dom_security.py:sanitize_html()` so prose containing double braces never aborts Stage 8 builds.
+  - **H-04**: Updated `/system/export/db` in `src/web/blueprints/bp_system.py` to pack both `site_master/` and `content_bodies/`.
+  - **H-05**: Made `_seed_brand_assets_into_storage()` idempotent so existing customized brand assets and thumbnails are never overwritten.
+  - **H-06**: Routed `editorial_duplicate()` through `_ensure_unique_page_slug()` and preserved `page_og_asset_fk`.
+  - **H-07**: Formatted RSS 2.0 `<pubDate>` as RFC-822 via `email.utils.format_datetime()` in `src/domain/dom_seo_generator.py`.
+  - **H-08**: Added `{{ META_HEAD_TAGS }}` to editorial page/post templates emitting `<link rel="canonical">`, RSS `<link rel="alternate">`, OpenGraph (`og:type`, `og:title`, `og:description`, `og:url`, `og:image` with `page_og_asset_fk -> page_featured_asset_fk -> branded backdrop` fallback), and `twitter:card`.
+  - **H-09**: Extracted `_copy_incremental_safe()` (skipping symlinks/dotfiles) and `_prune_stale_incremental_html()` (deleting stale `.html` while preserving `standalone_apps/`).
+- **Wave B & C - Medium, Low, Test Integrity & Drift**:
+  - **M-01 & M-06**: Added `_cat_active_present=1` hidden input so unchecking `cat_active` creates an inactive category (`False`), plus UI warning when editing category slugs.
+  - **M-05**: Kept Home Zone 3 (`_build_home_featured_cards()`) strictly pages-only (removed mixed `ProjectShowcase` cards).
+  - **M-08**: Added `timeout=600` + `TimeoutExpired` handling to Cloudflare `wrangler` subprocess in `src/services/svc_cloudflare.py`.
+  - **M-14**: Added Stage 8 `_scrub_emitted_secrets()` redacting resolved vault secrets from emitted `.html`/`.xml`/`.json` files.
+  - **M-15**: Filtered Featured & OG asset pickers to `asset_media_type in ("image", "gif")`.
+  - **L-01, L-06, L-15**: Defined missing CSS classes (`.chip`, `.flash-info`, `.flash-err`, `.row`, `.muted`, `.becss-card__tag`), returned exit `1` from `cms_cli.py reset` on verify errors, and removed unused `LOGGER` declarations.
+  - **Q-01..Q-06 & D-04**: Fixed vacuous Policy 10.6 test, removed ghost non-schema fields from tests, clarified V456 audit summary wording, and added `tests/test_v459_wave_abc_remediation.py` (10 regression tests).
+- **Verification**: `140` unit tests (`139` passed, `1` skipped, `0` failures in both clean and leaked-token runs), `cms_cli.py build` + `cms_cli.py lint` 0 violations.
+
+## V458 / PKG124 (2026-12-13T10:46:54Z)
+- **Termux Pagination Test Determinism Fix**: Assigned explicit descending `page_created_at`/`page_updated_at` timestamps (`2026-06-01T12:19:00Z` down to `12:06:00Z`) in `tests/test_v4_advanced_page_category_mgmt.py:test_static_build_categories_hub_pagination_and_syndication_feeds` so `Release Note 1..12` always sort onto Page 1 and `Release Note 13..14` onto Page 2 regardless of disk speed or wall-clock tick boundaries.
+
+## V458 / PKG123 (2026-12-13T08:41:30Z)
+- **Logging & Observability Audit Remediation (`LOG-01`..`LOG-06`)**:
+  - **LOG-01**: Created `src/infra/inf_logging.py` (`configure_logging`, `RotatingFileHandler` at `tmp/integrity_cms.log`, `redact_secret`) wired into `cms_run.py` and `src/web/app.py`.
+  - **LOG-02**: Added `LOGGER.warning` security audit logging before `abort(401)`, `abort(403)`, and `abort(429)` in `src/infra/inf_web_shell.py`.
+  - **LOG-03**: Added `X-Request-ID` correlation headers, logged app-level `MFDBCoreError`/`OperationConflictError`/`ValueError` handlers, and exposed `GET /health` in `src/web/app.py`.
+  - **LOG-04**: Moved `build.log` truncation inside `acquire_operation_lock` in `src/services/svc_site_builder.py`, upgraded log stamps to ISO-8601 UTC + `[slot=...]`, and added bounded tail reads in `src/web/blueprints/bp_publisher.py`.
+  - **LOG-05 & LOG-06**: Instrumented caught exceptions in `inf_secrets.py`, `svc_lifecycle.py`, `svc_github.py`, `svc_preview_server.py`, and `svc_cloudflare.py`, and redacted `CLOUDFLARE_API_TOKEN` from `wrangler` `stdout`/`stderr`.
+- **File System & Storage Hygiene Audit Remediation (`FS-01`..`FS-06`)**:
+  - **FS-01**: Scoped thumbnail filenames by domain + filename via `thumbnail_filename()` in `src/services/svc_media.py`, `bp_media.py`, and `svc_lifecycle.py` (eliminating cross-domain/extension collisions and cross-deletions).
+  - **FS-02**: Replaced PID-only staging/prev dirs with unique `tempfile.mkdtemp` / nonce names and stale `.build_staging_*`/`.build_prev_*` cleanup on build.
+  - **FS-03**: Added root `.beignore`, updated `.gitignore` for per-slot `build/` and `data/tmp/`, and removed stale `storage/tmp/build.log`.
+  - **FS-04**: Upgraded `/system/export/<target>` in `bp_system.py` to nonce-suffixed atomic temp-file ZIP writes with guaranteed failure cleanup.
+  - **FS-05**: Scoped `MediaService.swap_default_backdrop()` strictly to active slot `assets/branding/` so `resources/` remains immutable at runtime.
+  - **FS-06**: Added `.nomedia` marker creation in `bootstrap_cms()` for slot `assets/` and `builds_dir.parent` (and skipped dotfiles during asset copy).
+- **Verification**: `130` unit tests (`129` passed, `1` skipped, `0` failures in both clean and leaked-token runs), `cms_cli.py build` + `cms_cli.py lint` 0 violations.
+
+## V457 / PKG122 (2026-12-13T08:13:47Z)
+- **Technical Debt & Maintainability Audit Remediation (`TDM-01`..`TDM-06`)**:
+  - **TDM-01**: Decomposed `src/services/svc_site_builder.py` (`1,041` LOC -> `576` LOC) by extracting `src/services/svc_build_assets.py` (asset copying, unused asset pruning, `.build_hash.sha256`, atomic staging swap) and `src/services/svc_build_feeds.py` (category feeds, pagination, author profiles, gallery/media).
+  - **TDM-02**: Split `src/web/blueprints/bp_editorial.py` (`900` LOC -> `524` LOC) by extracting `/editorial/categories*` routes into `src/web/blueprints/bp_editorial_categories.py` (registered in `src/web/app.py`).
+  - **TDM-03**: Created single-source-of-truth `src/infra/inf_version.py` (`get_project_version()` reading `bejson_project.json`) and wired `VERSION = get_project_version()` into `cms_cli.py`, `cms_run.py`, and `src/web/app.py`.
+  - **TDM-04**: Scoped `AuthRateLimiter` per Flask app instance at `app.extensions["cms_auth_rate_limiter"]` in `src/infra/inf_web_shell.py` (removing process-global rate-limit state).
+  - **TDM-05**: Added `ensure_libraries_105()` in `src/lib/__init__.py` and eliminated all `13` implicit `import src.lib  # noqa: F401` side-effect imports across first-party modules.
+  - **TDM-06**: Extracted shared admin UI helpers into `src/web/ui_components.py` and partitioned `get_canonical_entities()` in `src/domain/dom_schema_105.py` into `_core_cms_entity_specs()` and `_archetype_entity_specs()`.
+- **Test Coverage & Quality Audit Remediation (`TCQ-01`..`TCQ-06`)**:
+  - **TCQ-01**: Created `tests/_test_env_guard.py` (`scrub_admin_token_env`) and wired it across all Flask test suites, eliminating all `30` host-env `INTEGRITY_CMS_ADMIN_TOKEN` leakage `401` failures.
+  - **TCQ-02**: Added `tests/test_v457_audit_remediation.py` covering all `15` previously zero-hit admin routes (`bp_editorial`, `bp_system`, `bp_media`, `bp_portfolio`, `bp_archetypes`, `bp_publisher`, `bp_sites`).
+  - **TCQ-03**: Added `_AllowlistHTMLSanitizer` regression tests for self-closing tags, named entities, and numeric character references (`dom_security.py`).
+  - **TCQ-04**: Added render and XSS/URL sanitization tests for all 4 secondary home page widgets (`bulletin_banner`, `category_spotlight`, `quick_links`, `custom_html_card`).
+  - **TCQ-05**: Strengthened `tests/test_v445_coverage_remediation.py:165` e-book assertion from `assertIn("ok", ...)` to `assertTrue(ebook_payload.get("ok"), ebook_payload)`.
+  - **TCQ-06**: Added standard `playwright.sync_api` fallback in `tests/test_playwright_e2e.py` when `termux_playwright` is unavailable.
+- **Verification**: `125` unit tests (`124` passed, `1` skipped, `0` failures in both clean and leaked-token environments), `cms_cli.py build` + `cms_cli.py lint` 0 violations, `0` residual `# noqa: F401` imports.
+
+## V456 / PKG121 (2026-12-13T06:30:35Z)
+- **Red Team Adversarial Security Audit & Hardening** (Initial Score: `44/100 FAIL` -> Post-Refactor: `controls verified PASS`):
+  - Wrapped `EntityCRUDService.set_site_config()` in `self.db.write_lock()` and added atomic batched `set_site_configs()` across `bp_home_editor.py` and `bp_system.py` to eliminate site-config TOCTOU races.
+  - Synchronized `POST /system/export/<target>` behind `acquire_operation_lock` + `DB105Gateway.write_lock()` via `_write_locked_export_zip()` to prevent torn ZIP snapshots during concurrent writes.
+  - Added `file_path.is_symlink()` guard in `GET /publish/download-zip` (`bp_publisher.py`) to block symlink traversal leaks.
+  - Removed all 5 residual inline `style='margin:0;'` attributes across `bp_apps.py`, `bp_archetypes.py`, `bp_dashboard.py`, and `bp_media.py` (replaced with `icms-inline-form`) and tightened Admin CSP to `style-src 'self'` (removed `'unsafe-inline'`).
+  - Added opt-in `INTEGRITY_CMS_SECURE_COOKIES` toggle for `SESSION_COOKIE_SECURE` (`src/web/app.py`) and bounded `_AUTH_FAIL_WINDOWS` at `4096` tracked IPs with stale/oldest eviction (`src/infra/inf_web_shell.py`).
+  - Synchronized `VERSION = 456` across `src/web/app.py` and `cms_run.py` and added debug/warning logging on caught exception handlers (`inf_web_shell.py`, `svc_lifecycle.py`, `dom_home_widgets.py`).
+  - Added 5 red-team regression tests in `tests/test_v456_red_team_hardening.py`.
+- **Verification**: `120` unit tests (`119` passed, `1` skipped), `cms_cli.py build` + `cms_cli.py lint` 0 violations.
+
+## V455 / PKG120 (2026-12-13T06:22:22Z)
+- Promoted `Uncategorized` (`cat_slug='uncategorized'`) to a first-class, seeded, protected default editorial `Category` record; unassigned pages auto-assign to `Uncategorized`, timestamps always populate on page creation, and deleting any other editorial category reassigns its pages to `Uncategorized`.
+- Redesigned editorial blog post cards (`dom_card_renderer.py`, `02_cards_grid.css`) with clean top-to-bottom hierarchy (category kicker -> clamped headline -> clamped excerpt -> pinned bottom footer), removed duplicate title/category overlay clutter, replaced raw `YYYY-MM-DD PT` / `0000-00-00 PT` text with clean human-readable Pacific dates (e.g. `Jul 1, 2026`), and added monogram author chips.
+- Applied Elton's flat seamless, zero-halo-border, restrained-background UI standard across public theme tokens/skeletons (`tokens.css`, `00..05.css`) and Admin UI buttons (`admin-shell.css`), and recorded the directive in `AGENTS.md` and `dev/UIPref.md`.
+- Verification: 115 unit tests (`114` passed, `1` skipped), `cms_cli.py build` + `cms_cli.py lint` 0 violations.
+
+## V454 / PKG119 (2026-12-12)
+- **Home Page Widget System & Schema-Driven Home Page Editor**:
+  - Added Tier 3 declarative widget registry `src/domain/dom_home_widgets.py` (`HOME_WIDGET_REGISTRY`) with slot-size compatibility (`8x3` vs `4x4`), zero-CDN pure-CSS BECSS output, strict HTML/URL sanitization, Pacific `YYYY-MM-DD PT` dates, and Author placeholder fallbacks.
+  - Built default Top `8x3` `news_latest_bulletin_feed` widget (5-lane lead story + 3-lane recent headlines rail + fallback bulletin), default Left & Right `4x4` customizable Call-to-Action (`cta_card`) widgets (plus swappable `category_spotlight`, `quick_links`, `custom_html_card`, `bulletin_banner`, `none`), and configurable Featured Posts feed below (`home_featured_*` + lead-post deduplication).
+  - Added modular `resources/themes/default/styles/skeletons/05_home_widgets.css` + `--home-row-unit` / `--home-widget-gap` tokens in `tokens.css` (zero hardcoded hex, zero curvature, responsive stacking at `<= 768px`).
+  - Added Tier 5 `/home-editor` & `/home-editor/save` blueprint (`src/web/blueprints/bp_home_editor.py`) with auto-generated param forms, Save / Save & Build actions, and sidebar navigation link.
+- **Periodic Backlog #4 Completed (`dev/TODO.md` updated)**:
+  - Added sliding-window per-IP auth failure rate limiter (429 after 10 failures/60s, cleared on valid auth) in `src/infra/inf_web_shell.py`, removed inline `style="margin:0;"`, and removed `#4` from `dev/TODO.md`.
+- **Verification**: `111` unit tests (`110` passed, `1` skipped), `cms_cli.py build` + `cms_cli.py lint` zero violations.
+
+## V453 / PKG118 (2026-12-12)
+- **Pages & Categories Hardening (Pages-Only Scope Freeze)**:
+  - Scoped Admin Page form, Page filter, and `/editorial/categories` strictly to `editorial` categories (`bp_editorial.py`), added non-empty `cat_name` validation and `_ensure_unique_category_slug`, and replaced `"None"` with `"Uncategorized"`.
+  - Upgraded single-page breadcrumbs in `dom_strategy_renderers.py` to clickable `category/<slug>/index.html` links (with `Uncategorized` fallback), wired automatic 3-card same-category `RELATED_CARDS` (excluding self), added hierarchical parent-child category breadcrumbs, and added `.becss-empty-state` for empty category feeds.
+- **Sidebar Scrolling Containers**:
+  - Fixed desktop sticky `.sidebar` (`height:calc(100vh - var(--header-h)); max-height:calc(100dvh - var(--header-h)); overflow:hidden`) and flex scroll trap (`flex:1 1 0%; min-height:0; overflow-y:auto; overscroll-behavior:contain`) across Admin (`admin-shell.css`) and Public drawer (`00_base_chrome.css`).
+- **Periodic Backlog #3 Completed (`dev/TODO.md` updated)**:
+  - Added deterministic `.build_hash.sha256` digest emission at Stage 8 in `svc_site_builder.py` and lock-synced dotfile-free `/publish/download-zip` export in `bp_publisher.py`. Removed `#3` and already-implemented `#9` from `dev/TODO.md`.
+- **Verification**: `108` unit tests (`107` passed, `1` skipped), `cms_cli.py build` + `cms_cli.py lint` zero violations.
+
 # IntegrityCMS Change Log
+
+## 2026-12-12 - v4.5.2 (V452-PKG117): Pages-Scoped Categories & Standalone Categories Nav Removal
+- Added strict scope freeze (no modifying non-page taxonomies/archetypes until pages categories & feeds are verified) and category ownership rule to `AGENTS.md`.
+- Removed standalone `Categories` (`categories/index.html`) link from public topbar/drawer navigation and removed detached `categories/index.html` hub emission in `src/services/svc_site_builder.py`.
+- Embedded `All` + active `editorial` category pills directly inside `blog/index.html` (`EditorialRenderer`, `skeletons/editorial/feed.html`) and `index.html` (`_render_home_category_bar`), mirroring `BEJSON_CMS`.
+- Updated `editorial` category feeds (`category/<slug>/index.html`) to use `Home / Blog / <Category>` breadcrumbs and sibling `editorial` category pills with `is-active` state.
+- Left all other taxonomies/archetypes untouched and added `tests/test_v452_pages_scoped_categories.py` (105 tests discovered: 104 passed, 1 skipped).
+
+## 2026-12-12 - v4.5.1 (V451-PKG116): CSS Deep Cohesion Remediation & Stylesheet Skeletization
+- Skeletized `resources/themes/default/styles/components.css` into `tokens.css`, 5 modular partials in `resources/themes/default/styles/skeletons/` (`00_base_chrome.css`, `01_layout_headers.css`, `02_cards_grid.css`, `03_prose_docs_tables.css`, `04_media_apps_ads.css`), and a lean `components.css` override layer.
+- Extended `src/domain/dom_theme_engine.compose_theme_css()` to compose `tokens.css`, `framework_core_layout.css`, active theme tokens, sorted `skeletons/*.css`, and `components.css` with symlink and path-confinement checks.
+- Added canonical BECSS styles for all 5 previously unstyled public template classes (`becss-table`, `becss-doc-toc`, `becss-doc-body`, `becss-prose__body`, `becss-bulletin__body`).
+- Eliminated all hardcoded hex colors outside token blocks, raw `z-index` literals, and `!important` across `admin-shell.css` and `skeletons/*.css`, wired `--text-*` and `--space-*` variables, and removed 5 unused `.fw-*` classes from `framework_core_layout.css` (103 tests discovered: 102 passed, 1 skipped).
+
+## 2026-12-12 - v4.5.0 (V450-PKG115): Design Cohesion, CSS Variable Tokenization, & Componentization
+- Added 1-at-a-time feed design cadence note and mandatory CSS custom properties / componentization rule to `AGENTS.md`.
+- Aligned Admin (`resources/scripts/admin-shell.css`) and Public (`resources/themes/default/styles/components.css`, `dark.css`) dark surface/border/muted tokens (`#060606`, `#0E0E10`, `#161618`, `#242428`, `#3C3C42`, `#8E8E93`, `#DE2626`) and tokenized `--font-sans`, `--font-mono`, and `--space-1..6` variables.
+- Upgraded Light Mode text hierarchy in `light.css` and `components.css` from flat `#000000` to 3-tier monochrome (`#000000`, `#27272A`, `#52525B`).
+- Replaced all 80 inline `style="..."` attributes across `src/web/blueprints/*.py` with reusable `.icms-*` component/utility classes in `admin-shell.css`.
+- Added semantic `<h1 class="becss-page-header__title">{{ SITE_TITLE }}</h1>` to `scaffold_master_index.html` and regression suite `tests/test_v450_cohesion_design_remediation.py` (102 tests discovered: 101 passed, 1 skipped).
+
+## 2026-12-12 - v4.4.9 (V449-PKG114): Page Feed Author Placeholder, Pacific Time YYYY-MM-DD, & Sort Combo Box
+- Added `format_pacific_date()` in `src/domain/dom_card_renderer.py` normalizing timestamps to `America/Los_Angeles` (PST/PDT) `YYYY-MM-DD PT` with `0000-00-00` (`data-timestamp="0"`) fallback.
+- Extended `render_feed_card()` with `.becss-card__byline` (`Author` placeholder fallback when unassigned, or `AuthorProfile.author_display_name`) and `data-timestamp`, `data-date`, `data-title`, `data-author` attributes.
+- Added `.becss-feed-controls` `<select id="becss-feed-sort" data-becss-feed-sort>` with `<option value="0" selected>Timestamp (Newest First)</option>` default plus `timestamp_asc`, `title_asc`, `title_desc`, and `author_asc` across `scaffold_feed.html`, `skeletons/editorial/feed.html`, `scaffold_category_feed.html`, and `scaffold_master_index.html`.
+- Wired server-side newest-first ordering and author/timestamp propagation in `EditorialRenderer`, `PortfolioRenderer`, and `StaticSiteBuilder`, plus progressive client-side `initFeedSort()` in `resources/scripts/becss-site.js`.
+- Added `tests/test_v449_feed_author_pacific_sort.py` (98 tests discovered: 97 passed, 1 skipped).
+
+## 2026-12-12 - v4.4.8 (V448-PKG113): Media Domain/Type Separation & Page Creation Inline Upload Remediation
+- **Schema (`dom_schema_105.py`):** Added `asset_domain`, `asset_media_type`, `asset_role`, `asset_keep_unused`, `asset_assoc_entity`, `asset_assoc_uuid` to `MediaAsset` and `page_og_asset_fk` to `PageRecord`.
+- **Media Service (`svc_media.py`):** Enforced strict `assets/<domain>/<filename>` storage (no legacy flat shims), auto-classified `image`/`gif` (including animated WEBP)/`video`/`audio`/`font`/`document`/`diagram`/`archive`, expanded safe allowlist with `.ico`, `.avif`, `.woff2`, `.woff`, `.zip`, scoped SHA-256 dedup by `(hash, domain)`, and added `update_asset_metadata()`.
+- **Build & Pruning (`svc_site_builder.py`):** Stage 2 copies domain subdirs and emits `favicon.ico` when a `favicon` role exists; Stage 6 preserves retained domains (`branding`, `seo`, `site`, `theme`, `download`), `asset_is_brand_default`, `asset_keep_unused`, and `asset_assoc_uuid` assets even when unreferenced in HTML; public gallery scoped strictly to `content` images/GIFs.
+- **Admin UI (`bp_media.py`, `bp_editorial.py`):** Added `/media` domain/type filters, thumbnail previews, retention pin toggle (`/media/toggle-keep/<uuid>`), nested `/media/asset/<path:fname>` serving; upgraded `/editorial/new` and `/editorial/edit` with `multipart/form-data` inline upload & attach (`featured`, `og`, `companion`), domain-grouped pickers, `page_og_asset_fk`, and unique `(page_type, page_slug)` enforcement.
 
 ## 2026-12-12 - v4.4.7 (V447-PKG112): Top 3 Weakest Portions Remediation & libraries_105 PKG160 Two-Way Sync
 - **Atomic Staging Build & Swap (`src/services/svc_site_builder.py`):** Stages builds into `.build_staging_<pid>` and promotes live output only after Stage 8 passes with 0 violations, preserving the last known-good site on any build or lint failure.

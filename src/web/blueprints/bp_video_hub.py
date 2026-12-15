@@ -10,7 +10,8 @@ from flask import Blueprint, current_app, redirect, request
 
 from src.domain.dom_security import safe_int
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
-from src.services.svc_entity_crud import EntityCRUDService, slugify
+from src.domain.dom_security import sanitize_slug
+from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 
 bp_video_hub = Blueprint("bp_video_hub", __name__)
@@ -27,7 +28,7 @@ def videos_index():
         crud.create_record(
             "ExternalMedia",
             {
-                "extmedia_slug": request.form.get("extmedia_slug", "").strip() or slugify(title),
+                "extmedia_slug": request.form.get("extmedia_slug", "").strip() or sanitize_slug(title),
                 "extmedia_title": title,
                 "extmedia_type": request.form.get("extmedia_type", "youtube"),
                 "extmedia_url": request.form.get("extmedia_url", "").strip(),
@@ -69,7 +70,7 @@ def videos_playlists():
         crud.create_record(
             "MediaPlaylist",
             {
-                "playlist_slug": slugify(title),
+                "playlist_slug": sanitize_slug(title),
                 "playlist_title": title,
                 "playlist_desc": request.form.get("playlist_desc", ""),
                 "playlist_extmedia_uuids_json": json.dumps(uuids),

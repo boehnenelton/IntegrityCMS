@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
 IntegrityCMS Headless CLI.
-Supports: build, preview, deploy, migrate-104, reset, lint across internal1..5 and external1..5 slots.
+Supports: build, preview, deploy, reset, lint across internal1..5 and external1..5 slots.
 Runs completely without Flask.
 """
 
 from __future__ import annotations
 
-# RELATIONAL_ID: 8a6a5965-f2f5-49e5-9298-7db47f99b0fa
-VERSION = 447
+# RELATIONAL_ID: c411c5fd-2efc-423a-9bb7-0081bf7bd19a
+from src.infra.inf_version import get_project_version
+
+VERSION = get_project_version()
 
 import argparse
 import json
@@ -20,7 +22,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.infra.inf_paths import CMSPaths
@@ -81,7 +85,7 @@ def cmd_reset(paths: CMSPaths, args: argparse.Namespace) -> int:
         return 2
     res = factory_reset(paths)
     print(json.dumps(res, indent=2))
-    return 0
+    return 0 if not res.get("verify_errors") else 1
 
 
 def cmd_lint(paths: CMSPaths, args: argparse.Namespace) -> int:
@@ -101,14 +105,6 @@ def cmd_lint(paths: CMSPaths, args: argparse.Namespace) -> int:
             violations[str(html_file.relative_to(target))] = template_violations
     print(json.dumps({"target": str(target), "violations": violations}, indent=2))
     return 0 if not violations else 1
-
-
-def cmd_migrate_104(paths: CMSPaths, args: argparse.Namespace) -> int:
-    from src.services.svc_migrate_104 import migrate_legacy_104_cms
-
-    res = migrate_legacy_104_cms(paths, Path(args.source), dry_run=args.dry_run)
-    print(json.dumps(res, indent=2))
-    return 0 if res.get("ok") else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -138,10 +134,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint = sub.add_parser("lint", help="Run Lib_PY/IntegrityCMS scaffold_fluff_linter")
     p_lint.add_argument("--builds", action="store_true", help="Lint active slot build/ instead of resources/templates/")
 
-    p_mig = sub.add_parser("migrate-104", help="Lossless 104 -> 105 legacy BEJSON_CMS migration")
-    p_mig.add_argument("--source", required=True, help="Path to legacy BEJSON_CMS root")
-    p_mig.add_argument("--dry-run", action="store_true")
-
     return parser
 
 
@@ -159,7 +151,6 @@ def main(argv: list[str] | None = None) -> int:
         "deploy": cmd_deploy,
         "reset": cmd_reset,
         "lint": cmd_lint,
-        "migrate-104": cmd_migrate_104,
     }
     return dispatch[args.command](paths, args)
 

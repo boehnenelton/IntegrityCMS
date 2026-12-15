@@ -2,10 +2,10 @@
 
 IntegrityCMS is a multi-site static site generator and local web content management system built on Python 3.10+, Flask, and BEJSON 105 / MFDB v1.40 multi-file databases. It manages up to ten isolated site slots (five internal, five external), compiles five content archetypes through a deterministic eight-stage static build pipeline, and ships with a unified mobile-first admin interface alongside a Flask-free headless CLI.
 
-![Version](https://img.shields.io/badge/version-446-000000?style=flat-square)
-![Package](https://img.shields.io/badge/package-PKG111-DE2626?style=flat-square)
+![Version](https://img.shields.io/badge/version-466-000000?style=flat-square)
+![Package](https://img.shields.io/badge/package-PKG134-DE2626?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.10%2B-000000?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-88%20passing-000000?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-172%20passing-000000?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-DE2626?style=flat-square)
 
 ---
@@ -38,6 +38,7 @@ IntegrityCMS is a multi-site static site generator and local web content managem
 | Python | `3.10+` | Tested on Python 3.10–3.14; set `PYTHONDONTWRITEBYTECODE=1` to keep trees clean |
 | Flask / Werkzeug | `3.x` | Required for `cms_run.py` admin UI; not required by `cms_cli.py` |
 | Pillow (`PIL`) | `10.x+` | Used for media upload validation, SHA-256 deduplication, and thumbnail generation |
+| Markdown (`markdown`) | `3.5+` | Renders editorial Markdown bodies to sanitized HTML (see `requirements.txt`) |
 | Bundled BEJSON 105 Core | Included under `src/lib/` | Self-contained local bundle (BEJSON 105SF, MFDB v1.40, `scaffold_fluff_linter`) |
 | Playwright (Optional) | `termux-playwright` or Playwright | Only required to execute the browser E2E test module (`tests/test_playwright_e2e.py`) |
 | Wrangler CLI (Optional) | `npx wrangler` | Only required for live Cloudflare Pages deployment (`--dry-run` works offline) |
@@ -109,9 +110,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py lint
    - Enable or disable individual archetypes (`editorial`, `documentation`, `portfolio`, `video_hub`, `apps`) from `/build-config`. Disabled taxonomies are excluded from static builds, home navigation pills, RSS/JSON feeds, and standalone app copying without deleting stored database records.
 4. **Unified Theme Bundles**:
    - Stylesheets and HTML templates live together in `resources/themes/<pack_name>/{styles,templates}` with per-taxonomy skeleton subfolders (`skeletons/<taxonomy>/{feed,page}.html`).
-5. **Lossless Legacy 104 Migration**:
-   - Import legacy BEJSON 104 CMS databases into IntegrityCMS Format 105 / MFDB v1.40 via `cms_cli.py migrate-104 --source <legacy_dir>` or `/system/import-104` (supports `--dry-run`).
-6. **Cloudflare Pages Deployment**:
+5. **Cloudflare Pages Deployment**:
    - Publish compiled static artifacts from the active slot's `build/` directory directly to Cloudflare Pages via `cms_cli.py deploy` or `/publish/cloudflare`.
 
 ---
@@ -159,7 +158,7 @@ flowchart TD
 ├── .nomedia
 ├── README.md                          # Architecture & operator reference
 ├── bejson_project.json                # Solid integer version & PKG# tracker + changelog
-├── cms_cli.py                         # Headless CLI (build, preview, deploy, reset, lint, migrate-104)
+├── cms_cli.py                         # Headless CLI (build, preview, deploy, reset, lint)
 ├── cms_run.py                         # Unified Flask Admin launcher (default 127.0.0.1:5001)
 ├── config.105a.bejson                 # Canonical BEJSON 105a runtime configuration table
 ├── blueprints/                        # Declarative archetype blueprint manifests & starter schemas
@@ -179,7 +178,7 @@ flowchart TD
 │   ├── services/                      # Tier 4: svc_site_registry, svc_site_builder, svc_entity_crud, ...
 │   └── web/
 │       ├── app.py                     # Tier 6: Flask app factory & error handlers
-│       └── blueprints/                # Tier 5: 11 admin blueprints (bp_*.py)
+│       └── blueprints/                # Tier 5: 14 admin blueprints (bp_*.py)
 ├── storage/                           # Runtime data (auto-bootstrapped per slot)
 │   ├── site_registry/                 # MFDB v1.40 multi-site slot registry
 │   ├── internal1/                     # Default active internal slot ({data/, build/})
@@ -222,7 +221,7 @@ The root configuration file follows the canonical BEJSON 105a envelope:
 
 | Entity | Fields | Primary Purpose |
 | --- | ---: | --- |
-| `SiteConfig` | 4 | Key-value site identity, theme, `base_url`, `og_image_mode`, `robots_policy`, `theme_pack` |
+| `SiteConfig` | 4 | Key-value site identity, theme, `base_url`, `robots_policy`, `theme_pack` |
 | `ArchetypeRegistry` | 5 | Enabled/disabled status, route prefix, and manifest path for each content taxonomy |
 | `MediaAsset` | 10 | SHA-256 deduplicated media metadata, dimensions/aspect ratio, MIME type, brand defaults |
 | `Category` | 8 | Hierarchical taxonomy categories (`cat_parent_uuid_fk`), ordering, and active status |
@@ -336,7 +335,7 @@ resources/themes/default/
 
 ## Admin Web Interface & Route Matrix
 
-`create_app()` (`src/web/app.py`) mounts 11 admin blueprints (62 routes) plus the bundled MTV scaffold builder under `/mtv` so root `/` is never shadowed.
+`create_app()` (`src/web/app.py`) mounts 14 admin blueprints (62 routes) plus the bundled MTV scaffold builder under `/mtv` so root `/` is never shadowed.
 
 | Blueprint | Module | Routes | Primary Responsibilities |
 | --- | --- | ---: | --- |
@@ -350,7 +349,7 @@ resources/themes/default/
 | Standalone Apps | `bp_apps.py` | 3 | `/apps-admin`, `/apps-admin/upload`, `/apps-admin/delete/<app_uuid>` |
 | Media Library | `bp_media.py` | 7 | `/media`, `/media/list.json`, `/media/upload`, `/media/delete/<asset_uuid>`, `/media/replace/<theme_key>`, `/media/asset/<fname>`, `/media/thumb/<fname>` |
 | Publisher | `bp_publisher.py` | 9 | `/publish`, `/publish/build`, `/publish/log`, `/publish/theme`, `/publish/skeletons`, `/publish/preview/{start,stop,open}`, `/publish/cloudflare` |
-| System | `bp_system.py` | 6 | `/system`, `/system/config`, `/system/import-104`, `/system/export/<target>`, `/system/reset`, `/system/reset/confirm` |
+| System | `bp_system.py` | 5 | `/system`, `/system/config`, `/system/export/<target>`, `/system/reset`, `/system/reset/confirm` |
 
 ---
 
@@ -382,7 +381,6 @@ python3 cms_cli.py [--root DIR] [--site SLOT_KEY] <subcommand> [options]
 | `deploy` | `--project NAME`, `--token-ref ENV:CLOUDFLARE_API_TOKEN`, `--dry-run` | Deploy the slot's `build/` output to Cloudflare Pages. |
 | `reset` | `--confirm` | Execute scoped Factory Reset on the target slot (exits `2` without `--confirm`). |
 | `lint` | `--builds` | Run `scaffold_fluff_linter` against active theme templates (or slot `build/` with `--builds`). |
-| `migrate-104` | `--source PATH`, `--dry-run` | Losslessly migrate a legacy BEJSON 104 CMS directory into Format 105 / MFDB v1.40. |
 
 ### Exit Codes
 
@@ -398,7 +396,7 @@ python3 cms_cli.py [--root DIR] [--site SLOT_KEY] <subcommand> [options]
 
 IntegrityCMS implements defense-in-depth protections verified by `tests/test_red_team_remediation.py` and `tests/test_rta_security_hardening.py`:
 
-- **Non-Loopback Auth Gate**: `cms_run.py` refuses non-loopback host binding unless `INTEGRITY_CMS_ADMIN_TOKEN` (or legacy `BEJSON_CMS_ADMIN_TOKEN`) is configured.
+- **Non-Loopback Auth Gate**: `cms_run.py` refuses non-loopback host binding unless `INTEGRITY_CMS_ADMIN_TOKEN` is configured.
 - **CSRF & Origin Validation**: All state-changing POST routes enforce per-session CSRF tokens plus `Origin`/`Referer` scheme and host checks; verified by AST test `test_all_blueprint_post_forms_include_csrf_input`.
 - **Hardened HTTP Headers**: Sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`, and `HttpOnly; SameSite=Lax` session cookies.
 - **Sandboxed Media Serving**: Uploaded media files are restricted to a verified image allowlist (magic-byte checked via Pillow, rejecting SVG/HTML/polyglots) and served with `Content-Security-Policy: default-src 'none'; sandbox`.
@@ -410,7 +408,7 @@ IntegrityCMS implements defense-in-depth protections verified by `tests/test_red
 
 ## Testing & Verification
 
-Run the complete 18-module test suite (88 tests) from the repository root:
+Run the complete 33-module test suite (173 tests: 172 passing, 1 optional Playwright E2E skipped when Playwright is absent) from the repository root:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
@@ -423,7 +421,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 | **AST & Code Quality** | `test_ast_code_quality.py`, `test_phase6_hardening.py` | Zero Flask imports below Tier 5, zero single-letter local variables, zero unused imports, zero silent broad `except` swallows, CSRF input on all POST forms, `render_scroll_table` on all tables, complexity ceilings |
 | **Core Schema & MFDB** | `test_phase1_infra_schema.py`, `test_v320_sf_and_becss.py` | MFDB v1.40 deep verification, FK `RESTRICT`/`CASCADE`/`SET_NULL`, BEJSON 105SF migration, 2-tier content bodies, secret vault pointer resolution |
 | **Templates, Themes & Builder** | `test_phase2_templates_themes.py`, `test_phase3_builder_cli.py`, `test_v4_becss_mobile_overhaul.py`, `test_ui_tables_taxonomies_browser.py` | Dual-theme CSS composition, zero-curvature BECSS compliance, 8-stage static build, asset pruning, SEO feeds, theme pack redirection, taxonomy checkbox gates, headless CLI commands |
-| **Admin UI & Multi-Site** | `test_phase4_admin_app.py`, `test_phase5_archetypes_migrate.py`, `test_step1_integritycms_admin_ui.py`, `test_step2_multisite_registry.py`, `test_v4_advanced_page_category_mgmt.py`, `test_v445_coverage_remediation.py` | Full blueprint route matrix, 5+5 slot isolation, scoped factory resets, GitHub import/sync, standalone app uploads, lossless 104->105 migration, Cloudflare deployment branches |
+| **Admin UI & Multi-Site** | `test_phase4_admin_app.py`, `test_phase5_archetypes_migrate.py`, `test_step1_integritycms_admin_ui.py`, `test_step2_multisite_registry.py`, `test_v4_advanced_page_category_mgmt.py`, `test_v445_coverage_remediation.py` | Full blueprint route matrix, 5+5 slot isolation, scoped factory resets, GitHub import/sync, standalone app uploads, Cloudflare deployment branches |
 | **Security Hardening** | `test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v444_hardening_optimization.py` | RTA-01..RTA-14 & F01..F13 regressions: CSRF, CSP, XSS, ZIP bombs, symlink confinement, atomic locks, recovery mode, port bounds, template caching |
 | **Browser E2E** | `test_playwright_e2e.py` | Live Chromium verification across Desktop (`1280x800`) and Mobile Portrait (`360x780`), zero console/page errors, zero HTTP >= 400, zero horizontal overflow, interactive build-to-preview flow |
 

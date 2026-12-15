@@ -7,11 +7,16 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Optional
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_AI_Core_env_vault import AIEnvVault
+
+LOGGER = logging.getLogger(__name__)
 
 
 class SecretVaultResolver:
@@ -47,5 +52,6 @@ class SecretVaultResolver:
     def _safe_vault_lookup(self, key_name: str) -> Optional[str]:
         try:
             return self._vault.get_secret(key_name)
-        except (OSError, ValueError, KeyError, RuntimeError):
+        except (OSError, ValueError, KeyError, RuntimeError) as exc:
+            LOGGER.debug("Vault lookup failed for key=%s (%s)", key_name, type(exc).__name__)
             return None

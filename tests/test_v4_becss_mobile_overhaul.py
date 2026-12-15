@@ -68,8 +68,8 @@ class TestV4BECSSMobileOverhaul(unittest.TestCase):
         res = StaticSiteBuilder(self.paths).build(clean=True, prune_unused_assets=True)
         self.assertTrue(res["ok"], f"Static build failed: {res}")
         self.assertTrue((self.paths.builds_dir / "becss-site.js").exists())
-        self.assertTrue((self.paths.builds_assets_dir / "feed_img_dark.webp").exists())
-        self.assertTrue((self.paths.builds_assets_dir / "feed_img_light.webp").exists())
+        self.assertTrue((self.paths.builds_assets_dir / "branding/feed_img_dark.webp").exists())
+        self.assertTrue((self.paths.builds_assets_dir / "branding/feed_img_light.webp").exists())
 
         index_html = (self.paths.builds_dir / "index.html").read_text(encoding="utf-8")
         self.assertIn('data-theme="dark"', index_html)

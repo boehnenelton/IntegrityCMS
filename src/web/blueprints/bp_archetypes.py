@@ -8,7 +8,9 @@ from __future__ import annotations
 import html
 from flask import Blueprint, current_app, redirect, request
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_IntegrityCMS_mtv_core import bejson_cms_list_archetypes
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
@@ -26,7 +28,7 @@ def blueprints_index():
     catalog = bejson_cms_list_archetypes()
 
     rows_html = "".join(
-        f"<tr><td><div class='row-actions'><form method='post' action='/blueprints/{html.escape(archetype.get('arch_id') or '')}/toggle' style='margin:0;'>{csrf_input()}"
+        f"<tr><td><div class='row-actions'><form method='post' action='/blueprints/{html.escape(archetype.get('arch_id') or '')}/toggle' class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn' type='submit'>Toggle</button></form></div></td>"
         f"<td>{html.escape(archetype.get('arch_id') or '')}</td>"
         f"<td>{html.escape(archetype.get('arch_name') or '')}</td>"

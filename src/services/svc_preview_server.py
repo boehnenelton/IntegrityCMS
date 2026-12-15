@@ -7,6 +7,9 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import logging
+
+LOGGER = logging.getLogger(__name__)
 import functools
 import http.server
 import shutil
@@ -68,6 +71,7 @@ class PreviewServerManager:
                 self._server = _ReusableTCPServer((self.host, target_port), handler)
             except OSError as exc:
                 self._server = None
+                LOGGER.warning("Preview server failed to bind %s:%s: %s", self.host, target_port, exc)
                 return {"ok": False, "running": False, "error": str(exc), "host": self.host, "port": target_port}
             self.port = self._server.server_address[1]
             self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -117,6 +121,7 @@ class PreviewServerManager:
             webbrowser.open(url)
             return {"ok": True, "launcher": "webbrowser", "url": url}
         except OSError as exc:
+            LOGGER.warning("Preview browser launch failed url=%s: %s", url, exc)
             return {"ok": False, "launcher": "am_chrome" if am_bin else "webbrowser", "url": url, "error": str(exc)}
 
     def status(self) -> Dict[str, object]:

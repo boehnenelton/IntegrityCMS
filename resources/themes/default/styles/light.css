@@ -2,12 +2,13 @@
 :root {
   --bg-canvas: #FFFFFF;
   --bg-surface: #F7F7F9;
-  --bg-surface-elevated: #EFEFF2;
+  --bg-surface-elevated: #ECECF0;
   --fg-primary: #000000;
-  --fg-secondary: #000000;
-  --fg-muted: #000000;
-  --border-color: #DCDCE0;
-  --border-strong: #000000;
+  --fg-secondary: #27272A;
+  --fg-muted: #52525B;
+  --border-subtle: rgba(0, 0, 0, 0.07);
+  --border-color: rgba(0, 0, 0, 0.11);
+  --border-strong: rgba(0, 0, 0, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
   --radius-main: 0px;

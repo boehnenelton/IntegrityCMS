@@ -18,11 +18,13 @@ from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_site_builder import StaticSiteBuilder
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
 class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self.temp_dir_handle = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.temp_root = Path(self.temp_dir_handle.name)
@@ -122,7 +124,7 @@ class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(blocked_delete_resp.status_code, 200)
-        self.assertIn(b"Cannot delete category", blocked_delete_resp.data)
+        self.assertIn(b"reassigned 1 page(s) to Uncategorized", blocked_delete_resp.data)
 
         # Delete unreferenced child category cleanly
         clean_delete_resp = self.client.post(
@@ -209,6 +211,7 @@ class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
             },
         )
         for release_index in range(1, 15):
+            ts = f"2026-06-01T12:{20 - release_index:02d}:00Z"
             crud_service.create_record(
                 "PageRecord",
                 {
@@ -219,6 +222,8 @@ class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
                     "page_template_key": "scaffold_blog_post.html",
                     "page_excerpt": f"Summary {release_index}",
                     "page_status": "published",
+                    "page_created_at": ts,
+                    "page_updated_at": ts,
                 },
                 body_markdown=f"# Release {release_index}",
             )
@@ -238,10 +243,12 @@ class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
         build_result = StaticSiteBuilder(self.cms_paths).build(clean=True, prune_unused_assets=True)
         self.assertTrue(build_result["ok"], f"Build failed: {build_result}")
 
-        # Categories hub emitted
+        # Categories live inside the Pages/Editorial feed (no standalone categories/index.html hub)
         hub_path = self.cms_paths.builds_dir / "categories" / "index.html"
-        self.assertTrue(hub_path.exists())
-        self.assertIn("Releases", hub_path.read_text(encoding="utf-8"))
+        self.assertFalse(hub_path.exists())
+        blog_feed_html = (self.cms_paths.builds_dir / "blog" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Releases", blog_feed_html)
+        self.assertIn("../category/releases/index.html", blog_feed_html)
 
         # Category feed page 1 & page 2 emitted, draft excluded, page/ prefix respected
         cat_page1 = (self.cms_paths.builds_dir / "category" / "releases" / "index.html").read_text(encoding="utf-8")
@@ -255,7 +262,7 @@ class TestV4AdvancedPageCategoryManagement(unittest.TestCase):
         # RSS 2.0 and JSON Feed 1.1 emitted
         rss_text = (self.cms_paths.builds_dir / "feed.xml").read_text(encoding="utf-8")
         json_feed = json.loads((self.cms_paths.builds_dir / "feed.json").read_text(encoding="utf-8"))
-        self.assertIn("<rss version=\"2.0\">", rss_text)
+        self.assertIn("<rss version=\"2.0\"", rss_text)
         self.assertIn("Release Note 1", rss_text)
         self.assertNotIn("Hidden Draft Note", rss_text)
         self.assertEqual(json_feed["version"], "https://jsonfeed.org/version/1.1")

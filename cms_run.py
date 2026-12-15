@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
 IntegrityCMS Unified Admin Launcher (default port 5001).
-Refuses non-loopback host binding unless ENV:INTEGRITY_CMS_ADMIN_TOKEN (or legacy ENV:BEJSON_CMS_ADMIN_TOKEN) is configured.
+Refuses non-loopback host binding unless ENV:INTEGRITY_CMS_ADMIN_TOKEN is configured.
 """
 
 from __future__ import annotations
 
-# RELATIONAL_ID: ecf03397-63e8-4c8e-946c-859e569d13cb
-VERSION = 447
+# RELATIONAL_ID: 4a69d35c-8f74-41a9-8571-fc013d7df3d9
+from src.infra.inf_version import get_project_version
+
+VERSION = get_project_version()
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -33,6 +36,12 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.host not in _LOOPBACK_HOSTS:
+        if args.debug:
+            print(
+                "Refusing to run with --debug on a non-loopback host.",
+                file=sys.stderr,
+            )
+            return 2
         resolver = SecretVaultResolver()
         token = _resolve_admin_token(resolver)
         if not token:
@@ -42,9 +51,17 @@ def main() -> int:
             )
             return 2
 
+    from src.infra.inf_logging import configure_logging
     from src.web.app import create_app
 
-    app = create_app(CMSPaths.from_root(args.root))
+    base_paths = CMSPaths.from_root(args.root)
+    configure_logging(base_paths, level="DEBUG" if args.debug else None)
+    if args.host.strip().lower() in ("0.0.0.0", "::", "[::]") and not os.environ.get("INTEGRITY_CMS_TRUSTED_HOSTS"):
+        print(
+            "Notice: Binding wildcard host without INTEGRITY_CMS_TRUSTED_HOSTS; set INTEGRITY_CMS_TRUSTED_HOSTS=<lan-ip-or-host> for remote requests.",
+            file=sys.stderr,
+        )
+    app = create_app(base_paths, bind_host=args.host)
     app.run(host=args.host, port=args.port, debug=args.debug)
     return 0
 

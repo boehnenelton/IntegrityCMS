@@ -11,13 +11,15 @@ from src.domain.dom_security import sanitize_theme_pack
 
 import html
 import threading
-from urllib.parse import quote, urlparse
-from flask import Blueprint, current_app, redirect, request
+from urllib.parse import urlparse
+from src.infra.inf_logging import configure_logging
+from flask import Blueprint, current_app, request
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_registry import EXTERNAL_SLOT_KEYS, INTERNAL_SLOT_KEYS, SiteRegistryService
+from src.web.ui_components import redirect_with_flash
 
 bp_sites = Blueprint("bp_sites", __name__)
 
@@ -62,10 +64,10 @@ def _render_slot_rows(slots, active_key: str, mode_ready: bool) -> str:
         is_init = bool(slot.get("slot_is_initialized"))
         status_text = "ACTIVE" if is_active else ("READY" if is_init else "EMPTY")
         if is_active:
-            action_cell = '<span class="btn btn-red" style="cursor:default;">Loaded</span>'
+            action_cell = '<span class="btn btn-red icms-cursor-default">Loaded</span>'
         elif mode_ready:
             action_cell = (
-                '<form method="post" action="/sites/switch" style="margin:0;">'
+                '<form class="icms-m-0" method="post" action="/sites/switch">'
                 + csrf_input()
                 + f'<input type="hidden" name="slot_key" value="{html.escape(key)}">'
                 + '<input type="hidden" name="next" value="/sites">'
@@ -75,10 +77,10 @@ def _render_slot_rows(slots, active_key: str, mode_ready: bool) -> str:
             action_cell = '<a class="btn" href="/build-config">Set Root</a>'
 
         rename_form = (
-            '<form method="post" action="/sites/rename" style="display:flex;gap:6px;align-items:center;margin:0;">'
+            '<form class="icms-inline-row" method="post" action="/sites/rename">'
             + csrf_input()
             + f'<input type="hidden" name="slot_key" value="{html.escape(key)}">'
-            + f'<input type="text" name="slot_label" value="{html.escape(label)}" style="margin:0;min-width:130px;padding:4px 8px;" required>'
+            + f'<input class="icms-select-compact" type="text" name="slot_label" value="{html.escape(label)}" required>'
             + '<button class="btn" type="submit">Save</button></form>'
         )
         rows.append(
@@ -103,21 +105,19 @@ def _render_taxonomy_gates_card(current_paths) -> str:
         arch_name = str(arch.get("arch_name") or arch_id)
         checked_attr = " checked" if bool(arch.get("arch_enabled", True)) else ""
         checkboxes.append(
-            '<label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;'
-            'padding:6px 10px;border:1px solid var(--bdr-strong);background:var(--elev);'
-            'color:var(--fg);font-size:12px;margin:0;">'
+            '<label class="icms-check-chip">'
             f'<input type="checkbox" name="enabled_taxonomies" value="{html.escape(arch_id)}"{checked_attr} '
-            'style="width:auto;margin:0;">'
+            'class="icms-check-input">'
             f'<span>{html.escape(arch_name)} <code>({html.escape(arch_id)})</code></span>'
             "</label>"
         )
     return (
         '<div class="card"><h2>Taxonomy Build Gates (Include / Exclude in Static Build)</h2>'
-        '<p style="color:var(--muted);font-size:12px;margin:0 0 12px;">'
+        '<p class="icms-help">'
         'Unchecking a taxonomy excludes its pages, feeds, and navigation links from the static build without removing any database records.</p>'
         '<form method="post" action="/build-config/taxonomies">'
         + csrf_input()
-        + f'<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">{"".join(checkboxes)}</div>'
+        + f'<div class="icms-row icms-mb-14">{"".join(checkboxes)}</div>'
         + '<button class="btn btn-red" type="submit">Save Taxonomy Build Gates</button>'
         + "</form></div>"
     )
@@ -160,12 +160,12 @@ def sites_index():
         "</div>"
         "</div>"
         '<div class="card"><h2>Switch Active Site Slot</h2>'
-        '<form method="post" action="/sites/switch" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">'
+        '<form class="icms-row icms-row--end" method="post" action="/sites/switch">'
         + csrf_input()
         + '<input type="hidden" name="next" value="/sites">'
-        + '<div style="flex:1 1 240px;min-width:0;">'
+        + '<div class="icms-col--lg">'
         + f'<label>Select {html.escape(build_mode.title())} Site Slot (Fixed 5 Slots)</label>'
-        + f'<select name="slot_key" style="margin-bottom:0;">{options_html}</select>'
+        + f'<select class="icms-mb-0" name="slot_key">{options_html}</select>'
         + "</div>"
         + '<button class="btn btn-red" type="submit">Load Selected Site</button>'
         + "</form></div>"
@@ -179,7 +179,7 @@ def sites_index():
         get_dashboard_summary(paths),
         breadcrumb="IntegrityCMS / Site Manager",
         flash_msg=request.args.get("msg", "") or getattr(registry, "recovery_notice", ""),
-        flash_level=request.args.get("level", "error" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
+        flash_level=request.args.get("level", "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
     )
 
 
@@ -195,12 +195,11 @@ def sites_switch():
             preview_mgr = current_app.config.get("PREVIEW_MANAGER")
             new_paths = registry.switch_active_slot(slot_key, current_paths=current_paths, preview_manager=preview_mgr)
             current_app.config["CMS_PATHS"] = new_paths
+            configure_logging(new_paths)
             current_app.config["MTV_OUTPUT_ROOT"] = str((new_paths.exports_dir / new_paths.site_key).resolve())
-        msg = quote(f"Loaded site slot: {new_paths.site_key}")
-        return redirect(f"{next_url}?msg={msg}")
+        return redirect_with_flash(next_url, f"Loaded site slot: {new_paths.site_key}")
     except ValueError as exc:
-        msg = quote(str(exc))
-        return redirect(f"{next_url}?msg={msg}&level=error")
+        return redirect_with_flash(next_url, str(exc), "err")
 
 
 @bp_sites.route("/sites/rename", methods=["POST"])
@@ -210,11 +209,9 @@ def sites_rename():
     slot_label = request.form.get("slot_label", "").strip()
     try:
         updated_slot = registry.rename_slot(slot_key, slot_label)
-        msg = quote(f"Updated label for {updated_slot['slot_key']} to {updated_slot['slot_label']}")
-        return redirect(f"/sites?msg={msg}")
+        return redirect_with_flash("/sites", f"Updated label for {updated_slot['slot_key']} to {updated_slot['slot_label']}")
     except ValueError as exc:
-        msg = quote(str(exc))
-        return redirect(f"/sites?msg={msg}&level=error")
+        return redirect_with_flash("/sites", str(exc), "err")
 
 
 
@@ -232,14 +229,14 @@ def _render_theme_pack_card(paths) -> str:
     )
     return (
         '<div class="card"><h2>Theme Bundle (Skeletons + Stylesheets)</h2>'
-        '<p style="color:var(--muted);font-size:12px;margin:0 0 12px;">'
+        '<p class="icms-help">'
         'Each theme bundle lives under <code>resources/themes/&lt;name&gt;/</code> with its own '
         '<code>styles/</code> and <code>templates/</code> folders. Drop a new folder there later to add a theme.</p>'
-        '<form method="post" action="/build-config/theme-pack" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">'
+        '<form class="icms-row icms-row--end" method="post" action="/build-config/theme-pack">'
         + csrf_input()
-        + '<div style="flex:1 1 260px;min-width:0;">'
+        + '<div class="icms-col--lg">'
         + '<label for="theme_pack_select">Active Theme Bundle</label>'
-        + f'<select id="theme_pack_select" name="theme_pack" style="margin-bottom:0;">{options}</select>'
+        + f'<select class="icms-mb-0" id="theme_pack_select" name="theme_pack">{options}</select>'
         + "</div>"
         + '<button class="btn btn-red" type="submit">Apply Theme Bundle</button>'
         + "</form></div>"
@@ -251,11 +248,9 @@ def build_config_theme_pack():
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         if requested not in paths.list_theme_packs():
-            msg = quote(f"Theme bundle not found: {requested}")
-            return redirect(f"/build-config?msg={msg}&level=error")
+            return redirect_with_flash("/build-config", f"Theme bundle not found: {requested}", "err")
         EntityCRUDService(paths).set_site_config("theme_pack", requested, group="theme")
-    msg = quote(f"Active theme bundle set to: {requested}")
-    return redirect(f"/build-config?msg={msg}")
+    return redirect_with_flash("/build-config", f"Active theme bundle set to: {requested}")
 
 
 @bp_sites.route("/build-config/taxonomies", methods=["POST"])
@@ -269,8 +264,7 @@ def build_config_taxonomies():
             should_enable = arch_id in enabled_set
             if bool(arch.get("arch_enabled", True)) != should_enable:
                 crud.update_record("ArchetypeRegistry", arch["record_uuid"], {"arch_enabled": should_enable})
-    msg = quote(f"Updated taxonomy build gates ({len(enabled_set)} enabled).")
-    return redirect(f"/build-config?msg={msg}")
+    return redirect_with_flash("/build-config", f"Updated taxonomy build gates ({len(enabled_set)} enabled).")
 
 
 def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
@@ -317,12 +311,11 @@ def build_config():
                     preview_manager=preview_manager,
                 )
                 current_app.config["CMS_PATHS"] = new_paths
+                configure_logging(new_paths)
                 current_app.config["MTV_OUTPUT_ROOT"] = str((new_paths.exports_dir / new_paths.site_key).resolve())
-            msg = quote(f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})")
-            return redirect(f"/build-config?msg={msg}")
+            return redirect_with_flash("/build-config", f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})")
         except ValueError as exc:
-            msg = quote(str(exc))
-            return redirect(f"/build-config?msg={msg}&level=error")
+            return redirect_with_flash("/build-config", str(exc), "err")
 
     registry_config = registry.get_config()
     build_mode = registry_config.get("build_mode", "internal")
@@ -334,12 +327,12 @@ def build_config():
         '<div class="card"><h2>Build Target Mode (Internal vs External)</h2>'
         '<form method="post" action="/build-config">'
         + csrf_input()
-        + '<div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px;">'
-        + '<label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--fg);font-size:13px;">'
-        + f'<input type="radio" name="build_mode" value="internal"{internal_checked} style="width:auto;margin:0;"> '
+        + '<div class="icms-row--lg icms-mb-16">'
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="internal"{internal_checked}> '
         + "Internal (storage/internal1..5)</label>"
-        + '<label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--fg);font-size:13px;">'
-        + f'<input type="radio" name="build_mode" value="external"{external_checked} style="width:auto;margin:0;"> '
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="external"{external_checked}> '
         + "External (EXTERNAL_BUILD_ROOT/external1..5)</label>"
         + "</div>"
         + '<label for="external_build_root">External Build Root Directory (Required for External mode)</label>'
@@ -356,5 +349,5 @@ def build_config():
         get_dashboard_summary(current_paths),
         breadcrumb="IntegrityCMS / Build / Configuration",
         flash_msg=request.args.get("msg", "") or getattr(registry, "recovery_notice", ""),
-        flash_level=request.args.get("level", "error" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
+        flash_level=request.args.get("level", "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
     )

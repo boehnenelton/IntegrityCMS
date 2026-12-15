@@ -22,11 +22,13 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms, factory_reset
 from src.services.svc_site_builder import StaticSiteBuilder
 from src.services.svc_site_registry import EXTERNAL_SLOT_KEYS, INTERNAL_SLOT_KEYS, SiteRegistryService
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 
 
 class TestStep2MultisiteRegistry(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory()
         self._ext_tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]

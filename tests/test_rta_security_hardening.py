@@ -7,7 +7,7 @@ Verifies:
 - RTA-04: Graceful recovery fallback to internal1 when external build root is unavailable at startup
 - RTA-05: Scheme+netloc Origin/Referer validation and unconditional synchronizer CSRF token enforcement
 - RTA-06: Per-site_key export archive namespacing and isolated retention pruning
-- RTA-07: Legacy BEJSON_CMS_ADMIN_TOKEN fallback parity in cms_run.py
+- RTA-07: Canonical INTEGRITY_CMS_ADMIN_TOKEN enforcement in cms_run.py
 - RTA-08: Backslash and control-character rejection in _safe_next_url
 - RTA-09: Allowlist HTMLParser sanitize_html and render-time sanitization on /editorial/preview/<uuid>
 - RTA-10: Atomic staging and non-destructive slug collision rejection in StandaloneAppsService
@@ -33,6 +33,7 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import OperationConflictError, acquire_operation_lock, bootstrap_cms
 from src.services.svc_media import MediaService
 from src.services.svc_site_registry import SiteRegistryService
+from tests._test_env_guard import scrub_admin_token_env
 from src.web.app import create_app
 from src.web.blueprints.bp_sites import _safe_next_url
 
@@ -45,6 +46,7 @@ def _make_png_bytes() -> bytes:
 
 class TestRTASecurityHardening(unittest.TestCase):
     def setUp(self) -> None:
+        scrub_admin_token_env(self)
         self._tmp = tempfile.TemporaryDirectory()
         self._ext_tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
@@ -184,7 +186,6 @@ class TestRTASecurityHardening(unittest.TestCase):
 
         env = dict(os.environ)
         env.pop("INTEGRITY_CMS_ADMIN_TOKEN", None)
-        env.pop("BEJSON_CMS_ADMIN_TOKEN", None)
         proc = subprocess.run(
             [sys.executable, str(self.project_root / "cms_run.py"), "--host", "0.0.0.0"],
             env=env,

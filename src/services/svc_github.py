@@ -8,6 +8,7 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import urllib.error
 import urllib.request
@@ -16,8 +17,10 @@ from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
-from src.services.svc_entity_crud import EntityCRUDService, slugify
+from src.domain.dom_security import sanitize_slug
+from src.services.svc_entity_crud import EntityCRUDService
 
+LOGGER = logging.getLogger(__name__)
 _GH_USER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _GH_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 
@@ -66,6 +69,7 @@ class GitHubPortfolioService:
         try:
             data = (fetcher or self._api_get)(api_url)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
             return {"ok": False, "error": f"GitHub API request failed: {exc}"}
         meta = {
             "stars": data.get("stargazers_count", 0),
@@ -90,11 +94,12 @@ class GitHubPortfolioService:
         try:
             repos: List[Dict[str, Any]] = (fetcher or self._api_get)(api_url)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
             return {"ok": False, "error": f"GitHub API request failed: {exc}"}
         existing_slugs = {project_record.get("project_slug") for project_record in self.crud.list_records("ProjectShowcase")}
         imported: List[str] = []
         for repo in repos:
-            slug = slugify(repo.get("name", ""))
+            slug = sanitize_slug(repo.get("name", ""))
             if slug in existing_slugs:
                 continue
             self.crud.create_record(

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.tmp
+*.bak
+*.lock
+.DS_Store
+.git/
+.venv/
+venv/
+node_modules/
+storage/tmp/
+storage/exports/
+storage/internal*/build/
+storage/internal*/data/tmp/
+*.env
+secureenv*.json

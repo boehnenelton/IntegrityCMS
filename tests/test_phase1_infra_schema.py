@@ -41,14 +41,14 @@ class TestPhase1InfraSchema(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_bootstrap_deep_verify_zero_errors(self) -> None:
-        self.assertEqual(self.boot["entity_count"], 16)
+        self.assertEqual(self.boot["entity_count"], 17)
         self.assertEqual(self.boot["verify_errors"], [])
         self.assertEqual(self.db.deep_verify(), [])
         self.assertTrue(self.paths.schema_blueprint_file.exists())
-        self.assertTrue((self.paths.assets_dir / "feed_img_light.webp").exists())
-        self.assertTrue((self.paths.assets_dir / "feed_img_dark.webp").exists())
-        self.assertTrue((self.paths.thumbs_dir / "feed_img_light_thumb.webp").exists())
-        self.assertTrue((self.paths.thumbs_dir / "feed_img_dark_thumb.webp").exists())
+        self.assertTrue((self.paths.assets_dir / "branding/feed_img_light.webp").exists())
+        self.assertTrue((self.paths.assets_dir / "branding/feed_img_dark.webp").exists())
+        self.assertTrue((self.paths.thumbs_dir / "branding__feed_img_light.webp_thumb.webp").exists())
+        self.assertTrue((self.paths.thumbs_dir / "branding__feed_img_dark.webp_thumb.webp").exists())
 
     def test_two_tier_content_body_roundtrip(self) -> None:
         rec_uuid = "11111111-1111-4111-8111-111111111111"

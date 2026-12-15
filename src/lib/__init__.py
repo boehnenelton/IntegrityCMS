@@ -64,3 +64,5 @@ def ensure_libraries_105_on_path() -> Path:
 
 
 ensure_libraries_105_on_path()
+
+ensure_libraries_105 = ensure_libraries_105_on_path

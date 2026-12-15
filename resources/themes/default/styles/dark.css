@@ -6,8 +6,9 @@
   --fg-primary: #FFFFFF;
   --fg-secondary: #D4D4D8;
   --fg-muted: #8E8E93;
-  --border-color: #242428;
-  --border-strong: #3C3C42;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-color: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
   --radius-main: 0px;

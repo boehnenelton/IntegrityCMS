@@ -1,8 +1,0 @@
-{
-  "version": "https://jsonfeed.org/version/1.1",
-  "title": "IntegrityCMS",
-  "home_page_url": "http://127.0.0.1:8000/",
-  "feed_url": "http://127.0.0.1:8000/feed.json",
-  "description": "Integrity Era Static CMS built on BEJSON 105 & BEHTML",
-  "items": []
-}

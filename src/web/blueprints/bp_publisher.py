@@ -7,18 +7,36 @@ Tier 5 Blueprint: Unified Publisher & Deploy Control Center
 from __future__ import annotations
 
 import html
-from urllib.parse import quote
-from flask import Blueprint, current_app, jsonify, redirect, request
+import io
+import zipfile
+from flask import Blueprint, Response, current_app, jsonify, redirect, request
 
 from src.domain.dom_security import ALLOWED_SKELETON_SLOT_KEYS, validate_template_name
 from src.domain.dom_theme_engine import normalize_theme
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
+from src.web.ui_components import redirect_with_flash
 from src.services.svc_cloudflare import deploy_to_cloudflare_pages
 from src.services.svc_entity_crud import EntityCRUDService
-from src.services.svc_lifecycle import get_dashboard_summary
+from src.services.svc_lifecycle import acquire_operation_lock, get_dashboard_summary
 from src.services.svc_site_builder import StaticSiteBuilder
 
 bp_publisher = Blueprint("bp_publisher", __name__)
+
+
+_MAX_BUILD_LOG_BYTES = 262144
+_MAX_BUILD_LOG_LINES = 500
+
+
+def _read_bounded_build_log(log_path) -> str:
+    if not log_path.exists():
+        return ""
+    file_size = log_path.stat().st_size
+    with log_path.open("rb") as log_handle:
+        if file_size > _MAX_BUILD_LOG_BYTES:
+            log_handle.seek(file_size - _MAX_BUILD_LOG_BYTES)
+        raw_text = log_handle.read().decode("utf-8", errors="replace")
+    lines = raw_text.splitlines()
+    return "\n".join(lines[-_MAX_BUILD_LOG_LINES:])
 
 
 @bp_publisher.route("/publish")
@@ -28,14 +46,14 @@ def publish_index():
     crud = EntityCRUDService(paths)
     site_config = crud.get_site_config_map()
     preview_status = preview_manager.status()
-    log_text = paths.build_log_path.read_text(encoding="utf-8") if paths.build_log_path.exists() else ""
+    log_text = _read_bounded_build_log(paths.build_log_path)
 
     open_btn_html = (
-        '<form method="post" action="/publish/preview/open" style="display:inline;margin:0;">'
+        '<form class="icms-inline-form" method="post" action="/publish/preview/open">'
         + csrf_input()
         + '<button class="btn btn-red" type="submit">Open Browser (Chrome)</button></form>'
         if preview_status["running"]
-        else '<form method="post" action="/publish/preview/open" style="display:inline;margin:0;">'
+        else '<form class="icms-inline-form" method="post" action="/publish/preview/open">'
         + csrf_input()
         + '<button class="btn" type="submit">Start &amp; Open Browser</button></form>'
     )
@@ -47,20 +65,23 @@ def publish_index():
         f'<label>Active Theme (current: {html.escape(site_config.get("active_theme", "dark"))})</label>'
         '<select name="active_theme"><option value="dark">dark.css</option><option value="light">light.css</option></select>'
         '<button class="btn" type="submit">Save Theme</button></form>'
-        '<form method="post" action="/publish/build" style="margin-top:12px;">' + csrf_input() + ''
-        '<button class="btn btn-red" type="submit">RUN STATIC BUILD</button></form></div>'
+        '<div class="row-actions icms-mt-12">'
+        '<form class="icms-inline-form" method="post" action="/publish/build">' + csrf_input() + ''
+        '<button class="btn btn-red" type="submit">RUN STATIC BUILD</button></form>'
+        '<a class="btn" href="/publish/download-zip">Download Site ZIP</a>'
+        '</div></div>'
         f'<div class="card"><h2>2. Local Preview (:8000) &amp; Cloudflare</h2>'
         f'<p>Status: {"RUNNING (" + html.escape(str(preview_status["url"])) + ")" if preview_status["running"] else "STOPPED"}</p>'
-        '<div class="row-actions" style="margin-bottom:12px;">'
-        '<form method="post" action="/publish/preview/start" style="display:inline;margin:0;">' + csrf_input() + '<button class="btn" type="submit">Start</button></form>'
-        '<form method="post" action="/publish/preview/stop" style="display:inline;margin:0;">' + csrf_input() + '<button class="btn" type="submit">Stop</button></form>'
+        '<div class="row-actions icms-mb-12">'
+        '<form class="icms-inline-form" method="post" action="/publish/preview/start">' + csrf_input() + '<button class="btn" type="submit">Start</button></form>'
+        '<form class="icms-inline-form" method="post" action="/publish/preview/stop">' + csrf_input() + '<button class="btn" type="submit">Stop</button></form>'
         + open_btn_html
         + '</div>'
-        '<form method="post" action="/publish/cloudflare" style="margin-top:12px;">' + csrf_input() + ''
+        '<form class="icms-mt-12" method="post" action="/publish/cloudflare">' + csrf_input() + ''
         f'<label>Cloudflare Project</label><input type="text" name="cloudflare_project" value="{html.escape(site_config.get("cloudflare_project", ""))}">'
         '<button class="btn btn-red" type="submit">DEPLOY TO CLOUDFLARE PAGES</button></form></div>'
         '</div>'
-        f'<div class="card"><h2>Live Build Log</h2><pre style="white-space:pre-wrap;overflow-x:auto;">{html.escape(log_text)}</pre></div>'
+        f'<div class="card"><h2>Live Build Log</h2><pre class="icms-pre">{html.escape(log_text)}</pre></div>'
     )
     return render_admin_shell(
         "Publish & Deploy",
@@ -86,7 +107,7 @@ def publish_build():
 @bp_publisher.route("/publish/log")
 def publish_log():
     paths = current_app.config["CMS_PATHS"]
-    text = paths.build_log_path.read_text(encoding="utf-8") if paths.build_log_path.exists() else ""
+    text = _read_bounded_build_log(paths.build_log_path)
     return jsonify({"log": text.splitlines()})
 
 
@@ -119,8 +140,7 @@ def publish_preview_start():
     if request.accept_mimetypes.best == "application/json":
         return jsonify(info), (200 if ok else 500)
     if not ok:
-        msg = quote(f"Preview server failed to start: {info.get('error', 'unknown error')}")
-        return redirect(f"/publish?msg={msg}&level=error")
+        return redirect_with_flash("/publish", f"Preview server failed to start: {info.get('error', 'unknown error')}", "err")
     return redirect("/publish")
 
 
@@ -141,10 +161,8 @@ def publish_preview_open():
     if request.accept_mimetypes.best == "application/json":
         return jsonify(info), (200 if ok else 500)
     if not ok:
-        msg = quote(f"Browser launch failed: {info.get('error', 'unknown error')}")
-        return redirect(f"/publish?msg={msg}&level=error")
-    msg = quote(f"Launched browser ({info.get('launcher')}) at {info.get('url')}")
-    return redirect(f"/publish?msg={msg}")
+        return redirect_with_flash("/publish", f"Browser launch failed: {info.get('error', 'unknown error')}", "err")
+    return redirect_with_flash("/publish", f"Launched browser ({info.get('launcher')}) at {info.get('url')}")
 
 
 @bp_publisher.route("/publish/cloudflare", methods=["POST"])
@@ -156,3 +174,27 @@ def publish_cloudflare():
     token_ref = site_config.get("cloudflare_token_ref", "ENV:CLOUDFLARE_API_TOKEN")
     deploy_result = deploy_to_cloudflare_pages(paths, project_name=project, token_pointer_ref=token_ref)
     return jsonify(deploy_result), (200 if deploy_result.get("ok") else 400)
+
+@bp_publisher.route("/publish/download-zip")
+def publish_download_zip():
+    paths = current_app.config["CMS_PATHS"]
+    with acquire_operation_lock(paths, "site_zip_export"):
+        if not paths.builds_dir.exists():
+            return redirect_with_flash("/publish", "No static build available yet.", "err")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for file_path in sorted(paths.builds_dir.rglob("*")):
+                if file_path.is_symlink() or not file_path.is_file():
+                    continue
+                rel_parts = file_path.relative_to(paths.builds_dir).parts
+                if any(part.startswith(".") for part in rel_parts):
+                    continue
+                archive.write(file_path, arcname="/".join(rel_parts))
+        payload = buffer.getvalue()
+    filename = f"{paths.site_key}_site.zip"
+    return Response(
+        payload,
+        mimetype="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+

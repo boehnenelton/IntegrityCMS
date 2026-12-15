@@ -6,12 +6,12 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from src.infra.inf_time import utc_now_iso
 from typing import Any, Dict, List, Optional
 
 import markdown
 
-from src.domain.dom_security import sanitize_html, sanitize_slug, validate_template_name
+from src.domain.dom_security import is_allowed_site_config_key, sanitize_html, sanitize_slug, validate_template_name
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
 
@@ -32,8 +32,38 @@ ENTITY_UUID_PK_FIELD = {
 }
 
 
-def slugify(text: str) -> str:
-    return sanitize_slug(text)
+DEFAULT_EDITORIAL_CATEGORY_SLUG = "uncategorized"
+DEFAULT_EDITORIAL_CATEGORY_NAME = "Uncategorized"
+
+
+def ensure_default_editorial_category(db: DB105Gateway) -> Dict[str, Any]:
+    """Ensure the canonical default 'Uncategorized' editorial Category record exists."""
+    for row in db.load_records("Category"):
+        if (
+            (row.get("cat_slug") or "").strip().lower() == DEFAULT_EDITORIAL_CATEGORY_SLUG
+            and (row.get("cat_archetype_id") or "editorial").strip().lower() == "editorial"
+        ):
+            return row
+    res = db.add_record(
+        "Category",
+        {
+            "cat_uuid": "",
+            "cat_slug": DEFAULT_EDITORIAL_CATEGORY_SLUG,
+            "cat_name": DEFAULT_EDITORIAL_CATEGORY_NAME,
+            "cat_parent_uuid_fk": None,
+            "cat_description": "Default category for unassigned editorial pages.",
+            "cat_archetype_id": "editorial",
+            "cat_order": 999,
+            "cat_active": True,
+        },
+    )
+    rec_uuid = res["record_uuid"]
+    db.update_record("Category", rec_uuid, {"cat_uuid": rec_uuid})
+    return db.get_record_by_uuid("Category", rec_uuid) or {
+        "record_uuid": rec_uuid,
+        "cat_slug": DEFAULT_EDITORIAL_CATEGORY_SLUG,
+        "cat_name": DEFAULT_EDITORIAL_CATEGORY_NAME,
+    }
 
 
 def markdown_to_html(md_text: str) -> str:
@@ -64,6 +94,9 @@ class EntityCRUDService:
     def get_record(self, entity_name: str, record_uuid: str) -> Optional[Dict[str, Any]]:
         return self.db.get_record_by_uuid(entity_name, record_uuid)
 
+    def ensure_default_editorial_category(self) -> Dict[str, Any]:
+        return ensure_default_editorial_category(self.db)
+
     def create_record(
         self,
         entity_name: str,
@@ -71,7 +104,7 @@ class EntityCRUDService:
         body_markdown: Optional[str] = None,
         body_html: Optional[str] = None,
     ) -> Dict[str, Any]:
-        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_iso = utc_now_iso()
         payload = _normalize_payload(fields)
 
         for ts_key in (
@@ -88,7 +121,16 @@ class EntityCRUDService:
             if ts_key in payload and not payload[ts_key]:
                 payload[ts_key] = now_iso
 
+        if entity_name == "PageRecord":
+            if not payload.get("page_created_at"):
+                payload["page_created_at"] = now_iso
+            if not payload.get("page_updated_at"):
+                payload["page_updated_at"] = payload["page_created_at"]
+
         with self.db.write_lock():
+            if entity_name == "PageRecord" and not payload.get("page_cat_uuid_fk"):
+                default_cat = self.ensure_default_editorial_category()
+                payload["page_cat_uuid_fk"] = default_cat["record_uuid"]
             res = self.db.add_record(entity_name, payload)
             rec_uuid = res["record_uuid"]
 
@@ -117,8 +159,11 @@ class EntityCRUDService:
     ) -> Dict[str, Any]:
         payload = _normalize_payload(updates)
         if entity_name == "PageRecord":
-            payload["page_updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            payload["page_updated_at"] = utc_now_iso()
         with self.db.write_lock():
+            if entity_name == "PageRecord" and "page_cat_uuid_fk" in payload and not payload["page_cat_uuid_fk"]:
+                default_cat = self.ensure_default_editorial_category()
+                payload["page_cat_uuid_fk"] = default_cat["record_uuid"]
             if payload:
                 self.db.update_record(entity_name, record_uuid, payload)
 
@@ -142,12 +187,32 @@ class EntityCRUDService:
         return self.db.get_site_config_map()
 
     def set_site_config(self, key: str, value: str, group: str = "general") -> None:
-        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        for row in self.db.load_records("SiteConfig"):
-            if row.get("sys_key") == key:
-                self.db.update_record("SiteConfig", row["record_uuid"], {"sys_value": str(value), "sys_updated_at": now_iso})
-                return
-        self.db.add_record(
-            "SiteConfig",
-            {"sys_key": key, "sys_value": str(value), "sys_group": group, "sys_updated_at": now_iso},
-        )
+        self.set_site_configs({key: value}, group=group)
+
+    def set_site_configs(self, updates: Dict[str, Any], group: str = "general") -> None:
+        if not updates:
+            return
+        disallowed = sorted(cfg_key for cfg_key in updates if not is_allowed_site_config_key(cfg_key))
+        if disallowed:
+            raise ValueError(f"Disallowed SiteConfig key(s): {disallowed}")
+        now_iso = utc_now_iso()
+        with self.db.write_lock():
+            existing_by_key = {
+                row.get("sys_key"): row["record_uuid"]
+                for row in self.db.load_records("SiteConfig")
+                if row.get("sys_key")
+            }
+            for cfg_key, cfg_val in updates.items():
+                existing_uuid = existing_by_key.get(cfg_key)
+                if existing_uuid:
+                    self.db.update_record(
+                        "SiteConfig",
+                        existing_uuid,
+                        {"sys_value": str(cfg_val), "sys_updated_at": now_iso},
+                    )
+                else:
+                    created = self.db.add_record(
+                        "SiteConfig",
+                        {"sys_key": cfg_key, "sys_value": str(cfg_val), "sys_group": group, "sys_updated_at": now_iso},
+                    )
+                    existing_by_key[cfg_key] = created["record_uuid"]

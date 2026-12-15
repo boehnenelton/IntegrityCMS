@@ -50,5 +50,17 @@
       "field_uuid": "b8946e9b-4c51-4546-8de9-8b6a4f6478a3"
     }
   ],
-  "Values": []
+  "Values": [
+    [
+      "5dc2d597-b787-4f2b-9315-12e53e42fe3e",
+      "5dc2d597-b787-4f2b-9315-12e53e42fe3e",
+      "uncategorized",
+      "Uncategorized",
+      "Default category for unassigned editorial pages.",
+      null,
+      "editorial",
+      999,
+      true
+    ]
+  ]
 }

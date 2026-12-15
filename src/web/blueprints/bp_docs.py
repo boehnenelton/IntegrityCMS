@@ -9,12 +9,15 @@ from __future__ import annotations
 import html
 from flask import Blueprint, current_app, jsonify, redirect, request
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_EBook_orchestrator import orchestrate_ebook_compilation
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.domain.dom_security import safe_int, sanitize_slug
-from src.services.svc_entity_crud import EntityCRUDService, slugify
+from src.domain.dom_security import sanitize_slug
+from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 
 bp_docs = Blueprint("bp_docs", __name__)
@@ -33,9 +36,9 @@ def docs_index():
         for doc_record in docs
     )
     body = (
-        '<div class="card"><div style="display:flex;gap:8px;margin-bottom:12px;">'
+        '<div class="card"><div class="icms-row--md icms-row--nowrap icms-mb-12">'
         '<a class="btn btn-red" href="/docs-admin/new">New Document</a>'
-        '<form method="post" action="/docs-admin/ebook/build" style="margin:0;">' + csrf_input() + ''
+        '<form class="icms-m-0" method="post" action="/docs-admin/ebook/build">' + csrf_input() + ''
         '<button class="btn" type="submit">Compile E-Book (Lib_PY/EBook)</button></form></div>'
         f'{render_scroll_table(["Actions", "Title", "Slug", "Order"], rows_html, empty_message="No documents yet.")}</div>'
     )
@@ -48,7 +51,7 @@ def docs_new():
     crud = EntityCRUDService(paths)
     if request.method == "POST":
         title = request.form.get("doc_title", "").strip()
-        slug = request.form.get("doc_slug", "").strip() or slugify(title)
+        slug = request.form.get("doc_slug", "").strip() or sanitize_slug(title)
         doc = crud.create_record(
             "DocumentRecord",
             {

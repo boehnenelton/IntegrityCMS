@@ -141,7 +141,7 @@ class TestPhase3BuilderCLI(unittest.TestCase):
         self.assertIn("dead_unused_banner.webp", res["pruned_assets"])
         self.assertFalse((self.paths.builds_assets_dir / "dead_unused_banner.webp").exists())
         # Active dark theme backdrop must remain
-        self.assertTrue((self.paths.builds_assets_dir / "feed_img_dark.webp").exists())
+        self.assertTrue((self.paths.builds_assets_dir / "branding/feed_img_dark.webp").exists())
         # Key static outputs exist
         for rel in (
             "index.html",

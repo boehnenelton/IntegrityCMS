@@ -9,13 +9,19 @@ This is the ONLY module below Tier 5 permitted to import Flask.
 from __future__ import annotations
 
 import hmac
+import os
 import html
+import logging
 import secrets
-from typing import Any, Dict, Tuple
+import threading
+import time
+from typing import Any, Dict, List, Tuple
 from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
+
+LOGGER = logging.getLogger(__name__)
 
 _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
     (
@@ -32,6 +38,7 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
     (
         "Archetypes",
         (
+            ("/bulletins", "Bulletins"),
             ("/editorial", "Editorial"),
             ("/docs-admin", "Documentation"),
             ("/projects", "Projects & GitHub"),
@@ -42,6 +49,7 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
     (
         "Assets & Site",
         (
+            ("/home-editor", "Home Page Editor"),
             ("/media", "Media Library"),
             ("/nav", "Navigation & Ads"),
             ("/system", "System & Reset"),
@@ -104,8 +112,8 @@ def _current_site_context() -> Dict[str, Any]:
         active_paths = current_app.config.get("CMS_PATHS")
         if registry is not None:
             return registry.get_shell_context(active_paths)
-    except (ImportError, RuntimeError):
-        pass
+    except (ImportError, RuntimeError) as exc:
+        LOGGER.debug('Site context lookup outside Flask request: %s', exc)
     return {
         "active_site_key": "internal1",
         "build_mode": "internal",
@@ -120,12 +128,8 @@ def csrf_input() -> str:
 
 
 def _resolve_admin_token(resolver: SecretVaultResolver) -> str:
-    """Resolve IntegrityCMS admin token with legacy BEJSON_CMS fallback."""
-    return (
-        resolver.resolve_pointer("ENV:INTEGRITY_CMS_ADMIN_TOKEN")
-        or resolver.resolve_pointer("ENV:BEJSON_CMS_ADMIN_TOKEN")
-        or ""
-    )
+    """Resolve IntegrityCMS admin token."""
+    return resolver.resolve_pointer("ENV:INTEGRITY_CMS_ADMIN_TOKEN") or ""
 
 
 def _verify_admin_token_header(request_obj: Any, expected_token: str) -> bool:
@@ -160,23 +164,126 @@ def _verify_csrf_request(request_obj: Any, session_obj: Any, token_authenticated
     return bool(session_tok and provided_tok and hmac.compare_digest(provided_tok, session_tok))
 
 
+AUTH_RATE_LIMIT_MAX_FAILS = 10
+AUTH_RATE_LIMIT_WINDOW_SEC = 60.0
+AUTH_RATE_LIMIT_MAX_TRACKED_IPS = 4096
+
+
+class AuthRateLimiter:
+    """Per-Flask-app bounded sliding-window IP auth failure tracker (TDM-04)."""
+
+    def __init__(
+        self,
+        max_fails: int = AUTH_RATE_LIMIT_MAX_FAILS,
+        window_sec: float = AUTH_RATE_LIMIT_WINDOW_SEC,
+        max_tracked_ips: int = AUTH_RATE_LIMIT_MAX_TRACKED_IPS,
+    ) -> None:
+        self.max_fails = max_fails
+        self.window_sec = window_sec
+        self.max_tracked_ips = max_tracked_ips
+        self._lock = threading.Lock()
+        self._windows: Dict[str, List[float]] = {}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._windows.clear()
+
+    def tracked_count(self) -> int:
+        with self._lock:
+            return len(self._windows)
+
+    def is_limited(self, client_ip: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self._lock:
+            recent = [stamp for stamp in self._windows.get(client_ip, []) if stamp >= cutoff]
+            if recent:
+                self._windows[client_ip] = recent
+            else:
+                self._windows.pop(client_ip, None)
+            return len(recent) >= self.max_fails
+
+    def record_failure(self, client_ip: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self._lock:
+            if len(self._windows) >= self.max_tracked_ips and client_ip not in self._windows:
+                stale_ips = [ip for ip, stamps in self._windows.items() if not any(stamp >= cutoff for stamp in stamps)]
+                for ip in stale_ips:
+                    self._windows.pop(ip, None)
+                if len(self._windows) >= self.max_tracked_ips:
+                    oldest_ip = min(self._windows.items(), key=lambda item: item[1][-1] if item[1] else 0.0)[0]
+                    self._windows.pop(oldest_ip, None)
+            recent = [stamp for stamp in self._windows.get(client_ip, []) if stamp >= cutoff]
+            recent.append(now)
+            self._windows[client_ip] = recent
+
+    def clear_failures(self, client_ip: str) -> None:
+        with self._lock:
+            self._windows.pop(client_ip, None)
+
+
+def reset_auth_rate_limits(app: Any = None) -> None:
+    """Clear per-app in-memory auth failure windows when an app instance is supplied."""
+    if app is not None:
+        limiter = getattr(app, "extensions", {}).get("cms_auth_rate_limiter")
+        if isinstance(limiter, AuthRateLimiter):
+            limiter.reset()
+
+
 def register_auth_guard(app: Any, paths: CMSPaths) -> None:
-    """Register unified auth token check, hardened CSRF guard, and security headers."""
+    """Register unified auth token check, per-app IP rate limiting, hardened CSRF guard, and security headers."""
     from flask import abort, request, session
 
     resolver = SecretVaultResolver()
+    rate_limiter = AuthRateLimiter()
+    app.extensions["cms_auth_rate_limiter"] = rate_limiter
+
+    def _is_trusted_host(host_header: str) -> bool:
+        raw_host = (host_header or "").strip().lower()
+        if not raw_host:
+            return False
+        if raw_host.startswith("["):
+            hostname = raw_host.split("]", 1)[0] + "]"
+        else:
+            hostname = raw_host.split(":", 1)[0]
+        allowed = {"localhost", "127.0.0.1", "::1", "[::1]"}
+        if app.config.get("TESTING"):
+            allowed.add("testserver")
+        env_hosts = os.environ.get("INTEGRITY_CMS_TRUSTED_HOSTS", "")
+        for item in env_hosts.split(","):
+            clean_item = item.strip().lower()
+            if clean_item:
+                allowed.add(clean_item)
+        app_trusted = app.config.get("TRUSTED_HOSTS") or ()
+        for item in app_trusted:
+            clean_item = str(item).strip().lower()
+            if clean_item:
+                allowed.add(clean_item)
+        return hostname in allowed
 
     @app.before_request
     def _cms_security_guard():
+        if not _is_trusted_host(request.host):
+            LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", request.host, request.remote_addr or "unknown", request.path)
+            abort(400)
         expected_token = _resolve_admin_token(resolver)
         token_authenticated = False
         if expected_token:
+            client_ip = str(request.remote_addr or "unknown")
+            if rate_limiter.is_limited(client_ip):
+                LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, request.path)
+                abort(429)
             if not _verify_admin_token_header(request, expected_token):
+                rate_limiter.record_failure(client_ip)
+                LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, request.path)
                 abort(401)
+            rate_limiter.clear_failures(client_ip)
             token_authenticated = True
 
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if not _verify_csrf_request(request, session, token_authenticated):
+                LOGGER.warning("CSRF rejected ip=%s method=%s path=%s", request.remote_addr or "unknown", request.method, request.path)
                 abort(403)
 
     @app.after_request
@@ -187,7 +294,7 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+            "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
         )
         if not request.path.startswith("/admin-assets/"):
             response.headers.setdefault("Cache-Control", "no-store")
@@ -283,7 +390,7 @@ def render_admin_shell(
       </a>
     </div>
     <div class="topbar-right">
-      <form method="post" action="/publish/build" style="margin:0;">
+      <form class="icms-inline-form" method="post" action="/publish/build">
         <input type="hidden" name="_csrf_token" value="{csrf_token}">
         <button class="btn btn-red" type="submit">Build</button>
       </form>

@@ -9,16 +9,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from src.infra.inf_time import utc_now_iso
+from src.services.svc_entity_crud import ensure_default_editorial_category
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 from PIL import Image, ImageDraw
 
-import src.lib  # noqa: F401
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
 from lib_bejson_Core_bejson_core import bejson_core_atomic_write, bejson_core_transaction
 
 from src.domain.dom_schema_105 import (
@@ -31,6 +35,8 @@ from src.domain.dom_schema_105 import (
 )
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
+
+LOGGER = logging.getLogger(__name__)
 
 
 class OperationConflictError(RuntimeError):
@@ -72,7 +78,7 @@ def acquire_operation_lock(paths: CMSPaths, operation_name: str = "build") -> It
         {
             "pid": os.getpid(),
             "operation": operation_name,
-            "started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "started_at": utc_now_iso(),
         }
     ).encode("utf-8")
 
@@ -135,27 +141,80 @@ def ensure_default_brand_asset_files(paths: CMSPaths) -> List[Path]:
     return [light_path, dark_path, icon_path]
 
 
+
+def _purge_legacy_flat_brand_rows(
+    paths: CMSPaths,
+    db: DB105Gateway,
+    existing_assets: List[Dict[str, Any]],
+    existing_by_name: Dict[str, Dict[str, Any]],
+) -> None:
+    for legacy_row in existing_assets:
+        fname = legacy_row.get("asset_filename") or ""
+        if not legacy_row.get("asset_is_brand_default") or fname.startswith("branding/"):
+            continue
+        if (paths.assets_dir / "branding" / fname).exists() or not (paths.assets_dir / fname).exists():
+            db.delete_record("MediaAsset", legacy_row["record_uuid"])
+            existing_by_name.pop(fname, None)
+            flat_file = paths.assets_dir / fname
+            if flat_file.exists() and flat_file.is_file():
+                flat_file.unlink(missing_ok=True)
+
+
+def _backfill_brand_asset_row(db: DB105Gateway, existing_row: Dict[str, Any], filename: str) -> None:
+    if not existing_row.get("record_uuid"):
+        return
+    role_val = "backdrop_light" if "light" in filename else ("backdrop_dark" if "dark" in filename else "brand_icon")
+    backfill: Dict[str, Any] = {}
+    if not existing_row.get("asset_domain"):
+        backfill["asset_domain"] = "branding"
+    if not existing_row.get("asset_media_type"):
+        backfill["asset_media_type"] = "image"
+    if not existing_row.get("asset_role"):
+        backfill["asset_role"] = role_val
+    if existing_row.get("asset_keep_unused") is None:
+        backfill["asset_keep_unused"] = True
+    if backfill:
+        db.update_record("MediaAsset", existing_row["record_uuid"], backfill)
+
+
 def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
     """Copy default brand assets to storage/mfdb/assets/, build thumbnails, and register MediaAsset rows."""
     sources = ensure_default_brand_asset_files(paths)
     paths.assets_dir.mkdir(parents=True, exist_ok=True)
     paths.thumbs_dir.mkdir(parents=True, exist_ok=True)
+    (paths.assets_dir / ".nomedia").touch(exist_ok=True)
+    paths.builds_dir.parent.mkdir(parents=True, exist_ok=True)
+    (paths.builds_dir.parent / ".nomedia").touch(exist_ok=True)
 
-    existing_filenames = {asset_row.get("asset_filename") for asset_row in db.load_records("MediaAsset")}
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    existing_assets = db.load_records("MediaAsset")
+    existing_by_name = {row.get("asset_filename"): row for row in existing_assets if row.get("asset_filename")}
+    _purge_legacy_flat_brand_rows(paths, db, existing_assets, existing_by_name)
+    existing_filenames = set(existing_by_name.keys())
+    now_iso = utc_now_iso()
 
+    branding_dir = paths.assets_dir / "branding"
+    branding_dir.mkdir(parents=True, exist_ok=True)
     for src in sources:
-        dest = paths.assets_dir / src.name
-        shutil.copy2(src, dest)
+        rel_name = f"branding/{src.name}"
+        dest = branding_dir / src.name
+        if not dest.exists():
+            shutil.copy2(src, dest)
 
-        from src.services.svc_media import generate_thumbnail
+        from src.services.svc_media import generate_thumbnail, thumbnail_filename
+
+        expected_thumb = paths.thumbs_dir / thumbnail_filename(f"branding/{src.name}")
+        if rel_name in existing_filenames:
+            _backfill_brand_asset_row(db, existing_by_name.get(rel_name) or {}, src.name)
+            if expected_thumb.exists():
+                continue
 
         with Image.open(dest) as opened_image:
             width, height = opened_image.size
             aspect = f"{width}:{height}"
-            generate_thumbnail(opened_image, paths.thumbs_dir, src.stem)
+            if not expected_thumb.exists():
+                generate_thumbnail(opened_image, paths.thumbs_dir, f"branding/{src.name}")
 
-        if src.name in existing_filenames:
+        if rel_name in existing_filenames:
             continue
 
         raw_bytes = dest.read_bytes()
@@ -165,7 +224,7 @@ def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
             "MediaAsset",
             {
                 "asset_uuid": "",
-                "asset_filename": src.name,
+                "asset_filename": rel_name,
                 "asset_original_name": src.name,
                 "asset_file_hash": sha256_hex,
                 "asset_file_size": len(raw_bytes),
@@ -173,6 +232,16 @@ def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
                 "asset_aspect_ratio": aspect,
                 "asset_caption": f"Default brand asset ({src.name})",
                 "asset_is_brand_default": True,
+                "asset_domain": "branding",
+                "asset_media_type": "image",
+                "asset_role": (
+                    "backdrop_light"
+                    if "light" in src.name
+                    else ("backdrop_dark" if "dark" in src.name else "logo")
+                ),
+                "asset_keep_unused": True,
+                "asset_assoc_entity": "SiteConfig",
+                "asset_assoc_uuid": "",
                 "asset_uploaded_at": now_iso,
             },
         )
@@ -188,22 +257,14 @@ def introspect_live_entities(paths: CMSPaths) -> List[Dict[str, Any]]:
     if not paths.manifest_path.exists():
         return []
     db = DB105Gateway(paths)
-    manifest = db.load_manifest()
+    entries = DB105Gateway.normalize_manifest_entries(db.load_manifest())
     entities: List[Dict[str, Any]] = []
-    entries = manifest if isinstance(manifest, list) else manifest.get("Values", [])
     for row in entries:
-        if isinstance(row, dict):
-            name = row["entity_name"]
-            file_path_rel = row.get("file_path", f"data/{name.lower()}.105.bejson")
-            desc = row.get("description") or ""
-            schema_ver = row.get("schema_version") or "1.0"
-            pk = row.get("primary_key") or ""
-        else:
-            name = row[0]
-            file_path_rel = row[1]
-            desc = row[2] or ""
-            schema_ver = row[4] or "1.0"
-            pk = row[5] or ""
+        name = row["entity_name"]
+        file_path_rel = row.get("file_path") or f"data/{name.lower()}.105.bejson"
+        desc = row.get("description") or ""
+        schema_ver = row.get("schema_version") or "1.0"
+        pk = row.get("primary_key") or ""
         doc = db.get_entity_doc(name)
         entities.append(
             {
@@ -271,8 +332,11 @@ def verify_reset_schema_parity(paths: CMSPaths) -> List[str]:
 # ------------------------------------------------------------------
 # Bootstrap & Protected Factory Reset
 # ------------------------------------------------------------------
+
+
+
 def _seed_defaults(paths: CMSPaths, db: DB105Gateway) -> None:
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_iso = utc_now_iso()
 
     existing_cfg = {config_row.get("sys_key") for config_row in db.load_records("SiteConfig")}
     for row in default_site_config_rows():
@@ -292,6 +356,7 @@ def _seed_defaults(paths: CMSPaths, db: DB105Gateway) -> None:
         if row["arch_id"] not in existing_arch:
             db.add_record("ArchetypeRegistry", row)
 
+    ensure_default_editorial_category(db)
     _seed_brand_assets_into_storage(paths, db)
 
 
@@ -306,8 +371,23 @@ def bootstrap_cms(paths: CMSPaths, force_recreate: bool = False) -> Dict[str, An
         _seed_defaults(paths, db)
         snapshot_live_schema_to_blueprint(paths)
     else:
+        schema_changed = False
+        manifest_entries = DB105Gateway.normalize_manifest_entries(db.load_manifest())
+        existing_names = {entry["entity_name"] for entry in manifest_entries if entry.get("entity_name")}
+        for ent in entities:
+            if ent["name"] not in existing_names:
+                db.add_entity_table(
+                    entity_name=ent["name"],
+                    fields=ent["fields"],
+                    description=ent.get("description", ""),
+                    primary_key=ent.get("primary_key", ""),
+                    schema_version=ent.get("schema_version", "1.0"),
+                )
+                schema_changed = True
+            elif db.sync_entity_schema(ent["name"], ent["fields"]):
+                schema_changed = True
         _seed_defaults(paths, db)
-        if not paths.schema_blueprint_file.exists():
+        if schema_changed or not paths.schema_blueprint_file.exists():
             snapshot_live_schema_to_blueprint(paths)
 
     errors = db.deep_verify()
@@ -328,25 +408,29 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
     5. Re-bootstraps MFDB v1.40 + FK integrity + default brand assets + thumbnails.
     6. Verifies verify_reset_schema_parity(paths) == [] and deep_verify() == [].
     """
-    if is_operation_locked(paths):
-        raise OperationConflictError("Cannot execute Factory Reset while a build or deploy is in progress.")
+    with acquire_operation_lock(paths, operation_name="factory_reset"):
+        if preview_manager is not None and hasattr(preview_manager, "stop"):
+            try:
+                preview_manager.stop()
+            except (OSError, RuntimeError) as exc:
+                LOGGER.debug("Preview manager stop skipped during reset: %s", exc)
 
-    if preview_manager is not None and hasattr(preview_manager, "stop"):
-        try:
-            preview_manager.stop()
-        except (OSError, RuntimeError):
-            pass
+        snapshot_live_schema_to_blueprint(paths)
 
-    snapshot_live_schema_to_blueprint(paths)
+        for wipe_dir in (
+            paths.site_master_dir,
+            paths.content_bodies_dir,
+            paths.assets_dir,
+            paths.standalone_apps_dir,
+            paths.builds_dir,
+        ):
+            if wipe_dir.exists():
+                shutil.rmtree(wipe_dir)
 
-    for wipe_dir in (paths.mfdb_root, paths.builds_dir):
-        if wipe_dir.exists():
-            shutil.rmtree(wipe_dir)
-
-    boot_info = bootstrap_cms(paths, force_recreate=True)
-    parity_diffs = verify_reset_schema_parity(paths)
-    if parity_diffs:
-        raise RuntimeError(f"Factory Reset schema parity regression detected: {parity_diffs}")
+        boot_info = bootstrap_cms(paths, force_recreate=True)
+        parity_diffs = verify_reset_schema_parity(paths)
+        if parity_diffs:
+            raise RuntimeError(f"Factory Reset schema parity regression detected: {parity_diffs}")
 
     return {
         "status": "reset_complete",
@@ -378,7 +462,8 @@ def get_dashboard_summary(paths: CMSPaths) -> Dict[str, Any]:
     ):
         try:
             counts[ent_name] = len(db.load_records(ent_name))
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError) as exc:
+            LOGGER.warning("Failed to count records for entity=%s: %s", ent_name, exc)
             counts[ent_name] = 0
 
     cfg_map = db.get_site_config_map()

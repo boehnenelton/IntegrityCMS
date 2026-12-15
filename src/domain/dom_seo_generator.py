@@ -1,5 +1,5 @@
 """
-Tier 3 Domain: SEO Artifact Generator (sitemap.xml & robots.txt).
+Tier 3 Domain: SEO Artifact Generator (sitemap.xml, robots.txt, feed.xml, feed.json).
 Zero Flask imports permitted in this module.
 """
 
@@ -8,21 +8,74 @@ from __future__ import annotations
 import html
 import json
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List
+from email.utils import format_datetime
+from typing import Any, Dict, Iterable, List, Optional
+from urllib.parse import urlparse
+
+from src.domain.dom_security import sanitize_url
+
+_ALLOWED_ROBOTS_PREFIXES = ("user-agent:", "allow:", "disallow:", "crawl-delay:", "sitemap:")
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})
 
 
-def generate_sitemap_xml(base_url: str, relative_routes: Iterable[str]) -> str:
-    """Build a valid XML sitemap for all emitted static HTML routes."""
-    root = (base_url or "http://127.0.0.1:8000").rstrip("/")
-    lastmod = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+def resolve_public_base_url(base_url: str) -> Optional[str]:
+    """Return a validated public http(s) base URL, or None for empty/loopback/invalid values."""
+    cleaned = sanitize_url(base_url, allow_relative=False, default="")
+    if not cleaned:
+        return None
+    parsed = urlparse(cleaned)
+    hostname = (parsed.hostname or "").strip().lower()
+    if not hostname or hostname in _LOOPBACK_HOSTS:
+        return None
+    return cleaned.rstrip("/")
 
+
+def _safe_robots_policy(policy: str) -> str:
+    raw_lines = [line.strip() for line in str(policy or "").replace("\r", "\n").splitlines() if line.strip()]
+    safe_lines = [
+        line for line in raw_lines
+        if not any(ord(ch) < 32 for ch in line)
+        and (line.startswith("#") or line.lower().startswith(_ALLOWED_ROBOTS_PREFIXES))
+    ]
+    return "\n".join(safe_lines) if safe_lines else "User-agent: *\nAllow: /"
+
+
+def _parse_iso_datetime(raw_date: str) -> Optional[datetime]:
+    cleaned = str(raw_date or "").strip()
+    if not cleaned:
+        return None
+    try:
+        parsed_dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+        if parsed_dt.tzinfo is None:
+            parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
+        return parsed_dt
+    except ValueError:
+        return None
+
+
+def generate_sitemap_xml(
+    base_url: str,
+    relative_routes: Iterable[str],
+    route_lastmods: Optional[Dict[str, str]] = None,
+) -> str:
+    """Build a valid XML sitemap for all emitted static HTML routes when a public base URL is configured."""
+    public_root = resolve_public_base_url(base_url)
+    if not public_root:
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            "</urlset>\n"
+        )
+
+    lastmod_map = route_lastmods or {}
     entries = []
     for route in sorted(set(relative_routes)):
         clean = route.lstrip("/")
-        loc = f"{root}/{clean}" if clean else f"{root}/"
-        entries.append(
-            f"  <url>\n    <loc>{html.escape(loc)}</loc>\n    <lastmod>{lastmod}</lastmod>\n  </url>"
-        )
+        loc = f"{public_root}/{clean}" if clean else f"{public_root}/"
+        parsed_lastmod = _parse_iso_datetime(str(lastmod_map.get(clean) or ""))
+        lastmod_date = parsed_lastmod.strftime("%Y-%m-%d") if parsed_lastmod is not None else ""
+        lastmod_tag = f"\n    <lastmod>{html.escape(lastmod_date)}</lastmod>" if lastmod_date else ""
+        entries.append(f"  <url>\n    <loc>{html.escape(loc)}</loc>{lastmod_tag}\n  </url>")
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -33,10 +86,12 @@ def generate_sitemap_xml(base_url: str, relative_routes: Iterable[str]) -> str:
 
 
 def generate_robots_txt(base_url: str, policy: str = "User-agent: *\nAllow: /") -> str:
-    """Build robots.txt referencing sitemap.xml."""
-    root = (base_url or "http://127.0.0.1:8000").rstrip("/")
-    body = (policy or "User-agent: *\nAllow: /").strip()
-    return f"{body}\nSitemap: {root}/sitemap.xml\n"
+    """Build robots.txt; emits Sitemap directive only when a public base URL is configured."""
+    public_root = resolve_public_base_url(base_url)
+    body = _safe_robots_policy(policy)
+    if public_root:
+        return f"{body}\nSitemap: {public_root}/sitemap.xml\n"
+    return f"{body}\n"
 
 
 def generate_rss_xml(
@@ -45,34 +100,63 @@ def generate_rss_xml(
     site_description: str,
     feed_items: List[Dict[str, Any]],
 ) -> str:
-    """Build an RSS 2.0 XML syndication feed for published entries."""
-    root = (base_url or "http://127.0.0.1:8000").rstrip("/")
+    """Build an RSS 2.0 XML syndication feed with stable urn:uuid GUIDs and atom:link self."""
+    public_root = resolve_public_base_url(base_url)
     item_blocks: List[str] = []
+    latest_dt: Optional[datetime] = None
+
     for entry in feed_items:
-        item_url = f"{root}/{str(entry.get('url', '')).lstrip('/')}"
+        rel_route = str(entry.get("url", "")).lstrip("/")
+        item_url = f"{public_root}/{rel_route}" if public_root else ""
         item_title = html.escape(str(entry.get("title") or "Untitled"))
         item_summary = html.escape(str(entry.get("summary") or ""))
-        item_cat = html.escape(str(entry.get("category") or "General"))
-        item_date = html.escape(str(entry.get("date") or ""))
+        item_cat = html.escape(str(entry.get("category") or "Uncategorized"))
+        stable_id = str(entry.get("id") or "").strip()
+
+        parsed_dt = _parse_iso_datetime(str(entry.get("date") or ""))
+        pub_date_tag = ""
+        if parsed_dt is not None:
+            if latest_dt is None or parsed_dt > latest_dt:
+                latest_dt = parsed_dt
+            pub_date_tag = f"      <pubDate>{html.escape(format_datetime(parsed_dt))}</pubDate>\n"
+
+        link_tag = f"      <link>{html.escape(item_url)}</link>\n" if item_url else ""
+        if stable_id:
+            guid_tag = f'      <guid isPermaLink="false">{html.escape(stable_id)}</guid>\n'
+        elif item_url:
+            guid_tag = f"      <guid>{html.escape(item_url)}</guid>\n"
+        else:
+            guid_tag = f'      <guid isPermaLink="false">{html.escape(rel_route)}</guid>\n'
+
         item_blocks.append(
             "    <item>\n"
             f"      <title>{item_title}</title>\n"
-            f"      <link>{html.escape(item_url)}</link>\n"
-            f"      <guid>{html.escape(item_url)}</guid>\n"
+            f"{link_tag}"
+            f"{guid_tag}"
             f"      <category>{item_cat}</category>\n"
             f"      <description>{item_summary}</description>\n"
-            f"      <pubDate>{item_date}</pubDate>\n"
+            f"{pub_date_tag}"
             "    </item>"
         )
 
+    channel_meta = [f"    <title>{html.escape(site_title or 'IntegrityCMS')}</title>"]
+    if public_root:
+        channel_meta.append(f"    <link>{html.escape(public_root)}/</link>")
+        channel_meta.append(
+            f'    <atom:link href="{html.escape(public_root)}/feed.xml" rel="self" type="application/rss+xml"/>'
+        )
+    else:
+        channel_meta.append("    <link>/</link>")
+    channel_meta.append(f"    <description>{html.escape(site_description or '')}</description>")
+    if latest_dt is not None:
+        channel_meta.append(f"    <lastBuildDate>{html.escape(format_datetime(latest_dt))}</lastBuildDate>")
+
+    body_parts = channel_meta + item_blocks
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<rss version="2.0">\n'
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n'
         "  <channel>\n"
-        f"    <title>{html.escape(site_title or 'IntegrityCMS')}</title>\n"
-        f"    <link>{html.escape(root)}/</link>\n"
-        f"    <description>{html.escape(site_description or '')}</description>\n"
-        + "\n".join(item_blocks)
+        + "\n".join(body_parts)
         + "\n  </channel>\n</rss>\n"
     )
 
@@ -83,25 +167,32 @@ def generate_json_feed(
     site_description: str,
     feed_items: List[Dict[str, Any]],
 ) -> str:
-    """Build a JSON Feed 1.1 payload for published entries."""
-    root = (base_url or "http://127.0.0.1:8000").rstrip("/")
-    payload = {
+    """Build a JSON Feed 1.1 payload using stable urn:uuid ids and omitting localhost URLs."""
+    public_root = resolve_public_base_url(base_url)
+    items_payload: List[Dict[str, Any]] = []
+    for entry in feed_items:
+        rel_route = str(entry.get("url", "")).lstrip("/")
+        item_url = f"{public_root}/{rel_route}" if public_root else ""
+        stable_id = str(entry.get("id") or item_url or rel_route)
+        item_obj: Dict[str, Any] = {
+            "id": stable_id,
+            "title": str(entry.get("title") or "Untitled"),
+            "summary": str(entry.get("summary") or ""),
+            "tags": [str(entry.get("category") or "Uncategorized")],
+        }
+        if item_url:
+            item_obj["url"] = item_url
+        if str(entry.get("date") or "").strip():
+            item_obj["date_published"] = str(entry.get("date"))
+        items_payload.append(item_obj)
+
+    payload: Dict[str, Any] = {
         "version": "https://jsonfeed.org/version/1.1",
         "title": site_title or "IntegrityCMS",
-        "home_page_url": f"{root}/",
-        "feed_url": f"{root}/feed.json",
         "description": site_description or "",
-        "items": [
-            {
-                "id": f"{root}/{str(entry.get('url', '')).lstrip('/')}",
-                "url": f"{root}/{str(entry.get('url', '')).lstrip('/')}",
-                "title": str(entry.get("title") or "Untitled"),
-                "summary": str(entry.get("summary") or ""),
-                "date_published": str(entry.get("date") or ""),
-                "tags": [str(entry.get("category") or "General")],
-            }
-            for entry in feed_items
-        ],
+        "items": items_payload,
     }
+    if public_root:
+        payload["home_page_url"] = f"{public_root}/"
+        payload["feed_url"] = f"{public_root}/feed.json"
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-
