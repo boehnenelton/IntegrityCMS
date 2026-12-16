@@ -15,7 +15,7 @@ Changelog:
   1.3.1 - 2026-10-30: _bejson_mfdb_escapes_root treats absolute paths (POSIX root, drive letter) as escaping the MFDB root. Previously an absolute file_path to an existing file outside the root validated as VALID.
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   4c045122-aeb8-40af-b79f-336857da8c3d
+RELATIONAL_ID:   1b256e4b-1210-41e9-b365-75c908b426ca
 """
 
 import os
@@ -121,4 +121,31 @@ def safe_extract_zip(zf, dest_dir: str) -> None:
     zf.extractall(dest_dir)
 
 
-VERSION = "1.3.1"
+
+
+def bejson_path_guard_is_within_root(candidate_path: str, root_dir: str) -> bool:
+    """Cross-language parity confinement check (PY/JS/TS/SH): resolves symlinks and non-existent tails."""
+    if not candidate_path or not root_dir or "\x00" in str(candidate_path) or "\x00" in str(root_dir):
+        return False
+    try:
+        real_root = Path(root_dir).resolve()
+        cand = Path(candidate_path)
+        resolved = cand.resolve() if cand.is_absolute() else (real_root / cand).resolve()
+        if resolved == real_root:
+            return True
+        try:
+            return resolved.is_relative_to(real_root)
+        except AttributeError:
+            return real_root in resolved.parents
+    except Exception:
+        return False
+
+
+def bejson_path_guard_resolve_confined(candidate_path: str, root_dir: str) -> str:
+    if not bejson_path_guard_is_within_root(candidate_path, root_dir):
+        raise ValueError(f"[E_PATH_ESCAPE] Candidate path escapes root directory: {candidate_path}")
+    real_root = Path(root_dir).resolve()
+    cand = Path(candidate_path)
+    return str(cand.resolve() if cand.is_absolute() else (real_root / cand).resolve())
+
+VERSION = "1.4.0"

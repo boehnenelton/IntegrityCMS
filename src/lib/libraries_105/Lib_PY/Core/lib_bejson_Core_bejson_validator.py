@@ -6,9 +6,9 @@ Description:    Structural integrity checker for positional values and mandatory
 Version:        3.5.0
 Date:           2026-12-06
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  003da817-2ef2-46ef-b863-eabd06b8269c
+RELATIONAL_ID:  84b021c7-3ee0-46b6-b8c9-acd72d5d9e65
 Release_Version: 320
 
 Changelog:

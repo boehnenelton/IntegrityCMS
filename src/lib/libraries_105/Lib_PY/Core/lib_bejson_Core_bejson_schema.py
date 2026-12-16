@@ -6,9 +6,9 @@ Description:    Unified registry for authoritative BEJSON schemas.
 Version:        2.4.0
 Date:           2026-11-07
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  c8538841-2b7e-41d3-9131-05591617f6d2
+RELATIONAL_ID:  fe2dcda0-bce4-4f06-9439-92674618f0e9
 Release_Version: 320
 
 Changelog:

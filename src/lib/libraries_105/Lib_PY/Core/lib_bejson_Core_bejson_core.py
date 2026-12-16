@@ -11,9 +11,9 @@ MFDB:           MFDB stands for Multi File Database. Authoritative definition;
 Version:        3.6.0
 Date:           2026-10-26
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  b88322ed-e3a4-4890-99a0-57bb4de6a2b8
+RELATIONAL_ID:  49d3104a-8bd3-4693-8f7f-c9895e87c946
 Release_Version: 320
 
 Changelog:
@@ -604,15 +604,27 @@ def _bejson_row_offset(doc: dict) -> int:
     fmt = doc.get("Format_Version")
     return 1 if fmt in ("105", "105a") else 0
 
-def _bejson_core_abs_col(doc: dict, field_idx: int) -> int:
-    """Absolute Values-row column for Fields[field_idx].
-    104-series: field_idx.   105/105a: row = [record_uuid, *Fields] -> field_idx + 1.
-    105db: row = [Record_Type_Parent, record_uuid, *Fields[1:]]. Fields[0] IS
-    Record_Type_Parent and already lives at column 0, so only Fields[1:] shift
-    by the single inserted record_uuid column: Fields[0] -> 0, Fields[i>=1] -> i + 1.
-    (A flat "+2" for 105db mis-addresses every data field by one column.)"""
+def bejson_core_abs_col(doc: dict, field_idx: int) -> int:
+    """Public absolute Values-row column for Fields[field_idx].
+    105/105a: row = [record_uuid, *Fields] -> field_idx + 1.
+    Legacy 104-series: field_idx."""
     fmt = doc.get("Format_Version")
     return field_idx + (1 if fmt in ("105", "105a") else 0)
+
+def _bejson_core_abs_col(doc: dict, field_idx: int) -> int:
+    return bejson_core_abs_col(doc, field_idx)
+
+def bejson_core_coerce_value(value, field_type: str):
+    """Strict BEJSON cell type check/coercion (P4 canonical contract).
+    None passes through; non-conforming types (including bool-as-int, NaN/Inf, strings) raise E_TYPE_MISMATCH (8)."""
+    if value is None:
+        return None
+    from lib_bejson_Core_bejson_validator import _bejson_validator_type_problem
+    problem = _bejson_validator_type_problem(value, field_type)
+    if problem:
+        raise BEJSONCoreError(f"E_TYPE_MISMATCH: coerce ({field_type}): {problem}", code=E_TYPE_MISMATCH)
+    return value
+
 
 def _bejson_fields_fingerprint(doc: dict) -> tuple:
     """O(1) boundary probe of the field layout (version, length, and first/mid/last name+uuid)."""
@@ -1672,3 +1684,11 @@ bejson_core_add_record_105sf = sf_core_add_record
 bejson_core_get_records_105sf = sf_core_get_records
 bejson_core_update_record_105sf = sf_core_update_record
 bejson_core_delete_record_105sf = sf_core_delete_record
+
+def bejson_core_get_field_index_or_throw(doc: dict, field_name: str) -> int:
+    """Throwing variant of bejson_core_get_field_index (4-language M3 parity)."""
+    idx = bejson_core_get_field_index(doc, field_name)
+    if idx == -1:
+        from lib_bejson_Core_bejson_errors import E_CORE_FIELD_NOT_FOUND
+        raise BEJSONCoreError(f"Field not found: {field_name}", code=E_CORE_FIELD_NOT_FOUND)
+    return idx

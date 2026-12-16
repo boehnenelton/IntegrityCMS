@@ -3,12 +3,12 @@ Library:         __init__.py
 Family:          AI_Core
 Module Purpose:  Package entry point for BEJSON 105 Multi-AI Provider Gateway prototypes.
 Architecture:    3-Tier AI Gateway (Dispatcher/Translator -> Pre/Post Gates + Tooling/Parser/Extension Registries -> JIT Key/Rotator/Vault/Clients)
-Version:         2.2.1
+Version:         2.3.0
 Release_Version: 320
-Date:            2026-12-04
+Date:            2026-12-16
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   96e6952e-8cdd-447f-8c5f-8cd0a0c57f21
+RELATIONAL_ID:   0dd81730-feb5-4ef2-aff4-9f3c55006574
 """
 from lib_bejson_AI_Core_errors import (  # noqa: F401
     AIException,
@@ -203,6 +203,16 @@ from lib_bejson_AI_Core_profiles_agents import (  # noqa: F401
 from lib_bejson_AI_Core_renderer_base import (  # noqa: F401
     Base_Renderer,
     BaseRenderer,
+)
+from lib_bejson_AI_Core_renderer_canvas import (  # noqa: F401
+    CANVAS_WEB_RENDERER_INSTRUCTION,
+    Canvas_Web_Renderer,
+    CanvasWebRenderer,
+    build_canvas_tool_declarations,
+    get_canvas_instruction_if_enabled,
+    parse_canvas_tool_commands,
+    register_canvas_tools,
+    strip_canvas_tool_blocks,
 )
 from lib_bejson_AI_Core_renderer_registry import (  # noqa: F401
     Renderer_Registry,

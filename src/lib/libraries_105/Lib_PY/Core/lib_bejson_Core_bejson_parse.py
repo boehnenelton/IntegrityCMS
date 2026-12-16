@@ -6,9 +6,9 @@ Description:    Rapid indexing and retrieval engine for dense tabular data.
 Version:        2.1.2
 Date:           2026-10-09
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  a4a29040-a258-4621-96bb-8e27a0dd7387
+RELATIONAL_ID:  ffe7963f-17c5-442e-a978-1ab143d71540
 Release_Version: 320
 
 Changelog:

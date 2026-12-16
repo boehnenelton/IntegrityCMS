@@ -11,9 +11,9 @@ Description:    Bidirectional path and manifest-entity relationship validator.
 Version:        2.4.1
 Date:           2026-10-30
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  0cddbfe6-f947-4719-912f-d8df012e929b
+RELATIONAL_ID:  1925424b-f5fe-47ce-b8ce-5dc018fec7e1
 Release_Version: 320
 
 Changelog:

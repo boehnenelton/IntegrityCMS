@@ -53,6 +53,12 @@ from .lib_bejson_EBook_orchestrator import (
     orchestrate_ebook_compilation,
 )
 
+from .lib_bejson_EBook_extensions_curl import (
+    ebook_ext_build_carousel_html,
+    ebook_ext_parsed_html_to_ebook_doc,
+    ebook_ext_render_mirror_page,
+)
+
 __all__ = [
     "EBookError",
     "E_EBOOK_VALIDATION_FAILED",
@@ -80,4 +86,7 @@ __all__ = [
     "render_master_hub_html",
     "render_subpage_html",
     "orchestrate_ebook_compilation",
+    "ebook_ext_build_carousel_html",
+    "ebook_ext_parsed_html_to_ebook_doc",
+    "ebook_ext_render_mirror_page",
 ]

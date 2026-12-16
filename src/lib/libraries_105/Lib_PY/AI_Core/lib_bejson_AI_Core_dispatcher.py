@@ -3,14 +3,15 @@ Library:         lib_bejson_AI_Core_dispatcher.py
 Family:          AI_Core
 Module Purpose:  Tier 1 Master Ingress & Universal Router for the Multi-AI Provider Gateway
 Architecture:    BEJSON 105 Multi-AI Gateway (Tier 1: Abstraction Layers)
-Version:         2.2.0
+Version:         2.3.0
 Release_Version: 320
-Date:            2026-12-05
+Date:            2026-12-16
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   60be5ba7-3226-40ce-b30b-78807b18b89b
+RELATIONAL_ID:   9a046418-fdb4-42e8-98a0-8e31c627164a
 
 Changelog:
+  2.3.0 (2026-12-16) -- Integrated config-gated CanvasWebRenderer (inbound instruction injection & outbound :::tool:render_canvas / clear_canvas parsing).
   2.2.0 (2026-12-05) -- Added `paid_only`, `required_flags`, and `excluded_flags` key-selection/rotation parameters across dispatch and tool loops.
   2.1.0 (2026-11-17) -- Release 301: per-call tool_loop_enabled switch (False skips tooling injection and the internal tool loop, so a caller that executes tools itself never has AI_Core run them).
   2.0.0 (2026-11-17) -- AI family renamed to AI_Core (was lib_bejson_ai_*). BEJSON read/write now via Core bridge where applicable.
@@ -46,6 +47,10 @@ from lib_bejson_AI_Core_parser_registry import ParserRegistry  # noqa: E402
 from lib_bejson_AI_Core_plugin_registry import PluginRegistry  # noqa: E402
 from lib_bejson_AI_Core_postprocessor import AIPostprocessor  # noqa: E402
 from lib_bejson_AI_Core_preprocessor import AIPreprocessor  # noqa: E402
+from lib_bejson_AI_Core_renderer_canvas import (  # noqa: E402
+    CANVAS_WEB_RENDERER_INSTRUCTION,
+    CanvasWebRenderer,
+)
 from lib_bejson_AI_Core_renderer_registry import RendererRegistry  # noqa: E402
 from lib_bejson_AI_Core_tooling_interactions import InteractionsToolingSystem  # noqa: E402
 from lib_bejson_AI_Core_tooling_registry import ToolingRegistry  # noqa: E402
@@ -53,7 +58,7 @@ from lib_bejson_AI_Core_translator import AITranslator  # noqa: E402
 
 _LOGGER_INSTANCE = logging.getLogger("lib_bejson_AI_Core_dispatcher")
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 class AIDispatcher:
@@ -126,6 +131,10 @@ class AIDispatcher:
             # Ensure interactions tooling system is registered in tooling registry
             if "interactions_tools" not in self.tooling_registry.list_tooling_systems():
                 self.tooling_registry.register_tooling_system(InteractionsToolingSystem())
+            if "canvas_web_renderer" not in self.renderer_registry.list_renderers():
+                self.renderer_registry.register_renderer(
+                    CanvasWebRenderer(config_manager_instance=self.tooling_registry.config_manager)
+                )
 
     def register_provider(self, client_driver_instance: BaseAIClient) -> None:
         """Register a `BaseAIClient` driver under its canonical `provider_name`."""
@@ -377,6 +386,16 @@ class AIDispatcher:
             if compiled_provider_tools_list:
                 preprocessed_request_payload["tools"] = compiled_provider_tools_list
 
+        # Tier 2 Config-Gated Web Preview Canvas Instruction Injection
+        if self.tooling_registry.config_manager.is_canvas_web_renderer_enabled():
+            existing_system_instruction = str(preprocessed_request_payload.get("system_instruction", "") or "").strip()
+            if ":::tool:render_canvas" not in existing_system_instruction:
+                preprocessed_request_payload["system_instruction"] = (
+                    f"{existing_system_instruction}\n\n{CANVAS_WEB_RENDERER_INSTRUCTION}".strip()
+                    if existing_system_instruction
+                    else CANVAS_WEB_RENDERER_INSTRUCTION
+                )
+
         # Tier 1 Outbound Translation
         outbound_provider_wire_payload = self.translator.to_provider_payload(
             target_provider_identifier,
@@ -487,6 +506,15 @@ class AIDispatcher:
             cleaned_response_envelope = self.renderer_registry.execute_renderers(
                 cleaned_response_envelope
             )
+        if (
+            self.tooling_registry.config_manager.is_canvas_web_renderer_enabled()
+            and "canvas_commands" not in cleaned_response_envelope
+        ):
+            canvas_renderer_instance = (
+                self.renderer_registry._registered_renderers_map.get("canvas_web_renderer")
+                or CanvasWebRenderer(config_manager_instance=self.tooling_registry.config_manager)
+            )
+            cleaned_response_envelope = canvas_renderer_instance.render(cleaned_response_envelope)
         cleaned_response_envelope = self.plugin_registry.run_stage("render", cleaned_response_envelope)
 
         if resolved_stdout_routing_flag:

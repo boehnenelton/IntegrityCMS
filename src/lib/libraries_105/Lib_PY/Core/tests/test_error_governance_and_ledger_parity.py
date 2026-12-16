@@ -118,5 +118,30 @@ class ErrorGovernanceAndLedgerParityTests(unittest.TestCase):
                 code_owners[num] = family
 
 
+    def test_core_module_matrix_and_parity_contract(self) -> None:
+        import subprocess
+        res = subprocess.run([sys.executable, str(_REPO_ROOT / "tools" / "module_matrix.py")], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, f"module_matrix.py failed:\n{res.stdout}\n{res.stderr}")
+        contract_path = _REPO_ROOT / "dev" / "conformance" / "parity_contract.105a.bejson"
+        self.assertTrue(contract_path.is_file(), "Missing parity_contract.105a.bejson")
+        doc = json.loads(contract_path.read_text(encoding="utf-8"))
+        from lib_bejson_Core_bejson_validator import validate_bejson
+        validate_bejson(doc)
+        fnames = [f["name"] for f in doc["Fields"]]
+        for row in doc["Values"]:
+            rec = dict(zip(fnames, row[1:]))
+            if rec.get("in_scope") is False:
+                self.assertTrue(rec.get("exclusion_owner"), f"Exclusion missing owner: {rec}")
+                self.assertTrue(rec.get("exclusion_expiry"), f"Exclusion missing expiry: {rec}")
+
+    def test_four_language_core_parity_constants_zero_drift(self) -> None:
+        import subprocess
+        res = subprocess.run(
+            [sys.executable, str(_REPO_ROOT / "tools" / "gen_parity_constants.py"), "--check"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"gen_parity_constants.py --check failed:\n{res.stdout}\n{res.stderr}")
+
+
 if __name__ == "__main__":
     unittest.main()

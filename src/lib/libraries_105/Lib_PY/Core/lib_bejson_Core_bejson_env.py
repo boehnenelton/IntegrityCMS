@@ -6,9 +6,9 @@ Description:    Environment and path resolution utility for the BEJSON ecosystem
 Version:        2.1.4
 Date:           2026-10-09
 Author:         Elton Boehnen
-Contact:        eltonboehnen@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
+Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  5eac17a2-eaef-4bf5-8106-7b2115b20401
+RELATIONAL_ID:  150c64f5-f7f8-40bb-aaef-67a257081af7
 Release_Version: 320
 
 Changelog:
