@@ -303,6 +303,35 @@ def sanitize_url(url: Any, allow_relative: bool = True, default: str = "#") -> s
     return default
 
 
+_BASE_URL_FORBIDDEN_RE = re.compile(r"[\s\"'<>`\\^{}|]")
+
+
+def normalize_base_url(raw_url: Any) -> str:
+    """Return a canonical public site origin (+ optional path) or '' for empty input.
+
+    Fail-closed validator for the SiteConfig ``base_url`` value: strict http(s) scheme, a real
+    hostname, an optional numeric port, no userinfo, no query/fragment, and none of the
+    whitespace / quote / angle-bracket / backslash characters that could break out of the
+    attribute, XML, JSON or robots.txt contexts it is later interpolated into.
+    Raises ValueError for any rejected value.
+    """
+    cleaned = str(raw_url or "").strip()
+    if not cleaned:
+        return ""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned) or _BASE_URL_FORBIDDEN_RE.search(cleaned):
+        raise ValueError("Base URL contains forbidden characters.")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Base URL must be a valid http:// or https:// URL.")
+    if "@" in parsed.netloc or parsed.query or parsed.fragment or parsed.params:
+        raise ValueError("Base URL must not contain credentials, query strings, or fragments.")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Base URL has an invalid port.") from exc
+    return cleaned.rstrip("/")
+
+
 def sanitize_embed_url(url: Any, default: str = "about:blank") -> str:
     """Allow only https:// URLs for external video iframes."""
     raw = str(url or "").strip()

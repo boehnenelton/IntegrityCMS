@@ -23,6 +23,20 @@ from src.infra.inf_secrets import SecretVaultResolver
 
 LOGGER = logging.getLogger(__name__)
 
+_FLASH_LEVEL_ALIASES = {"info": "info", "err": "err", "error": "err"}  # closed set: only styled levels are emitted
+_FLASH_MAX_CHARS = 300
+_ADMIN_CSP = (
+    "default-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'"
+)
+
+
+def _log_safe(value: Any, limit: int = 200) -> str:
+    """Neutralize CR/LF and control characters in attacker-influenced values before logging (log forging)."""
+    cleaned = "".join(ch if ch.isprintable() else (" " if ch in "\r\n\t" else "?") for ch in str(value))
+    return cleaned[:limit]
+
+
 _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
     (
         "Site Manager",
@@ -265,25 +279,25 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
     @app.before_request
     def _cms_security_guard():
         if not _is_trusted_host(request.host):
-            LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", request.host, request.remote_addr or "unknown", request.path)
+            LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", _log_safe(request.host), request.remote_addr or "unknown", _log_safe(request.path))
             abort(400)
         expected_token = _resolve_admin_token(resolver)
         token_authenticated = False
         if expected_token:
             client_ip = str(request.remote_addr or "unknown")
             if rate_limiter.is_limited(client_ip):
-                LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, request.path)
+                LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
                 abort(429)
             if not _verify_admin_token_header(request, expected_token):
                 rate_limiter.record_failure(client_ip)
-                LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, request.path)
+                LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
                 abort(401)
             rate_limiter.clear_failures(client_ip)
             token_authenticated = True
 
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if not _verify_csrf_request(request, session, token_authenticated):
-                LOGGER.warning("CSRF rejected ip=%s method=%s path=%s", request.remote_addr or "unknown", request.method, request.path)
+                LOGGER.warning("CSRF rejected ip=%s method=%s path=%s", request.remote_addr or "unknown", request.method, _log_safe(request.path))
                 abort(403)
 
     @app.after_request
@@ -292,10 +306,9 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
-        )
+        response.headers.setdefault("Content-Security-Policy", _ADMIN_CSP)
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         if not request.path.startswith("/admin-assets/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -359,8 +372,9 @@ def render_admin_shell(
     slot_key = html.escape(str(site_ctx.get("active_site_key", "internal1")))
     build_mode = html.escape(str(site_ctx.get("build_mode", "internal")).upper())
     nav_html = _build_nav_html(active_path, site_ctx, csrf_token)
+    safe_flash_level = _FLASH_LEVEL_ALIASES.get(str(flash_level).strip().lower(), "info")
     flash_block = (
-        f'<div class="admin-flash flash-{html.escape(flash_level)}">{html.escape(flash_msg)}</div>'
+        f'<div class="admin-flash flash-{safe_flash_level}">{html.escape(_log_safe(flash_msg, _FLASH_MAX_CHARS))}</div>'
         if flash_msg
         else ""
     )

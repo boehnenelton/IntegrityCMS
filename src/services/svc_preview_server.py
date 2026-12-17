@@ -23,11 +23,33 @@ from typing import Dict, Optional
 from src.infra.inf_paths import CMSPaths
 
 
+_PREVIEW_ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    """Static preview handler: no directory listings, loopback Host only (DNS-rebinding guard), nosniff."""
+
     def log_message(self, log_format: str, *log_arguments: object) -> None:
         return
 
+    def list_directory(self, path):  # type: ignore[override]
+        self.send_error(404, "Directory listing disabled")
+        return None
+
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _host_is_trusted(self) -> bool:
+        raw_host = (self.headers.get("Host") or "").strip().lower()
+        hostname = raw_host.split("]", 1)[0] + "]" if raw_host.startswith("[") else raw_host.split(":", 1)[0]
+        return hostname in _PREVIEW_ALLOWED_HOSTS
+
     def do_GET(self) -> None:
+        if not self._host_is_trusted():
+            self.send_error(400, "Untrusted Host header")
+            return
         if self.path == "/favicon.ico" and not (Path(self.directory) / "favicon.ico").exists():
             self.send_response(204)
             self.end_headers()
@@ -35,8 +57,11 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
 
-class _ReusableTCPServer(socketserver.TCPServer):
+class _ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """Threaded so a single stalled (slowloris) client cannot freeze the preview for everyone else."""
+
     allow_reuse_address = True
+    daemon_threads = True
 
 
 class PreviewServerManager:

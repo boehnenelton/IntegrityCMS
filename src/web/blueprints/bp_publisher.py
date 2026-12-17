@@ -7,9 +7,9 @@ Tier 5 Blueprint: Unified Publisher & Deploy Control Center
 from __future__ import annotations
 
 import html
-import io
+import tempfile
 import zipfile
-from flask import Blueprint, Response, current_app, jsonify, redirect, request
+from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
 from src.domain.dom_security import ALLOWED_SKELETON_SLOT_KEYS, validate_template_name
 from src.domain.dom_theme_engine import normalize_theme
@@ -181,7 +181,7 @@ def publish_download_zip():
     with acquire_operation_lock(paths, "site_zip_export"):
         if not paths.builds_dir.exists():
             return redirect_with_flash("/publish", "No static build available yet.", "err")
-        buffer = io.BytesIO()
+        buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # spills to disk: bounded RAM on phones
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for file_path in sorted(paths.builds_dir.rglob("*")):
                 if file_path.is_symlink() or not file_path.is_file():
@@ -190,11 +190,8 @@ def publish_download_zip():
                 if any(part.startswith(".") for part in rel_parts):
                     continue
                 archive.write(file_path, arcname="/".join(rel_parts))
-        payload = buffer.getvalue()
-    filename = f"{paths.site_key}_site.zip"
-    return Response(
-        payload,
-        mimetype="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+        buffer.seek(0)
+    response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{paths.site_key}_site.zip")
+    response.call_on_close(buffer.close)
+    return response
 

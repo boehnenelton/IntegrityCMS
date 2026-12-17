@@ -17,12 +17,29 @@ from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
-from src.domain.dom_security import sanitize_slug
+from src.domain.dom_security import sanitize_slug, sanitize_url
 from src.services.svc_entity_crud import EntityCRUDService
 
 LOGGER = logging.getLogger(__name__)
 _GH_USER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _GH_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+_GH_API_HOST = "api.github.com"
+_GH_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+_GH_MAX_TEXT_CHARS = 300
+
+
+class _GitHubOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects that leave https://api.github.com so the Authorization bearer is never replayed elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        target = urlparse(newurl)
+        if target.scheme.lower() != "https" or (target.hostname or "").lower() != _GH_API_HOST:
+            raise urllib.error.HTTPError(newurl, code, "Cross-host redirect refused", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _clip_text(value: Any) -> str:
+    return str(value or "").strip()[:_GH_MAX_TEXT_CHARS]
 
 
 def _parse_github_owner_repo(gh_url: str) -> Optional[str]:
@@ -54,8 +71,12 @@ class GitHubPortfolioService:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        opener = urllib.request.build_opener(_GitHubOnlyRedirectHandler())
+        with opener.open(req, timeout=10) as resp:
+            raw_body = resp.read(_GH_MAX_RESPONSE_BYTES + 1)
+        if len(raw_body) > _GH_MAX_RESPONSE_BYTES:
+            raise OSError("GitHub API response exceeded the size cap.")
+        return json.loads(raw_body.decode("utf-8"))
 
     def sync_project_stats(self, project_uuid: str, fetcher: Optional[Any] = None) -> Dict[str, Any]:
         """Sync stars/forks/language from GitHub into project_spec_meta_json."""
@@ -71,6 +92,8 @@ class GitHubPortfolioService:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
             return {"ok": False, "error": f"GitHub API request failed: {exc}"}
+        if not isinstance(data, dict):
+            return {"ok": False, "error": "Unexpected GitHub API response shape."}
         meta = {
             "stars": data.get("stargazers_count", 0),
             "forks": data.get("forks_count", 0),
@@ -96,9 +119,13 @@ class GitHubPortfolioService:
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
             return {"ok": False, "error": f"GitHub API request failed: {exc}"}
+        if not isinstance(repos, list):
+            return {"ok": False, "error": "Unexpected GitHub API response shape."}
         existing_slugs = {project_record.get("project_slug") for project_record in self.crud.list_records("ProjectShowcase")}
         imported: List[str] = []
         for repo in repos:
+            if not isinstance(repo, dict):
+                continue
             slug = sanitize_slug(repo.get("name", ""))
             if slug in existing_slugs:
                 continue
@@ -106,14 +133,14 @@ class GitHubPortfolioService:
                 "ProjectShowcase",
                 {
                     "project_slug": slug,
-                    "project_title": repo.get("name") or slug,
-                    "project_sub": repo.get("description") or "",
+                    "project_title": _clip_text(repo.get("name")) or slug,
+                    "project_sub": _clip_text(repo.get("description")),
                     "project_era": "105",
-                    "project_tech_stack": repo.get("language") or "",
+                    "project_tech_stack": _clip_text(repo.get("language")),
                     "project_cat_uuid_fk": category_uuid,
                     "project_featured_asset_fk": None,
-                    "project_github_url": repo.get("html_url") or "",
-                    "project_demo_url": repo.get("homepage") or "",
+                    "project_github_url": sanitize_url(repo.get("html_url"), allow_relative=False, default=""),
+                    "project_demo_url": sanitize_url(repo.get("homepage"), allow_relative=False, default=""),
                     "project_spec_meta_json": json.dumps(
                         {"stars": repo.get("stargazers_count", 0), "forks": repo.get("forks_count", 0)}
                     ),

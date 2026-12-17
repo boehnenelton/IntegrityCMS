@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 467,
-  "Package_Version": 134,
+  "Project_Version": 468,
+  "Package_Version": 135,
   "Versioned_UUID": "fb753b47-0aa5-4ad3-bc61-08750bc954a5",
-  "Archive_Filename": "IntegrityCMS-V463-PKG130.zip",
-  "Updated_At": "2026-12-15T01:18:42Z",
+  "Archive_Filename": "IntegrityCMS-V468-PKG135.zip",
+  "Updated_At": "2026-12-16T20:00:00Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "4a69d35c-8f74-41a9-8571-fc013d7df3d9",
     "cms_cli.py": "c411c5fd-2efc-423a-9bb7-0081bf7bd19a",
@@ -178,8 +178,14 @@
       "package_version": 134,
       "date": "2026-12-15",
       "summary": "Simplified Bulletins taxonomy (BulletinRecord <=280 chars, /bulletins admin, paginated /bulletins/ archive & permalinks), compact scrollable collapsible Bulletins home component (last 10), matching compact Featured Posts direct-link list, and restrained flat/inverted button/badge/divider CSS."
+    },
+    {
+      "version": 468,
+      "package_version": "135",
+      "date": "2026-12-16",
+      "summary": "Deep audit, hardening & red-team remediation (AH-01..AH-16): strict base_url validator (prior fix was bypassable); self-healing, ownership-safe operation lock (empty/corrupt/EPERM lock wedge); recoverable factory reset (moves content to tmp/reset_backups, rolls back on failure); least-privilege wrangler env; GitHub redirect/size/shape/URL hardening; threaded no-listing loopback-only preview server; race-safe app ZIP upload with auto-flatten and case-collision rejection; media magic-byte checks, bomb-warning rejection, atomic writes; streamed site ZIP; safe build-dir promotion; public _headers CSP; persistent session secret; opaque 500 handler; flash/log-forging sanitization; stricter admin CSP/COOP/CORP (187 tests passing)."
     }
   ],
-  "Project_Modified_Date": "2026-12-15T02:55:00+00:00",
-  "Last_Updated": "2026-12-15T02:55:00Z"
+  "Project_Modified_Date": "2026-12-16T20:00:00+00:00",
+  "Last_Updated": "2026-12-16T20:00:00Z"
 }

@@ -9,6 +9,7 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import stat
 import tempfile
@@ -46,6 +47,23 @@ def _extract_member_stream(
     return running_bytes
 
 
+def _is_archive_junk(member_name: str) -> bool:
+    """macOS resource-fork noise that Finder-made ZIPs carry; never part of a deployable app."""
+    normalized = member_name.replace("\\", "/")
+    return normalized.startswith("__MACOSX/") or normalized.rsplit("/", 1)[-1] == ".DS_Store"
+
+
+def _flatten_single_root_dir(stage_dir: Path) -> None:
+    """Folder-zipped apps (myapp/index.html) are re-rooted so the declared entry file resolves at the bundle root."""
+    entries = list(stage_dir.iterdir())
+    if len(entries) != 1 or entries[0].is_symlink() or not entries[0].is_dir():
+        return
+    relocated = stage_dir.with_name(f"{stage_dir.name}.flat")
+    os.replace(entries[0], relocated)
+    shutil.rmtree(stage_dir)
+    os.replace(relocated, stage_dir)
+
+
 def _extract_zip_safely(
     paths: CMSPaths,
     raw_bytes: bytes,
@@ -56,13 +74,18 @@ def _extract_zip_safely(
     """Extract a ZIP archive into app_dir with symlink, file-count, and size enforcement."""
     total_bytes = 0
     file_count = 0
+    seen_casefolded: set[str] = set()
     with zipfile.ZipFile(io.BytesIO(raw_bytes)) as archive:
         for member in archive.infolist():
-            if member.is_dir():
+            if member.is_dir() or _is_archive_junk(member.filename):
                 continue
             mode = (member.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
                 raise ValueError(f"Symlink entries are forbidden in app ZIPs: {member.filename}")
+            folded_name = member.filename.replace("\\", "/").casefold()
+            if folded_name in seen_casefolded:
+                raise ValueError(f"App ZIP contains duplicate/case-colliding entry: {member.filename}")
+            seen_casefolded.add(folded_name)
             file_count += 1
             if file_count > max_files:
                 raise ValueError(f"App ZIP exceeds maximum file count ({max_files}).")
@@ -112,24 +135,31 @@ class StandaloneAppsService:
                 self.paths.resolve_confined(clean_entry, stage_dir).write_bytes(raw_bytes)
 
             entry_target = self.paths.resolve_confined(clean_entry, stage_dir)
+            if not entry_target.is_file() and filename.lower().endswith(".zip"):
+                _flatten_single_root_dir(stage_dir)
             if not entry_target.is_file():
                 raise ValueError(f"Declared entry file '{clean_entry}' not found in uploaded app bundle.")
-            shutil.move(str(stage_dir), str(app_dir))
-
-        try:
-            return self.crud.create_record(
-                "StandaloneApp",
-                {
-                    "app_name": app_name,
-                    "app_slug": app_slug,
-                    "app_description": description,
-                    "app_entry_file": clean_entry,
-                    "app_featured_asset_fk": featured_asset_fk,
-                },
-            )
-        except Exception:
-            shutil.rmtree(app_dir, ignore_errors=True)
-            raise
+            # Serialize the final slug re-check + publish + DB insert so two concurrent uploads of the same slug
+            # can neither nest one bundle inside the other (shutil.move into an existing dir) nor have the loser's
+            # rollback delete the winner's bundle.
+            with self.crud.db.write_lock():
+                if app_dir.exists() or app_slug in {row.get("app_slug") for row in self.list_apps()}:
+                    raise ValueError(f"Standalone app slug '{app_slug}' already exists. Delete it before re-uploading.")
+                shutil.move(str(stage_dir), str(app_dir))  # dst verified absent under the write lock
+                try:
+                    return self.crud.create_record(
+                        "StandaloneApp",
+                        {
+                            "app_name": app_name,
+                            "app_slug": app_slug,
+                            "app_description": description,
+                            "app_entry_file": clean_entry,
+                            "app_featured_asset_fk": featured_asset_fk,
+                        },
+                    )
+                except Exception:
+                    shutil.rmtree(app_dir, ignore_errors=True)
+                    raise
 
     def delete_app(self, app_uuid: str) -> bool:
         app_record = self.crud.get_record("StandaloneApp", app_uuid)

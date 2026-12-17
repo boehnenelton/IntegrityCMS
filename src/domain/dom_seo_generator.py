@@ -12,7 +12,7 @@ from email.utils import format_datetime
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
-from src.domain.dom_security import sanitize_url
+from src.domain.dom_security import normalize_base_url
 
 _ALLOWED_ROBOTS_PREFIXES = ("user-agent:", "allow:", "disallow:", "crawl-delay:", "sitemap:")
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})
@@ -20,14 +20,17 @@ _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"
 
 def resolve_public_base_url(base_url: str) -> Optional[str]:
     """Return a validated public http(s) base URL, or None for empty/loopback/invalid values."""
-    cleaned = sanitize_url(base_url, allow_relative=False, default="")
+    try:
+        cleaned = normalize_base_url(base_url)
+    except ValueError:
+        return None
     if not cleaned:
         return None
     parsed = urlparse(cleaned)
     hostname = (parsed.hostname or "").strip().lower()
     if not hostname or hostname in _LOOPBACK_HOSTS:
         return None
-    return cleaned.rstrip("/")
+    return cleaned
 
 
 def _safe_robots_policy(policy: str) -> str:

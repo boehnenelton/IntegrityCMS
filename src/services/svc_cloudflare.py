@@ -19,6 +19,23 @@ from src.infra.inf_paths import CMSPaths
 
 LOGGER = logging.getLogger(__name__)
 _CF_PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+_WRANGLER_ENV_ALLOWLIST = frozenset(
+    {
+        "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR", "TEMP", "TMP", "SHELL", "PREFIX",
+        "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+        "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT",
+        "CLOUDFLARE_ACCOUNT_ID",
+    }
+)
+
+
+def _build_wrangler_env(token: str) -> Dict[str, str]:
+    """Least-privilege subprocess environment: wrangler is third-party Node tooling and must never inherit
+    the CMS admin token, GitHub token, AI vault keys, or any other unrelated secret from our process."""
+    env = {key: value for key, value in os.environ.items() if key in _WRANGLER_ENV_ALLOWLIST or key.startswith("WRANGLER_")}
+    env["CLOUDFLARE_API_TOKEN"] = token or ""
+    return env
 from src.infra.inf_secrets import SecretVaultResolver
 from src.services.svc_lifecycle import acquire_operation_lock
 
@@ -51,8 +68,7 @@ def deploy_to_cloudflare_pages(
     if shutil.which("wrangler") is None:
         return {"ok": False, "error": "wrangler CLI not found in PATH.", "command": cmd}
 
-    env = dict(os.environ)
-    env["CLOUDFLARE_API_TOKEN"] = token or ""
+    env = _build_wrangler_env(token or "")
 
     with acquire_operation_lock(paths, operation_name="cloudflare_deploy"):
         try:

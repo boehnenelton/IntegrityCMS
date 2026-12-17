@@ -59,11 +59,10 @@ def promote_staging_dir(staging_dir: Path, target_build_dir: Path) -> None:
         staging_dir.rename(target_build_dir)
     except OSError:
         if had_previous and prev_dir.exists() and not target_build_dir.exists():
-            prev_dir.rename(target_build_dir)
+            prev_dir.rename(target_build_dir)  # if THIS fails prev_dir is the only copy: it is kept, never deleted
         raise
-    finally:
-        if prev_dir.exists():
-            shutil.rmtree(prev_dir, ignore_errors=True)
+    if prev_dir.exists():  # reached only after a successful swap
+        shutil.rmtree(prev_dir, ignore_errors=True)
 
 
 def copy_storage_assets_and_favicon(

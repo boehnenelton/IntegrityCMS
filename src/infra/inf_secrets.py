@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
+from pathlib import Path
 from typing import Optional
 
 from src.lib import ensure_libraries_105
@@ -17,6 +19,41 @@ ensure_libraries_105()
 from lib_bejson_AI_Core_env_vault import AIEnvVault
 
 LOGGER = logging.getLogger(__name__)
+
+SESSION_SECRET_FILENAME = ".session_secret"
+_SESSION_SECRET_HEX_LEN = 64
+
+
+def load_or_create_session_secret(storage_dir: Path) -> str:
+    """Return a stable per-install Flask session signing key persisted with owner-only permissions.
+
+    A fresh random key per process silently invalidates every open admin form (CSRF tokens live in the
+    session) on each restart and breaks multi-worker deployments; persisting one 256-bit key fixes both
+    without ever committing the secret (the file is git/archive-ignored).
+    """
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    secret_path = storage_dir / SESSION_SECRET_FILENAME
+    for _attempt in range(2):
+        try:
+            fd = os.open(str(secret_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            try:
+                existing = secret_path.read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                LOGGER.warning("Session secret unreadable (%s); using ephemeral key.", type(exc).__name__)
+                break
+            if len(existing) >= _SESSION_SECRET_HEX_LEN:
+                return existing
+            secret_path.unlink(missing_ok=True)  # truncated/corrupt (crash mid-write): regenerate once
+            continue
+        except OSError as exc:
+            LOGGER.warning("Session secret not persisted (%s); using ephemeral key.", type(exc).__name__)
+            break
+        fresh = secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(fresh)
+        return fresh
+    return secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
 
 
 class SecretVaultResolver:

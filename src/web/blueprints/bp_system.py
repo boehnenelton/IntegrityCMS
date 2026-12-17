@@ -15,7 +15,7 @@ import tempfile
 import zipfile
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
-from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, sanitize_url
+from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, normalize_base_url
 from src.infra.inf_time import utc_stamp_compact
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
@@ -95,10 +95,10 @@ def system_config_save():
         if config_key in ALLOWED_SITE_CONFIG_KEYS
     }
     if "base_url" in allowed_updates:
-        raw_base = str(allowed_updates["base_url"] or "").strip()
-        if raw_base and not sanitize_url(raw_base, allow_relative=False, default=""):
-            return redirect_with_flash("/system", "Base URL must be a valid http:// or https:// URL.", "err")
-        allowed_updates["base_url"] = raw_base
+        try:
+            allowed_updates["base_url"] = normalize_base_url(allowed_updates["base_url"])
+        except ValueError as exc:
+            return redirect_with_flash("/system", str(exc), "err")
     if "robots_policy" in allowed_updates:
         raw_policy = str(allowed_updates["robots_policy"] or "").replace("\r", "")
         allowed_updates["robots_policy"] = "".join(ch for ch in raw_policy if ch == "\n" or ord(ch) >= 32)

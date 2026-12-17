@@ -64,6 +64,16 @@ __all__ = ["ASSET_REF_RE", "CATEGORY_FEED_PAGE_SIZE", "StaticSiteBuilder", "TAXO
 
 
 
+PUBLIC_SITE_HEADERS = """/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
+/standalone_apps/*
+  Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; object-src 'none'; base-uri 'self'
+"""
+
+
 def _copy_incremental_safe(builds_dir: Path, staging_dir: Path) -> None:
     if not builds_dir.exists():
         return
@@ -584,7 +594,8 @@ class StaticSiteBuilder:
         (out_root / "feed.json").write_text(
             generate_json_feed(base_url, site_title, site_description, syndication_items), encoding="utf-8"
         )
-        self._log(log_lines, "Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, and feed.json")
+        (out_root / "_headers").write_text(PUBLIC_SITE_HEADERS, encoding="utf-8")
+        self._log(log_lines, "Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, feed.json, and _headers")
 
     def _stage8_lint_outputs(
         self,

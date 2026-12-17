@@ -24,6 +24,7 @@ import threading
 from typing import Optional
 
 from flask import Flask, Response, g, jsonify, request
+from werkzeug.exceptions import HTTPException
 
 from src.lib import ensure_libraries_105
 
@@ -35,6 +36,7 @@ from web.routes.exporter import exporter_bp as mtv_exporter_bp
 from src.infra.inf_db_105 import MFDBCoreError
 from src.infra.inf_logging import configure_logging
 from src.infra.inf_paths import CMSPaths
+from src.infra.inf_secrets import load_or_create_session_secret
 
 LOGGER = logging.getLogger(__name__)
 from src.infra.inf_web_shell import register_auth_guard, render_admin_shell
@@ -101,7 +103,7 @@ def create_app(paths: Optional[CMSPaths] = None, bind_host: Optional[str] = None
     resolved_paths = registry.resolve_startup_paths()
 
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.environ.get("MTV_SCAFFOLD_SECRET_KEY") or secrets.token_hex(32)
+    app.config["SECRET_KEY"] = os.environ.get("MTV_SCAFFOLD_SECRET_KEY") or load_or_create_session_secret(base_paths.storage_dir)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = os.environ.get("INTEGRITY_CMS_SECURE_COOKIES", "").strip().lower() in ("1", "true", "yes")
@@ -206,6 +208,25 @@ def _register_error_handlers(app: Flask) -> None:
     def _handle_value_error(exc: ValueError):
         _log_error("ValueError", exc)
         return _negotiated_error(str(exc), "BAD_REQUEST", 400)
+
+    @app.errorhandler(Exception)
+    def _handle_unexpected_error(exc: Exception):
+        """Catch-all: never leak tracebacks, paths, or internals; correlate via X-Request-ID."""
+        if isinstance(exc, HTTPException):
+            return exc
+        if app.debug or app.testing:
+            raise exc
+        req_id = getattr(g, "request_id", "-")
+        LOGGER.error(
+            "Unhandled %s req_id=%s slot=%s %s %s",
+            type(exc).__name__,
+            req_id,
+            app.config["CMS_PATHS"].site_key,
+            request.method,
+            request.path,
+            exc_info=exc,
+        )
+        return _negotiated_error(f"Internal server error (reference {req_id}).", "INTERNAL_ERROR", 500)
 
 
 def _register_blueprints(app: Flask) -> None:

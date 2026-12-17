@@ -11,9 +11,11 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 import shutil
+import time
 from contextlib import contextmanager
-from src.infra.inf_time import utc_now_iso
+from src.infra.inf_time import utc_now_iso, utc_stamp_compact
 from src.services.svc_entity_crud import ensure_default_editorial_category
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
@@ -48,25 +50,62 @@ class OperationConflictError(RuntimeError):
 # ------------------------------------------------------------------
 # Active Operation Lock (409 Conflict Guard)
 # ------------------------------------------------------------------
-def is_operation_locked(paths: CMSPaths) -> bool:
-    """Return True if a build or deploy operation currently holds active_operation.lock."""
-    lock_file = paths.build_lock_path
-    if not lock_file.exists():
+_LOCK_STALE_AFTER_SECONDS = 6 * 3600  # ceiling for a lock whose owner PID cannot be trusted (hang / PID reuse)
+_LOCK_WRITE_GRACE_SECONDS = 10  # an unparseable lock younger than this may still be mid-write by its owner
+
+
+def _pid_is_alive(pid: int) -> bool:
+    """True when the PID exists. EPERM means 'exists but owned by another user' (alive), never 'stale'."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
         return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def is_operation_locked(paths: CMSPaths) -> bool:
+    """Return True if a build or deploy operation currently holds active_operation.lock.
+
+    Self-healing: dead-owner locks, unparseable locks (crash between O_EXCL create and payload write)
+    and locks older than the hard staleness ceiling are removed instead of wedging the CMS forever.
+    """
+    lock_file = paths.build_lock_path
+    try:
+        age_seconds = time.time() - lock_file.stat().st_mtime
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    try:
+        pid = int(json.loads(lock_file.read_text(encoding="utf-8")).get("pid", -1))
+    except (OSError, ValueError, TypeError, AttributeError):
+        if age_seconds < _LOCK_WRITE_GRACE_SECONDS:
+            return True
+        LOGGER.warning("Removing unparseable stale operation lock %s (age=%ss)", lock_file.name, int(age_seconds))
+        lock_file.unlink(missing_ok=True)
+        return False
+    if pid > 0 and not _pid_is_alive(pid):
+        lock_file.unlink(missing_ok=True)
+        return False
+    if age_seconds >= _LOCK_STALE_AFTER_SECONDS:
+        LOGGER.warning("Removing operation lock %s older than %ss (owner pid=%s unverifiable)", lock_file.name, _LOCK_STALE_AFTER_SECONDS, pid)
+        lock_file.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def _release_lock_if_owned(lock_file: Path, token: str) -> None:
+    """Delete the lock only when it still carries our nonce (never steal/remove another owner's lock)."""
     try:
         meta = json.loads(lock_file.read_text(encoding="utf-8"))
-        pid = int(meta.get("pid", -1))
-        if pid > 0:
-            try:
-                os.kill(pid, 0)
-                return True
-            except OSError:
-                # Stale PID lock
-                lock_file.unlink(missing_ok=True)
-                return False
-        return True
-    except (OSError, ValueError, json.JSONDecodeError):
-        return True
+    except (OSError, ValueError):
+        return
+    if isinstance(meta, dict) and meta.get("token") == token:
+        lock_file.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -74,35 +113,36 @@ def acquire_operation_lock(paths: CMSPaths, operation_name: str = "build") -> It
     """Atomically acquire non-blocking operation lock via O_CREAT|O_EXCL so Factory Reset refuses with 409."""
     paths.tmp_dir.mkdir(parents=True, exist_ok=True)
     lock_file = paths.build_lock_path
+    token = secrets.token_hex(8)
     payload = json.dumps(
         {
             "pid": os.getpid(),
             "operation": operation_name,
             "started_at": utc_now_iso(),
+            "token": token,
         }
     ).encode("utf-8")
 
-    fd = None
     for attempt in range(2):
         try:
             fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            os.write(fd, payload)
-            os.close(fd)
-            fd = None
-            break
         except FileExistsError:
             if attempt == 0 and not is_operation_locked(paths):
                 continue
             raise OperationConflictError(f"Another operation is currently active ({lock_file.name}).")
-        except Exception:
-            if fd is not None:
-                os.close(fd)
+        try:
+            os.write(fd, payload)
+        except BaseException:
+            os.close(fd)
+            lock_file.unlink(missing_ok=True)
             raise
+        os.close(fd)
+        break
 
     try:
         yield
     finally:
-        lock_file.unlink(missing_ok=True)
+        _release_lock_if_owned(lock_file, token)
 
 
 # ------------------------------------------------------------------
@@ -399,14 +439,59 @@ def bootstrap_cms(paths: CMSPaths, force_recreate: bool = False) -> Dict[str, An
     }
 
 
+_MAX_RESET_BACKUPS = 2
+_RESET_BACKUP_DIRNAME = "reset_backups"
+
+
+def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
+    """User-content directories that a factory reset replaces (builds are regenerable and handled separately)."""
+    return [paths.site_master_dir, paths.content_bodies_dir, paths.assets_dir, paths.standalone_apps_dir]
+
+
+def _stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path]]:
+    """Atomically move (same-filesystem rename, no extra disk) live content aside; returns (original, stashed) pairs."""
+    moved: List[tuple[Path, Path]] = []
+    backup_root.mkdir(parents=True, exist_ok=True)
+    try:
+        for live_dir in _reset_wipe_dirs(paths):
+            if live_dir.exists():
+                stashed = backup_root / live_dir.name
+                os.replace(live_dir, stashed)
+                moved.append((live_dir, stashed))
+    except OSError:
+        _restore_from_stash(moved)
+        shutil.rmtree(backup_root, ignore_errors=True)
+        raise
+    return moved
+
+
+def _restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
+    for live_dir, stashed in moved:
+        if live_dir.exists():
+            shutil.rmtree(live_dir, ignore_errors=True)
+        if stashed.exists():
+            os.replace(stashed, live_dir)
+
+
+def _prune_reset_backups(backups_dir: Path, keep: int = _MAX_RESET_BACKUPS) -> None:
+    if not backups_dir.is_dir():
+        return
+    snapshots = sorted((entry for entry in backups_dir.iterdir() if entry.is_dir()), key=lambda entry: entry.name, reverse=True)
+    for stale in snapshots[keep:]:
+        shutil.rmtree(stale, ignore_errors=True)
+
+
 def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dict[str, Any]:
-    """Protected Factory Reset:
+    """Protected, recoverable Factory Reset:
     1. Refuses with OperationConflictError (409) if a build/deploy is active.
     2. Stops preview_manager if running.
     3. Snapshots live Format 105 schemas into resources/schema_blueprint.105a.bejson.
-    4. Wipes storage/mfdb/ and storage/builds/.
+    4. MOVES (never deletes) site_master/, content_bodies/, assets/ and standalone_apps/ into
+       tmp/reset_backups/<stamp>/ and removes the regenerable build/ output.
     5. Re-bootstraps MFDB v1.40 + FK integrity + default brand assets + thumbnails.
-    6. Verifies verify_reset_schema_parity(paths) == [] and deep_verify() == [].
+    6. Verifies verify_reset_schema_parity(paths) == [] and deep_verify() == []; on ANY failure the
+       previous content is rolled back so a failed reset can never leave the slot empty.
+    Only the newest _MAX_RESET_BACKUPS snapshots are retained.
     """
     with acquire_operation_lock(paths, operation_name="factory_reset"):
         if preview_manager is not None and hasattr(preview_manager, "stop"):
@@ -417,20 +502,27 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
 
         snapshot_live_schema_to_blueprint(paths)
 
-        for wipe_dir in (
-            paths.site_master_dir,
-            paths.content_bodies_dir,
-            paths.assets_dir,
-            paths.standalone_apps_dir,
-            paths.builds_dir,
-        ):
-            if wipe_dir.exists():
-                shutil.rmtree(wipe_dir)
+        backups_dir = paths.tmp_dir / _RESET_BACKUP_DIRNAME
+        backup_root = backups_dir / utc_stamp_compact()
+        suffix = 1
+        while backup_root.exists():
+            backup_root = backups_dir / f"{utc_stamp_compact()}_{suffix}"
+            suffix += 1
+        moved = _stash_for_reset(paths, backup_root)
+        if paths.builds_dir.exists():
+            shutil.rmtree(paths.builds_dir)
 
-        boot_info = bootstrap_cms(paths, force_recreate=True)
-        parity_diffs = verify_reset_schema_parity(paths)
-        if parity_diffs:
-            raise RuntimeError(f"Factory Reset schema parity regression detected: {parity_diffs}")
+        try:
+            boot_info = bootstrap_cms(paths, force_recreate=True)
+            parity_diffs = verify_reset_schema_parity(paths)
+            if parity_diffs:
+                raise RuntimeError(f"Factory Reset schema parity regression detected: {parity_diffs}")
+        except BaseException:
+            LOGGER.error("Factory reset failed; rolling back previous content for slot=%s", paths.site_key)
+            _restore_from_stash(moved)
+            shutil.rmtree(backup_root, ignore_errors=True)
+            raise
+        _prune_reset_backups(backups_dir)
 
     return {
         "status": "reset_complete",
@@ -438,6 +530,7 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
         "entity_count": boot_info["entity_count"],
         "verify_errors": boot_info["verify_errors"],
         "parity_diffs": parity_diffs,
+        "backup_dir": str(backup_root) if moved else "",
     }
 
 

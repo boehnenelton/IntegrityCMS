@@ -1,3 +1,17 @@
+## V468 / PKG135 (2026-12-16)
+- **Deep Audit / Hardening / Red-Team (AH-01..AH-16)** - see `dev/security-audit-v468.md` for findings, severity and residual risk.
+  - **AH-01** `normalize_base_url()` fail-closed validator (quotes/angle/space/userinfo/query rejected); `resolve_public_base_url()` and `/system/config` use it. The V462 RT-03 fix accepted `https://x/\"><script>`.
+  - **AH-02** `is_operation_locked()` heals empty/corrupt/dead/over-age locks, treats EPERM as alive; release only removes a lock carrying our nonce.
+  - **AH-03** `factory_reset()` moves content to `tmp/reset_backups/<stamp>/` (keep 2) and rolls back if bootstrap/parity fails.
+  - **AH-04** wrangler runs with an allowlisted env (no admin/GitHub/AI secrets).
+  - **AH-05** GitHub: no cross-host redirect (bearer replay), 2 MiB cap, response-shape checks, imported URLs sanitized, text clipped.
+  - **AH-06** preview server threaded, no directory listing, loopback Host only, nosniff/no-store.
+  - **AH-07** app ZIPs: write-locked slug check+publish (no nested/clobbered bundles), single-root-folder flatten, `__MACOSX` skip, case-collision reject.
+  - **AH-08** media: magic-byte/JSON validation for pdf/mp4/webm/mp3/wav/ogg/woff/woff2/zip/json, decompression-bomb warning rejected, atomic `.part` writes, orphan cleanup.
+  - **AH-09** site ZIP streamed via SpooledTemporaryFile; `promote_staging_dir` never deletes the only surviving copy.
+  - **AH-10** build emits `_headers` (public CSP `script-src 'self'`, nosniff, referrer, permissions; looser CSP only for `/standalone_apps/*`).
+  - **AH-11** persistent 0600 `storage/.session_secret`; **AH-12** opaque catch-all 500 with request-id; **AH-13** admin CSP adds base-uri/form-action/object-src, COOP/CORP; **AH-14** flash level closed set + 300-char cap; **AH-15** log-forging neutralized; **AH-16** 13 regression tests (`tests/test_v468_audit_hardening.py`).
+
 ## V467 / PKG134 (2026-12-15)
 - **Bulletins Simplified News Taxonomy:** Added `BulletinRecord` BEJSON 105 entity (7 fields, tweet-length `<= 280` chars, completely separate from Editorial `PageRecord`), `/bulletins` admin workspace (`bp_bulletins.py`), paginated full-text archive (`bulletins/index.html`, `bulletins/page/<n>/index.html`, 10/page), and individual bulletin permalink pages (`bulletins/<slug>/index.html`).
 - **Main Page Bulletins & Featured Posts Redesign:** Replaced the bloated 8x3 lead+rail card with a compact, bounded scrollable 2-column `<details>/<summary>` Bulletins table (latest 10, Title | Date, click to expand full bulletin + `Read bulletin ->` link). Redesigned Main Page Featured Posts to share the exact same compact 2-column table-list container with direct `<a href>` links.

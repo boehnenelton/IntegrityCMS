@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import mimetypes
 import os
 import tempfile
 import re
+import warnings
 from src.infra.inf_time import utc_now_iso
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -84,21 +86,61 @@ def _safe_filename(original_name: str) -> str:
     return cleaned or "asset.bin"
 
 
+def _has_valid_signature(ext: str, head: bytes, raw_bytes: bytes) -> bool:
+    """Magic-byte check for non-raster uploads so a mislabeled/polyglot file cannot masquerade as media."""
+    if ext == ".pdf":
+        return head.startswith(b"%PDF-")
+    if ext == ".mp4":
+        return head[4:8] == b"ftyp"
+    if ext == ".webm":
+        return head.startswith(b"\x1a\x45\xdf\xa3")
+    if ext == ".mp3":
+        return head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0)
+    if ext == ".wav":
+        return head[:4] == b"RIFF" and head[8:12] == b"WAVE"
+    if ext == ".ogg":
+        return head.startswith(b"OggS")
+    if ext == ".woff2":
+        return head.startswith(b"wOF2")
+    if ext == ".woff":
+        return head.startswith(b"wOFF")
+    if ext == ".zip":
+        return head.startswith(b"PK")
+    if ext in (".json", ".bejson"):
+        try:
+            json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return False
+    return True
+
+
+def _validate_raster_bytes(safe_name: str, raw_bytes: bytes) -> None:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)  # 25M-50M px: reject, don't just warn
+            with Image.open(io.BytesIO(raw_bytes)) as probe:
+                probe.verify()
+    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError) as exc:
+        raise ValueError(f"Uploaded file '{safe_name}' is not a valid raster image.") from exc
+
+
+def _validate_avif_bytes(safe_name: str, raw_bytes: bytes) -> None:
+    header = raw_bytes[:32]
+    if len(header) < 12 or header[4:8] != b"ftyp" or not any(brand in header[8:32] for brand in (b"avif", b"avis", b"mif1")):
+        raise ValueError(f"Uploaded file '{safe_name}' is not a valid AVIF image.")
+
+
 def _validate_media_upload(safe_name: str, raw_bytes: bytes) -> None:
-    """Enforce extension allowlist and verify raster image magic bytes to block stored XSS."""
+    """Enforce extension allowlist and verify magic bytes/structure to block stored XSS and mislabeled files."""
     ext = Path(safe_name).suffix.lower()
     if ext in FORBIDDEN_ACTIVE_EXTENSIONS or ext not in ALLOWED_MEDIA_EXTENSIONS:
         raise ValueError(f"Unsupported or disallowed media file extension: {ext or '(none)'!r}")
     if ext == ".avif":
-        header = raw_bytes[:32]
-        if len(header) < 12 or header[4:8] != b"ftyp" or not any(brand in header[8:32] for brand in (b"avif", b"avis", b"mif1")):
-            raise ValueError(f"Uploaded file '{safe_name}' is not a valid AVIF image.")
+        _validate_avif_bytes(safe_name, raw_bytes)
     elif ext in ALLOWED_RASTER_EXTENSIONS:
-        try:
-            with Image.open(io.BytesIO(raw_bytes)) as probe:
-                probe.verify()
-        except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
-            raise ValueError(f"Uploaded file '{safe_name}' is not a valid raster image.") from exc
+        _validate_raster_bytes(safe_name, raw_bytes)
+    elif not _has_valid_signature(ext, raw_bytes[:16], raw_bytes):
+        raise ValueError(f"Uploaded file '{safe_name}' content does not match its {ext} extension.")
 
 
 def _is_animated_webp(raw_bytes: bytes) -> bool:
@@ -202,7 +244,9 @@ class MediaService:
             safe_name = f"{dest_path.stem}_{sha256_hex[:8]}{dest_path.suffix}"
             dest_path = self.paths.resolve_confined(f"{clean_domain}/{safe_name}", self.paths.assets_dir)
 
-        dest_path.write_bytes(raw_bytes)
+        partial_path = dest_path.with_name(f".{dest_path.name}.{hashlib.sha1(os.urandom(8)).hexdigest()[:8]}.part")
+        partial_path.write_bytes(raw_bytes)
+        os.replace(partial_path, dest_path)
         rel_filename = f"{clean_domain}/{safe_name}"
         mime_type, _ = mimetypes.guess_type(safe_name)
         aspect_ratio = ""
@@ -213,7 +257,19 @@ class MediaService:
                 aspect_ratio = f"{width}:{height}"
                 generate_thumbnail(opened_image, self.paths.thumbs_dir, rel_filename)
 
-        asset_record = self.crud.create_record(
+        try:
+            asset_record = self._register_upload(rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
+                                                 caption, clean_domain, media_type, clean_role, retain_flag,
+                                                 assoc_entity, assoc_uuid)
+        except Exception:
+            dest_path.unlink(missing_ok=True)
+            (self.paths.thumbs_dir / thumbnail_filename(rel_filename)).unlink(missing_ok=True)
+            raise
+        return {"deduplicated": False, "asset": asset_record}
+
+    def _register_upload(self, rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
+                         caption, clean_domain, media_type, clean_role, retain_flag, assoc_entity, assoc_uuid):
+        return self.crud.create_record(
             "MediaAsset",
             {
                 "asset_filename": rel_filename,
@@ -233,7 +289,6 @@ class MediaService:
                 "asset_uploaded_at": utc_now_iso(),
             },
         )
-        return {"deduplicated": False, "asset": asset_record}
 
     def update_asset_metadata(self, asset_uuid: str, updates: Dict[str, Any]) -> Dict[str, Any]:
         """Update retention, role, caption, or entity association on an existing MediaAsset."""

@@ -15,3 +15,5 @@ storage/internal*/build/
 storage/internal*/data/tmp/
 *.env
 secureenv*.json
+storage/.session_secret
+storage/internal*/data/tmp/reset_backups/
