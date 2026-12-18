@@ -172,13 +172,29 @@ class TestCurrentStateContract(unittest.TestCase):
 
     def test_w06_version_ledger_unique_monotonic_and_synced(self) -> None:
         proj = json.loads((self.project_root / "bejson_project.json").read_text(encoding="utf-8"))
-        versions = [int(entry["version"]) for entry in proj.get("Change_Log", [])]
+        proj_ver = proj["Project_Version"]
+        pkg_ver = proj["Package_Version"]
+        self.assertIsInstance(proj_ver, int)
+        self.assertIsInstance(pkg_ver, int)
+        change_log = proj.get("Change_Log", [])
+        for entry in change_log:
+            self.assertIsInstance(entry["version"], int, f"Non-int version in Change_Log: {entry}")
+            self.assertIsInstance(entry["package_version"], int, f"Non-int package_version in Change_Log: {entry}")
+        versions = [entry["version"] for entry in change_log]
         self.assertEqual(len(versions), len(set(versions)), "Duplicate Change_Log versions detected")
         self.assertEqual(versions, sorted(versions), "Change_Log versions must be strictly increasing")
-        max_date = max(str(entry.get("date", "")) for entry in proj.get("Change_Log", []))
+        max_date = max(str(entry.get("date", "")) for entry in change_log)
         self.assertGreaterEqual(str(proj.get("Last_Updated", ""))[:10], max_date)
-        self.assertEqual(FALLBACK_PROJECT_VERSION, int(proj["Project_Version"]))
-        self.assertEqual(get_project_version(), int(proj["Project_Version"]))
+        self.assertEqual(FALLBACK_PROJECT_VERSION, proj_ver)
+        self.assertEqual(get_project_version(), proj_ver)
+        blueprint = json.loads((self.project_root / "resources/schema_blueprint.105a.bejson").read_text(encoding="utf-8"))
+        self.assertEqual(blueprint.get("Release_Version"), proj_ver)
+        readme = (self.project_root / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"version-{proj_ver}-", readme)
+        self.assertIn(f"package-PKG{pkg_ver}-", readme)
+        self.assertIn(f"Version `{proj_ver}` · Package `PKG{pkg_ver}`", readme)
+        changelog_md = (self.project_root / "dev/change-log.md").read_text(encoding="utf-8")
+        self.assertTrue(changelog_md.startswith(f"## V{proj_ver} / PKG{pkg_ver} "))
 
     def test_ha01_ha06_portable_slot_paths_and_dotfile_free_orphan_audit(self) -> None:
         from src.services.svc_site_registry import SiteRegistryService

@@ -1,3 +1,8 @@
+## V469 / PKG136 (2026-12-17)
+- **Metadata & Version Ledger Sync:** Normalized all `bejson_project.json` `Change_Log` entries to solid integers for both `version` and `package_version`, corrected V468 test-count phrasing (`187` tests: `186` passing, `1` optional Playwright E2E skipped), and synced `README.md` badges, directory layout test counts (`34` modules / `187` tests), test runner note, and footer tracker metadata to `V469 / PKG136`.
+- **Streamed ZIP Resource Hygiene:** Added exception-path `buffer.close()` protection around `SpooledTemporaryFile` creation in `src/web/blueprints/bp_publisher.py` and closed `/publish/download-zip` test responses via context managers in `tests/test_v453_pages_categories_sidebar_and_zip.py` and `tests/test_v456_red_team_hardening.py` (eliminating all `ResourceWarning`s).
+- **Contract Drift Gate:** Extended `test_w06_version_ledger_unique_monotonic_and_synced` in `tests/test_current_state_contract.py` to enforce solid-int `Change_Log` types plus `README.md`, `resources/schema_blueprint.105a.bejson`, and `dev/change-log.md` version/package parity.
+
 ## V468 / PKG135 (2026-12-16)
 - **Deep Audit / Hardening / Red-Team (AH-01..AH-16)** - see `dev/security-audit-v468.md` for findings, severity and residual risk.
   - **AH-01** `normalize_base_url()` fail-closed validator (quotes/angle/space/userinfo/query rejected); `resolve_public_base_url()` and `/system/config` use it. The V462 RT-03 fix accepted `https://x/\"><script>`.

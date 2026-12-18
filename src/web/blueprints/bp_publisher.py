@@ -175,6 +175,18 @@ def publish_cloudflare():
     deploy_result = deploy_to_cloudflare_pages(paths, project_name=project, token_pointer_ref=token_ref)
     return jsonify(deploy_result), (200 if deploy_result.get("ok") else 400)
 
+def _populate_site_zip(builds_dir, buffer) -> None:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file_path in sorted(builds_dir.rglob("*")):
+            if file_path.is_symlink() or not file_path.is_file():
+                continue
+            rel_parts = file_path.relative_to(builds_dir).parts
+            if any(part.startswith(".") for part in rel_parts):
+                continue
+            archive.write(file_path, arcname="/".join(rel_parts))
+    buffer.seek(0)
+
+
 @bp_publisher.route("/publish/download-zip")
 def publish_download_zip():
     paths = current_app.config["CMS_PATHS"]
@@ -182,15 +194,11 @@ def publish_download_zip():
         if not paths.builds_dir.exists():
             return redirect_with_flash("/publish", "No static build available yet.", "err")
         buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # spills to disk: bounded RAM on phones
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for file_path in sorted(paths.builds_dir.rglob("*")):
-                if file_path.is_symlink() or not file_path.is_file():
-                    continue
-                rel_parts = file_path.relative_to(paths.builds_dir).parts
-                if any(part.startswith(".") for part in rel_parts):
-                    continue
-                archive.write(file_path, arcname="/".join(rel_parts))
-        buffer.seek(0)
+        try:
+            _populate_site_zip(paths.builds_dir, buffer)
+        except Exception:
+            buffer.close()
+            raise
     response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{paths.site_key}_site.zip")
     response.call_on_close(buffer.close)
     return response

@@ -61,10 +61,10 @@ class TestV456RedTeamHardening(unittest.TestCase):
 
         app = create_app(paths=self.paths)
         client = app.test_client()
-        resp = client.get("/publish/download-zip")
-        self.assertEqual(resp.status_code, 200)
-        with zipfile.ZipFile(io.BytesIO(resp.data), "r") as zf:
-            names = set(zf.namelist())
+        with client.get("/publish/download-zip") as resp:
+            self.assertEqual(resp.status_code, 200)
+            with zipfile.ZipFile(io.BytesIO(resp.data), "r") as zf:
+                names = set(zf.namelist())
         self.assertIn("index.html", names)
         self.assertNotIn("leaked_link.txt", names)
 

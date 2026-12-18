@@ -160,13 +160,13 @@ class TestV453PagesCategoriesSidebarAndZip(unittest.TestCase):
         self.assertIn("becss-empty-state", empty_html)
 
         # Lock-synced site ZIP download excludes dotfiles
-        zip_resp = self.client.get("/publish/download-zip")
-        self.assertEqual(zip_resp.status_code, 200)
-        self.assertEqual(zip_resp.mimetype, "application/zip")
-        with zipfile.ZipFile(io.BytesIO(zip_resp.data), "r") as zf:
-            names = zf.namelist()
-            self.assertIn("index.html", names)
-            self.assertFalse(any(name.startswith(".") or "/." in name for name in names))
+        with self.client.get("/publish/download-zip") as zip_resp:
+            self.assertEqual(zip_resp.status_code, 200)
+            self.assertEqual(zip_resp.mimetype, "application/zip")
+            with zipfile.ZipFile(io.BytesIO(zip_resp.data), "r") as zf:
+                names = zf.namelist()
+                self.assertIn("index.html", names)
+                self.assertFalse(any(name.startswith(".") or "/." in name for name in names))
 
 
 if __name__ == "__main__":
