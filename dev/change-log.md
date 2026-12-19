@@ -1,3 +1,102 @@
+## V484 / PKG151 (2026-12-19)
+- **Cohesion, Coherence & Professional Design Audit Remediation (+ [F7] Universal Breadcrumbs):**
+  - **WP-1 Admin Navigation & Feedback (`inf_web_shell.py`, `bp_dashboard.py`, `bp_apps.py`, `bp_archetypes.py`, `bp_video_hub.py`):** Added unified `.icms-subnav` tab bar (`Navigation Links` | `Social Links` | `Ad Units`) across `/nav`, `/social`, and `/ads` with sidebar active-state tracking, and wired `flash_msg`/`flash_level` + `redirect_with_flash` across Apps, Blueprints, and Video Hub.
+  - **WP-2 Button Hierarchy, Accessibility & Token Cleanup (`admin-shell.css`, `framework_core_layout.css`, admin blueprints):** Established 3-tier button hierarchy (`.btn-primary`, `.btn`, `.btn-danger`) with uniform `.btn-danger` on destructive Delete controls, added comprehensive `:focus-visible` keyboard focus rings across all admin controls, and removed duplicate hardcoded hex fallbacks from `framework_core_layout.css`.
+  - **WP-3 / [F7] Universal Public Breadcrumbs (12 public templates, `dom_strategy_renderers.py`, `svc_build_feeds.py`, `svc_site_builder.py`):** Added canonical `<nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>` to all 12 missing public templates (22/22 full-page templates covered) and populated hierarchical breadcrumb trails across Docs, Consolidated E-Book, Video Hub, Apps, Gallery, Lightbox, Media, and 404 (`tests/test_v484_cohesion_design_and_breadcrumbs.py`).
+
+## V483 / PKG150 (2026-12-19)
+- **Intermediate Hostile Red-Team Audit (Top 3 Weakest Points Hardened):**
+  - **WP-1 HTML Sanitizer (`dom_security.py`):** Upgraded `_AllowlistHTMLSanitizer` with an open-tag balancing stack (drops stray closing tags, unwinds mismatched inner tags, auto-closes unclosed tags in LIFO order), per-tag attribute deduplication, and `becss-`/`icms-` reserved `id` stripping to prevent DOM clobbering.
+  - **WP-2 Editorial Write Path & Preview API (`bp_editorial.py`):** Sanitized `/editorial/api/md2html` via `sanitize_html()`, added `_validate_editorial_form()` (`validate_template_name()`, `PAGE_TYPE_OPTIONS`, `PAGE_STATUS_OPTIONS`, and FK checks for Category/Author/Project/MediaAsset) on `/editorial/new` and `/editorial/edit`, wrapped `editorial_edit` slug uniqueness + update under `db.write_lock()`, atomically cleared `home_article_page_uuid` on `editorial_delete`, fixed `/editorial/import-html` to show `author_display_name`, and wired error flash rendering on edit/new forms.
+  - **WP-3 Global Chrome & GitHub Batch Import (`bp_dashboard.py`, `svc_github.py`):** Enforced write-time `sanitize_url()`, closed zone allowlists, and `MediaAsset` FK validation on `/nav`, `/social`, and `/ads` (with flash error rendering); wrapped `import_user_repos()` under `db.write_lock()` with `Category` FK validation and canonical `merge_github_stats_into_meta()` metadata (`tests/test_v483_redteam_top3_hardening.py`).
+
+## V482 / PKG149 (2026-12-19)
+- **[F4] Custom Homepage HTML & Homepage Article Section (`dev/roadmap_checklist_v478.md`):**
+  - **SiteConfig & Domain Rendering (`dom_security.py`, `dom_home_widgets.py`):** Allowlisted `home_custom_section_mode`, `home_custom_section_heading`, `home_custom_html`, and `home_article_page_uuid`. Added `render_home_custom_section()` supporting `disabled`, `custom_html`, `article`, and `both` modes with 64 KB cap, strict `sanitize_html()` XSS/token neutralization, and published-only article isolation.
+  - **Home Editor & Public Master Index (`bp_home_editor.py`, `svc_site_builder.py`, `scaffold_master_index.html`, `05_home_widgets.css`):** Added Zone 1B Custom Homepage HTML & Homepage Article card in `/home-editor` with `PageRecord` FK validation on save and `{{ HOME_CUSTOM_SECTION }}` rendering on `index.html` (`tests/test_v482_home_custom_html_article.py`).
+
+## V481 / PKG148 (2026-12-18)
+- **[F3] Authors Taxonomy (Profile Pages + Author Posts Feed, Omitted from Sidebar):**
+  - **Public Author Profiles (`scaffold_author_profile.html`, `svc_build_feeds.py`):** Added breadcrumbs (`Home / Author / <Name>`), avatar rendering (`author_avatar_asset_fk`), strict `http`/`https` external link filtering (`target="_blank" rel="noopener noreferrer"`), deterministic newest-first published posts feed with client-side sort selector, and empty-state copy.
+  - **Admin Author CRUD (`bp_editorial.py`):** Upgraded `/editorial/authors` and added `/editorial/authors/edit/<uuid>` + `/editorial/authors/delete/<uuid>` with image/GIF avatar FK validation, labeled profile links (`Label | https://...`), post counts, and atomic `db.write_lock()` detaching of `page_author_uuid_fk` on delete (`tests/test_v481_authors_taxonomy.py`).
+
+## V480 / PKG147 (2026-12-18)
+- **[F2] Bulletins Sidebar Removal (Widget-Only Entry):**
+  - Removed `Bulletins` from default public topbar and mobile sidebar drawer navigation in `StaticSiteBuilder._render_nav_html()`.
+  - Updated the Bulletins home widget link to `View all bulletins ->` (`/bulletins/index.html`) while preserving full `/bulletins/` archive pagination and `/bulletins/<slug>/index.html` permalinks (`tests/test_v480_bulletins_widget_only_nav.py`).
+
+## V479 / PKG146 (2026-12-18)
+- **Hostile Red-Team Audit & Hardening Remediation (`RTA-P01..RTA-P09`):**
+  - **RTA-P01 (Concurrency Atomicity):** Wrapped all multi-step read-modify-write paths in `ProjectService` and `GitHubPortfolioService.sync_project_stats()` in `db.write_lock()` (keeping external GitHub HTTP fetches outside the lock).
+  - **RTA-P02 (FK & Media Type Integrity):** Validated `project_cat_uuid_fk` against `Category` and `project_featured_asset_fk` against `MediaAsset` (`image`/`gif` only) in `ProjectService`, and filtered the `/projects` hero image picker accordingly.
+  - **RTA-P03 (`becss-site.js` Hash Selector Injection):** Replaced `querySelector('[data-becss-tab-panel="' + ... + '"]')` with linear `hasPanel()` attribute comparison, preventing uncaught `DOMException` crashes on crafted `#tab-` hashes.
+  - **RTA-P04 (Sub-Page Cap & Deterministic Return):** Enforced `MAX_SUB_PAGES` (30) via explicit `ValueError` instead of silent drop, bounded text fields, and tracked exact `assigned_slug` return in `upsert_sub_page()`.
+  - **RTA-P05 (Deterministic Project Slug Deduplication):** Added cached `BuildContext.project_slug()` shared by `PortfolioRenderer` and `EditorialRenderer` so colliding project slugs never overwrite each other or desync links.
+  - **RTA-P06 (Linked Static Page 404 Fix):** Fixed `PortfolioRenderer` linked page URLs to route `page_type == "page"` to `page/<cat>/<slug>/index.html` instead of hardcoding `blog/`.
+  - **RTA-P07 (GitHub Sync UX & Negotiation):** Added `Sync GitHub Stats` CSRF button on `/projects/edit/<uuid>` and HTML flash redirect negotiation on `POST /projects/github/sync` (`tests/test_v479_projects_redteam_audit.py`).
+
+## V478 / PKG145 (2026-12-18)
+- **Taxonomy Governance & Roadmap (`AGENTS.md`, `dev/roadmap_checklist_v478.md`):** Opened `editorial`, `documents`, and `projects` taxonomies in `AGENTS.md` and established the 7-feature sequential implementation and hardening checklist (`[F1]`..`[F7]`).
+- **[F1] Projects Taxonomy Hub (`dom_projects.py`, `svc_projects.py`, `bp_portfolio.py`, `PortfolioRenderer`, `becss-site.js`):**
+  - **Multi-Page Hubs & Top Sub-Tab Switcher:** Added project sub-pages (`Overview`, ordered sub-pages, `Resources`, `Posts`) rendered both as CSP-compliant top sub-tabs (`data-becss-project-tabs`, `#tab-<id>` hash persistence, keyboard Arrow navigation) on `projects/<slug>/index.html` and as standalone deep-linkable URLs at `projects/<slug>/<sub_slug>/index.html` with breadcrumbs.
+  - **Labeled External Resource Links:** Added `Label | https://...` parsing, strict `http`/`https` sanitization (blocking `javascript:`/`data:`), deduplication, and 40-link cap.
+  - **Linked Blog Posts & Draft Isolation:** Fixed `StaticSiteBuilder._group_published_pages_by_project()` so only `published` editorial posts (`page_project_uuid_fk`) appear on a project's `Posts` tab (sorted newest-first), and detaching `page_project_uuid_fk` cleanly on project deletion.
+  - **Non-Clobbering GitHub Sync & Admin CRUD:** Preserved `overview_md`, `external_links`, and `sub_pages` during `GitHubPortfolioService.sync_project_stats()`; added `POST /projects/delete/<uuid>` and `/projects/<uuid>/pages/{new,<sub_slug>/edit,<sub_slug>/delete}` with CSRF protection (`tests/test_v478_projects_taxonomy.py`).
+
+## V477 / PKG144 (2026-12-18)
+- **Final Deep Inspection Audit, Hardening & Optimization (`DIA-01..DIA-06`):**
+  - **DIA-01 (Cross-Entity Asset Guard):** `cleanup_unused_doc_asset()` now checks all 7 `MediaAsset`-referencing entities (`DocumentRecord`, `PageRecord`, `ProjectShowcase`, `AdUnit`, `AuthorProfile`, `ExternalMedia`, `StandaloneApp`) before deleting a deduplicated asset.
+  - **DIA-02 (Bounded Document Upload Caps):** Enforced `MAX_SINGLE_DOC_BYTES` (10 MiB), `MAX_BATCH_DOC_FILES` (50 files), and `MAX_BATCH_DOC_BYTES` (25 MiB cumulative) with bounded stream reads in `bp_docs.py` and `svc_documents.py`.
+  - **DIA-03 (CLI `docs` FK & Size Hardening):** Added `Category` FK verification, `MAX_SINGLE_DOC_BYTES` pre-read check, and `--parent` hierarchy flag with cycle validation in `cms_cli.py docs`.
+  - **DIA-04 (Batch I/O Optimization):** Eliminated $O(N^2)$ full-table disk scans in `batch_ingest_documents()` via in-memory slug set tracking and direct `SpecificationMetadata` creation.
+  - **DIA-05 (E-Book Lock & Clean Staging):** `POST /docs-admin/ebook/build` now holds `acquire_operation_lock('ebook_build')`, clears stale staged `.md` files, filters strictly to `published` documents, and returns `400` when none exist.
+  - **DIA-06 (`spec_relational_id` Display & Auth Guard CC Headroom):** Displayed `spec_relational_id` in `DOC_META_PANEL` and extracted `_is_trusted_host()` in `inf_web_shell.py` (`register_auth_guard` CC `20 -> 11`) (`tests/test_v477_final_audit_hardening.py`).
+
+## V476 / PKG143 (2026-12-18)
+- **Document Taxonomy Optimizations & CLI Parity (`svc_documents.py`, `bp_docs.py`, `DocumentRenderer`, `admin-shell.js`, `becss-site.js`, `cms_cli.py docs`):**
+  - **Admin Radio Toggle & Format Preview (`admin-shell.js`, `bp_docs.py`):** Dynamically switches Import vs. External panels, toggles `required` on external URL, and previews detected format on file selection.
+  - **Batch Multi-Document Import (`GET/POST /docs-admin/batch-import`):** Mixed `.pdf`, `.md`, `.html`, `.txt`, `.bejson`, `.json` upload with auto-incrementing `doc_toc_order`, shared category/status/metadata defaults, and per-file result table.
+  - **Parent Hierarchy, Nested TOC & Prev/Next Pager:** Exposed `doc_parent_doc_fk` with cycle/self-parent validation, indented nested TOC items, and Previous/Next chapter links (`{{ DOC_PREV_NEXT }}`).
+  - **Mobile-Safe PDF Bar & File Size Metadata:** Added byte-size readout to `DOC_META_PANEL` and an Open/Download PDF action bar above the inline PDF `<iframe>`.
+  - **Native BEJSON Document Viewer:** Pretty-prints valid JSON/BEJSON and prepends a `.becss-doc-bejson-summary` header strip (`Format`, `Version`, `Records_Type`, field count, record count).
+  - **Static Table Feed Filter (`becss-site.js`, `documentation/feed.html`):** Client-side format pills (`All`, `PDF`, `Markdown`, `HTML`, `BEJSON`, `Text`, `External`) + live text search.
+  - **Non-Markdown E-Book Synthesis & Headless CLI (`cms_cli.py docs`):** Synthesizes Markdown chapters for HTML/BEJSON/PDF/External docs in `/docs-admin/ebook/build`, and adds Flask-free `cms_cli.py docs` (`list`, `get`, `import`, `link`, `delete`) (`tests/test_v476_document_optimizations.py`).
+
+## V475 / PKG142 (2026-12-18)
+- **Document Taxonomy Red-Team Remediation (`RTA-D01..RTA-D08`):**
+  - **RTA-D01 (Body Preservation):** Metadata-only edits on imported `html`, `bejson`, `text`, `pdf`, and `file` documents now preserve existing `body_html` instead of overwriting it with empty Markdown.
+  - **RTA-D02 (Safe External Links & CSP):** Removed unsandboxed third-party `<iframe>` rendering for external URLs; updated `_headers` CSP to `frame-src 'self' https:;` so local imported PDFs render reliably.
+  - **RTA-D03 (Asset Cleanup & Checked Delete):** Switched document uploads to `keep_unused=False`, added `cleanup_unused_doc_asset()` on replace/delete, and rejected non-existent UUIDs in `POST /docs-admin/delete/<record_uuid>`.
+  - **RTA-D04 (E-Book Relative Paths):** Rendered consolidated E-Book chapter embeds with `../../` depth instead of `../../../`.
+  - **RTA-D05 (`.bejson` Parity & Extension/Magic-Byte Guard):** Attached `.bejson` files via `MediaService` alongside `.json` and rejected non-`.pdf` files carrying `%PDF-` magic bytes.
+  - **RTA-D06 (Clearable Metadata & No Path Leak):** Submitting blank `spec_*` fields now clears `SpecificationMetadata`; `/docs-admin/ebook/build` returns relative `build/ebook_compiled` instead of an absolute server path.
+  - **RTA-D07 & RTA-D08 (Badge, TOC Level, Category Validation):** Cleaned `_spec_badge()` to eliminate dangling `/ R`, added `doc_toc_level` input and preservation, fixed `svc_documents.py` docstring, and validated `doc_cat_uuid_fk` against `Category` (`tests/test_v475_doc_red_team_remediation.py`).
+
+## V474 / PKG141 (2026-12-18)
+- **Governance Scope Update (`AGENTS.md`):** Lifted the pages-only freeze for the `documents` taxonomy (`DocumentRecord` / `bp_docs.py`), opening both `pages` and `documents` for active development while keeping remaining secondary archetypes untouched unless opened.
+- **Document Taxonomy Upgrade (`src/services/svc_documents.py`, `bp_docs.py`, `DocumentRenderer`, `svc_build_feeds.py`):**
+  - Extended `DocumentRecord` (Format 105 + `resources/schema_blueprint.105a.bejson`) with `doc_source_mode` (`import` | `external`), `doc_external_url`, `doc_asset_fk` (FK -> `MediaAsset`), and `doc_summary`.
+  - Upgraded `/docs-admin/new` and `/docs-admin/edit/<record_uuid>` with a radio toggle to choose **Import / Upload Document** or **Link External Document URL**, automatic format detection (`markdown`, `pdf`, `html`, `txt`, `bejson`, `json`), and always-visible metadata fields (`SpecificationMetadata` + `DocumentRecord`). Added `POST /docs-admin/delete/<record_uuid>`.
+  - Upgraded static `documentation/feed.html` (4-column table: `Order | Document | Format | Metadata`) and `documentation/page.html` / `scaffold_document.html` with `{{ DOC_META_PANEL }}` and format-aware document embedding (inline PDF `<iframe>`, external document link card + PDF preview, sanitized Markdown/HTML/TXT/BEJSON rendering, and asset download link). Added `tests/test_v474_document_taxonomy.py` (200 total tests: 199 passing, 1 skipped).
+
+## V473 / PKG140 (2026-12-17)
+- **Headless CLI CRUD Parity (`#16` / `M-09` / `R-18`):** Added Tier 4 `src/services/svc_cli_crud.py` and wired `cms_cli.py pages` (`list`, `get`, `create`, `update`, `delete` by UUID or slug) and `cms_cli.py media` (`list`, `upload`, `delete`, `audit`) directly over `EntityCRUDService` and `MediaService` with zero Flask imports (`tests/test_v473_cli_crud.py`).
+
+## V472 / PKG139 (2026-12-17)
+- **Batch `.html` Document Ingestion into Pages (`#8` / `R-16`):** Added Tier 4 `src/services/svc_import.py` and `GET/POST /editorial/import-html` in `bp_editorial.py`. Supports multi-file `.html`/`.htm` upload strictly into `PageRecord` with `<title>` -> `<h1>` -> filename fallback titles, `<meta name="description">` / text excerpts, XSS sanitization via `sanitize_html()`, unique slug allocation, partial-failure resilience, and per-file result reporting (`tests/test_v472_batch_html_import.py`).
+
+## V471 / PKG138 (2026-12-17)
+- **End-to-End Snapshot Audit Remediation (`EA-01..EA-05`):**
+  - **EA-01 (Streamed ZIP Bomb Cap):** Replaced `info.file_size` header checks in `svc_snapshot.py` with chunked `archive.open()` reads enforcing `_MAX_SNAPSHOT_BYTES` on actual decompressed bytes.
+  - **EA-02 (Restore Write-Lock Parity):** Held `DB105Gateway(paths).write_lock()` alongside `acquire_operation_lock()` during stash, atomic directory swap, and post-restore `deep_verify()`.
+  - **EA-03 (Streamed ZIP Snapshot Download):** Switched `/system/snapshot/download` (`format=zip`) to `SpooledTemporaryFile` + `response.call_on_close(buffer.close)` so downloads never leave unpruned `.zip` files in `exports/`.
+  - **EA-04 (Same-Second Backup Collision Guard):** Added `_unique_backup_root()` suffix loop for `pre_restore_*` stash directories.
+  - **EA-05 (README Route Matrix Sync):** Updated `README.md` System blueprint row from `5` to `8` routes (`/system/favicon`, `/system/snapshot/download`, `/system/snapshot/restore`).
+
+## V470 / PKG137 (2026-12-17)
+- **Pending Features Checklist (`dev/features_pending.md`):** Added structured Markdown checklist tracking completed V470 snapshot work, remaining Ready Queue items (`#8`, `#14`, `#15`, `#16`), held item (`#18`), and open security/UX decisions.
+- **Per-Slot MFDB Snapshot Backup & Validated Restore (`#5` / `R-12`):** Added Tier 4 `src/services/svc_snapshot.py` and `/system/snapshot/download` + `/system/snapshot/restore` routes in `bp_system.py`. Supports **CLI_Chunker_105-compatible BEJSON `Chunked-105a`** (`.105a.bejson`, `Records_Type: ["105_Chunk"]`, UUIDv4 `field_uuid`/`record_uuid`, SHA-256 `File_Hash`, base64 `Is_Binary` assets) and `.zip` snapshots, with staged `mfdb_core_deep_verify()`, Zip-Slip/symlink/case-collision/tamper rejection, and automatic rollback via `tmp/reset_backups/`.
+
 ## V469 / PKG136 (2026-12-17)
 - **Metadata & Version Ledger Sync:** Normalized all `bejson_project.json` `Change_Log` entries to solid integers for both `version` and `package_version`, corrected V468 test-count phrasing (`187` tests: `186` passing, `1` optional Playwright E2E skipped), and synced `README.md` badges, directory layout test counts (`34` modules / `187` tests), test runner note, and footer tracker metadata to `V469 / PKG136`.
 - **Streamed ZIP Resource Hygiene:** Added exception-path `buffer.close()` protection around `SpooledTemporaryFile` creation in `src/web/blueprints/bp_publisher.py` and closed `/publish/download-zip` test responses via context managers in `tests/test_v453_pages_categories_sidebar_and_zip.py` and `tests/test_v456_red_team_hardening.py` (eliminating all `ResourceWarning`s).

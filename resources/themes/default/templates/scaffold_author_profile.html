@@ -49,14 +49,27 @@
   <div class="becss-shell">
     {{ AD_HEADER }}
     <main id="becss-main" class="becss-main">
-      <section class="becss-prose">
-        <div class="becss-page-header">
-          <h1 class="becss-page-header__title">{{ AUTHOR_NAME }}</h1>
+      <nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>
+      <section class="becss-prose becss-author-profile">
+        <div class="becss-author-head">
+          {{ AUTHOR_AVATAR }}
+          <div class="becss-page-header">
+            <h1 class="becss-page-header__title">{{ AUTHOR_NAME }}</h1>
+          </div>
         </div>
         <div class="becss-prose__body">{{ AUTHOR_BIO }}</div>
         <div class="becss-pills">{{ AUTHOR_LINKS }}</div>
       </section>
-      <section class="becss-grid">{{ AUTHOR_CARDS }}</section>
+      <div class="becss-feed-controls becss-author-feed-bar">
+        <label for="becss-feed-sort">Sort</label>
+        <select id="becss-feed-sort" data-becss-feed-sort>
+          <option value="0" selected>Newest First</option>
+          <option value="timestamp_asc">Oldest First</option>
+          <option value="title_asc">Title A-Z</option>
+          <option value="title_desc">Title Z-A</option>
+        </select>
+      </div>
+      <section class="becss-grid" data-becss-feed-grid>{{ AUTHOR_CARDS }}</section>
     </main>
     {{ AD_FOOTER }}
   </div>

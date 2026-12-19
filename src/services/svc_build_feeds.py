@@ -78,6 +78,39 @@ def build_pagination_pills(
     return "".join(pagination_pills)
 
 
+def _render_doc_category_row(
+    doc_rec: Dict[str, Any],
+    category_slug_value: str,
+    specs_by_doc: Dict[str, Any],
+) -> Tuple[str, str]:
+    doc_slug = sanitize_slug(doc_rec.get("doc_slug"), fallback=sanitize_slug(doc_rec["record_uuid"]))
+    href = f"../../docs/{category_slug_value}/{doc_slug}/index.html"
+    spec = specs_by_doc.get(doc_rec["record_uuid"]) or {}
+    source_mode = (doc_rec.get("doc_source_mode") or "import").strip().lower()
+    fmt_label = (doc_rec.get("doc_format") or "markdown").upper()
+    if source_mode == "external":
+        fmt_label = f"{fmt_label} · EXT"
+    meta_parts = [
+        part for part in (
+            f"v{spec['spec_version']}" if spec.get("spec_version") else "",
+            f"R{spec['spec_release_ver']}" if spec.get("spec_release_ver") else "",
+            str(spec["spec_author"]) if spec.get("spec_author") else "",
+        ) if part
+    ]
+    meta_badge = " / ".join(meta_parts) if meta_parts else (doc_rec.get("doc_status") or "published").upper()
+    title_esc = escape_user_text(doc_rec.get("doc_title") or "")
+    fmt_key = escape_user_text(str(doc_rec.get("doc_format") or "markdown").lower())
+    search_blob = escape_user_text(f"{doc_rec.get('doc_title') or ''} {fmt_label} {meta_badge}".lower())
+    row_html = (
+        f'<tr data-doc-format="{fmt_key}" data-doc-search="{search_blob}">'
+        f'<td>{safe_int(doc_rec.get("doc_toc_order"), 0)}</td>'
+        f'<td><a href="{href}">{title_esc}</a></td>'
+        f'<td><span class="becss-pill">{escape_user_text(fmt_label)}</span></td>'
+        f'<td><span class="becss-pill">{escape_user_text(meta_badge)}</span></td></tr>'
+    )
+    return f'<div><a href="{href}">{title_esc}</a></div>', row_html
+
+
 def render_doc_category_feed(
     category_record: Dict[str, Any],
     category_slug_value: str,
@@ -98,17 +131,9 @@ def render_doc_category_feed(
     toc_links: List[str] = []
     index_rows: List[str] = []
     for doc_rec in matching_docs:
-        doc_slug = sanitize_slug(doc_rec.get("doc_slug"), fallback=sanitize_slug(doc_rec["record_uuid"]))
-        href = f"../../docs/{category_slug_value}/{doc_slug}/index.html"
-        spec = specs_by_doc.get(doc_rec["record_uuid"])
-        badge = f"v{spec['spec_version']} / R{spec.get('spec_release_ver', '310')}" if spec else "DOC"
-        title_esc = escape_user_text(doc_rec.get("doc_title") or "")
-        toc_links.append(f'<div><a href="{href}">{title_esc}</a></div>')
-        index_rows.append(
-            f'<tr><td>{safe_int(doc_rec.get("doc_toc_order"), 0)}</td>'
-            f'<td><a href="{href}">{title_esc}</a></td>'
-            f'<td><span class="becss-pill">{escape_user_text(badge)}</span></td></tr>'
-        )
+        toc_link, row_html = _render_doc_category_row(doc_rec, category_slug_value, specs_by_doc)
+        toc_links.append(toc_link)
+        index_rows.append(row_html)
     tokens = build_ctx.base_tokens("../../", category_record.get("cat_description") or "")
     tokens.update(
         {
@@ -120,7 +145,7 @@ def render_doc_category_feed(
             ),
             "DOC_ACTIONS": '<a class="becss-pill" href="../../docs/index.html">All Docs</a>',
             "DOC_SIDEBAR_TOC": "\n".join(toc_links) or "<div>No documents in this category.</div>",
-            "DOC_INDEX_ROWS": "\n".join(index_rows) or '<tr><td colspan="3">No documents in this category.</td></tr>',
+            "DOC_INDEX_ROWS": "\n".join(index_rows) or '<tr><td colspan="4">No documents in this category.</td></tr>',
         }
     )
     rendered = render_template(
@@ -277,68 +302,104 @@ def render_category_feeds(snapshot: Dict[str, Any]) -> Dict[str, str]:
 
 
 def render_author_links(links_json: str) -> str:
-    """Render sanitized external social pills for an author profile."""
+    """Render sanitized author link pills (http/https only, skipping unsafe URLs)."""
     try:
-        parsed = json.loads(links_json)
+        links = json.loads(links_json or "[]")
     except (json.JSONDecodeError, TypeError):
         return ""
-    if not isinstance(parsed, list):
+    if not isinstance(links, list):
         return ""
-    pills = []
-    for entry in parsed:
+    pills: List[str] = []
+    for entry in links:
         raw_url = entry.get("url") if isinstance(entry, dict) else entry
-        label = entry.get("label") if isinstance(entry, dict) else entry
-        safe_url = escape_user_text(sanitize_url(raw_url, allow_relative=False, default="#"), quote=True)
-        pills.append(f'<a class="becss-pill" href="{safe_url}">{escape_user_text(str(label))}</a>')
+        safe_raw = sanitize_url(str(raw_url or "").strip(), allow_relative=False, default="")
+        if not safe_raw:
+            continue
+        label = (entry.get("label") if isinstance(entry, dict) else "") or safe_raw
+        safe_url = escape_user_text(safe_raw, quote=True)
+        pills.append(
+            f'<a class="becss-pill" href="{safe_url}" target="_blank" rel="noopener noreferrer">'
+            f'{escape_user_text(str(label))}</a>'
+        )
     return "".join(pills)
 
 
+def _render_single_author_profile(
+    author: Dict[str, Any],
+    published_pages: List[Dict[str, Any]],
+    build_ctx: BuildContext,
+    active_theme: str,
+) -> tuple[str, str]:
+    author_name = author.get("author_display_name") or "Author"
+    author_slug = build_ctx.author_slug(author["record_uuid"])
+    avatar_fname = build_ctx.asset_filename(author.get("author_avatar_asset_fk"))
+    avatar_html = (
+        f'<img class="becss-author-avatar" src="../../assets/{escape_user_text(avatar_fname, quote=True)}" '
+        f'alt="{escape_user_text(author_name, quote=True)}">'
+        if avatar_fname
+        else ""
+    )
+    authored_pages = [
+        page_record
+        for page_record in published_pages
+        if page_record.get("page_author_uuid_fk") == author["record_uuid"]
+    ]
+    authored_pages.sort(
+        key=lambda row: str(row.get("page_updated_at") or row.get("page_created_at") or ""),
+        reverse=True,
+    )
+    author_cards = []
+    for page_record in authored_pages:
+        prefix_dir = "page" if (page_record.get("page_type") or "blog") == "page" else "blog"
+        author_cards.append(
+            render_feed_card(
+                title=page_record.get("page_title") or "",
+                href=f"../../{prefix_dir}/{build_ctx.category_slug(page_record.get('page_cat_uuid_fk'))}/{sanitize_slug(page_record.get('page_slug'), fallback=sanitize_slug(page_record['record_uuid']))}/index.html",
+                category_label=build_ctx.category_name(page_record.get("page_cat_uuid_fk")),
+                excerpt=page_record.get("page_excerpt") or "",
+                featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
+                theme_name=active_theme,
+                rel_prefix="../../",
+                author_name=author_name,
+                timestamp_iso=page_record.get("page_updated_at") or page_record.get("page_created_at") or "",
+            )
+        )
+    cards_html = (
+        "\n".join(author_cards)
+        if author_cards
+        else '<p class="becss-empty-state">No published posts by this author yet.</p>'
+    )
+    tokens = build_ctx.base_tokens("../../", author.get("author_bio") or author_name)
+    tokens.update(
+        {
+            "BREADCRUMBS": f'<a href="../../index.html">Home</a> / <span>Author</span> / <span>{escape_user_text(author_name)}</span>',
+            "AUTHOR_NAME": escape_user_text(author_name),
+            "AUTHOR_AVATAR": avatar_html,
+            "AUTHOR_BIO": f'<p>{escape_user_text(author.get("author_bio") or "")}</p>',
+            "AUTHOR_LINKS": render_author_links(author.get("author_links_json") or "[]"),
+            "AUTHOR_CARDS": cards_html,
+        }
+    )
+    rendered = render_template(build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True)
+    return f"author/{author_slug}/index.html", rendered
+
+
 def render_author_profiles(snapshot: Dict[str, Any]) -> Dict[str, str]:
-    """Render static author profile pages and their published authored post grids (H-02 / M-02)."""
+    """Render static author profile pages and their published authored post feeds (H-02 / M-02)."""
     if not snapshot.get("archetypes", {}).get("editorial", True):
         return {}
     build_ctx: BuildContext = snapshot["build_ctx"]
     active_theme = snapshot["active_theme"]
-    pages = snapshot["pages"]
+    published_pages = [
+        page_record
+        for page_record in snapshot["pages"]
+        if (page_record.get("page_status") or "published") == "published"
+    ]
     outputs: Dict[str, str] = {}
     for author in snapshot["authors"]:
-        author_name = author.get("author_display_name") or "Author"
-        author_slug = build_ctx.author_slug(author["record_uuid"])
-        links_html = render_author_links(author.get("author_links_json") or "[]")
-        author_cards = []
-        for page_record in pages:
-            if page_record.get("page_author_uuid_fk") != author["record_uuid"]:
-                continue
-            if (page_record.get("page_status") or "published") != "published":
-                continue
-            prefix_dir = "page" if (page_record.get("page_type") or "blog") == "page" else "blog"
-            author_cards.append(
-                render_feed_card(
-                    title=page_record.get("page_title") or "",
-                    href=f"../../{prefix_dir}/{build_ctx.category_slug(page_record.get('page_cat_uuid_fk'))}/{sanitize_slug(page_record.get('page_slug'), fallback=sanitize_slug(page_record['record_uuid']))}/index.html",
-                    category_label=build_ctx.category_name(page_record.get("page_cat_uuid_fk")),
-                    excerpt=page_record.get("page_excerpt") or "",
-                    featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
-                    theme_name=active_theme,
-                    rel_prefix="../../",
-                    author_name=author_name,
-                    timestamp_iso=page_record.get("page_updated_at") or page_record.get("page_created_at") or "",
-                )
-            )
-        tokens = build_ctx.base_tokens("../../", author.get("author_bio") or author_name)
-        tokens.update(
-            {
-                "AUTHOR_NAME": escape_user_text(author_name),
-                "AUTHOR_BIO": f'<p>{escape_user_text(author.get("author_bio") or "")}</p>',
-                "AUTHOR_LINKS": links_html,
-                "AUTHOR_CARDS": "\n".join(author_cards),
-            }
-        )
-        outputs[f"author/{author_slug}/index.html"] = render_template(
-            build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True
-        )
+        rel_path, rendered = _render_single_author_profile(author, published_pages, build_ctx, active_theme)
+        outputs[rel_path] = rendered
     return outputs
-
 
 def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
     """Render gallery, lightbox, and mixed-media archive pages."""
@@ -371,16 +432,16 @@ def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
 
     outputs: Dict[str, str] = {}
     gal_tokens = build_ctx.base_tokens("../", "Image Gallery")
-    gal_tokens.update({"GALLERY_TITLE": "Gallery", "IMAGE_CARDS": "\n".join(img_cards)})
+    gal_tokens.update({"BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Gallery</span>', "GALLERY_TITLE": "Gallery", "IMAGE_CARDS": "\n".join(img_cards)})
     outputs["gallery/index.html"] = render_template(build_ctx.load_template("scaffold_image_feed.html"), gal_tokens, strict=True)
 
     lb_tokens = build_ctx.base_tokens("../../", "Image Lightbox")
-    lb_tokens.update({"GALLERY_TITLE": "Lightbox", "LIGHTBOX_ITEMS": "\n".join(lb_items)})
+    lb_tokens.update({"BREADCRUMBS": '<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>Lightbox</span>', "GALLERY_TITLE": "Lightbox", "LIGHTBOX_ITEMS": "\n".join(lb_items)})
     outputs["gallery/lightbox/index.html"] = render_template(
         build_ctx.load_template("scaffold_image_lightbox.html"), lb_tokens, strict=True
     )
 
     media_tokens = build_ctx.base_tokens("../", "Media Archive")
-    media_tokens.update({"FEED_TITLE": "Media", "MIXED_MEDIA_CARDS": "\n".join(img_cards)})
+    media_tokens.update({"BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Media</span>', "FEED_TITLE": "Media", "MIXED_MEDIA_CARDS": "\n".join(img_cards)})
     outputs["media/index.html"] = render_template(build_ctx.load_template("scaffold_media_grid.html"), media_tokens, strict=True)
     return outputs

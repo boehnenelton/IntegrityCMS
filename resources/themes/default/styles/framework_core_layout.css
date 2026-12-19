@@ -4,13 +4,13 @@
    ========================================================================== */
 
 :root {
-  --fw-bg-black: var(--bg-canvas, #060606);
-  --fw-bg-surface: var(--bg-surface, #0E0E10);
-  --fw-bg-elevated: var(--bg-surface-elevated, #161618);
-  --fw-text-white: var(--fg-primary, #FFFFFF);
-  --fw-text-muted: var(--fg-muted, #8E8E93);
+  --fw-bg-black: var(--bg-canvas);
+  --fw-bg-surface: var(--bg-surface);
+  --fw-bg-elevated: var(--bg-surface-elevated);
+  --fw-text-white: var(--fg-primary);
+  --fw-text-muted: var(--fg-muted);
   --fw-accent-red: #DE2626;
-  --fw-border-subtle: var(--border-color, #242428);
+  --fw-border-subtle: var(--border-color);
   --fw-ry-unit: 32px;
   --fw-header-h: 64px;
   --fw-z-base: 0;

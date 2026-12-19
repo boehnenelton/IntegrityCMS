@@ -52,6 +52,28 @@
       "fk_on_delete": "null"
     },
     {
+      "name": "doc_source_mode",
+      "type": "string",
+      "field_uuid": "be4c1818-293e-4a1e-9048-c4512cbf42e5"
+    },
+    {
+      "name": "doc_external_url",
+      "type": "string",
+      "field_uuid": "19480f03-3789-476b-a026-f7f538b216ef"
+    },
+    {
+      "name": "doc_asset_fk",
+      "type": "string",
+      "field_uuid": "e2c63147-2ecf-4fd7-83fe-755291ca4be5",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "doc_summary",
+      "type": "string",
+      "field_uuid": "f09fe5c2-65e7-449b-967e-abf22f0c1010"
+    },
+    {
       "name": "doc_status",
       "type": "string",
       "field_uuid": "5aeb7d6d-ab72-48cd-a57c-53b17a035f57"

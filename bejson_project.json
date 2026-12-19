@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 469,
-  "Package_Version": 136,
-  "Versioned_UUID": "f39662d1-44a2-4453-9543-eb9198af0622",
-  "Archive_Filename": "IntegrityCMS-V469-PKG136.zip",
-  "Updated_At": "2026-12-17T20:15:00Z",
+  "Project_Version": 484,
+  "Package_Version": 151,
+  "Versioned_UUID": "268210ff-08b7-402b-8380-276768efab2a",
+  "Archive_Filename": "IntegrityCMS-V484-PKG151.zip",
+  "Updated_At": "2026-12-19T07:52:00Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "4a69d35c-8f74-41a9-8571-fc013d7df3d9",
     "cms_cli.py": "c411c5fd-2efc-423a-9bb7-0081bf7bd19a",
@@ -190,8 +190,100 @@
       "package_version": 136,
       "date": "2026-12-17",
       "summary": "Metadata, versioning & resource-hygiene remediation: normalized all bejson_project.json Change_Log version and package_version fields to solid integers, corrected V468 test-count phrasing, synced README.md badges, directory test counts (34 modules / 187 tests: 186 passing, 1 optional Playwright E2E skipped), and footer tracker metadata to V469/PKG136, added exception-path SpooledTemporaryFile cleanup in bp_publisher.py and context-managed ZIP download responses in tests (0 ResourceWarnings), and extended test_w06_version_ledger_unique_monotonic_and_synced to gate README, schema_blueprint, change-log.md, and solid-int Change_Log parity."
+    },
+    {
+      "version": 470,
+      "package_version": 137,
+      "date": "2026-12-17",
+      "summary": "Added dev/features_pending.md checklist and implemented #5 One-Click Per-Slot MFDB Snapshot Backup & Validated Restore (R-12) in src/services/svc_snapshot.py and /system (/system/snapshot/download, /system/snapshot/restore) with CLI_Chunker_105-compatible BEJSON Chunked-105a (.105a.bejson) + ZIP export/restore, SHA-256 verification, Zip-Slip/symlink/case-collision guards, pre-swap MFDB deep_verify(), and automatic rollback."
+    },
+    {
+      "version": 471,
+      "package_version": 138,
+      "date": "2026-12-17",
+      "summary": "End-to-end hostile audit remediation (EA-01..EA-05) on V470 slot snapshot subsystem: streamed actual-byte ZIP decompression ceiling preventing spoofed-header ZIP bombs, DB105Gateway.write_lock() concurrency guard around live slot swap/verify, SpooledTemporaryFile streaming for ZIP snapshot downloads (zero unpruned exports), collision-safe pre_restore backup directory naming, and README.md System route matrix sync (192 tests: 191 passing, 1 optional Playwright E2E skipped)."
+    },
+    {
+      "version": 472,
+      "package_version": 139,
+      "date": "2026-12-17",
+      "summary": "Implemented #8 Batch .html Document Ingestion into Pages (R-16): added Tier 4 src/services/svc_import.py and GET/POST /editorial/import-html in bp_editorial.py supporting multi-file .html/.htm upload strictly into PageRecord with <title>/<h1>/filename fallback titles, meta description excerpts, XSS HTML body sanitization, unique slug disambiguation, and per-file result reporting (195 tests: 194 passing, 1 skipped)."
+    },
+    {
+      "version": 473,
+      "package_version": 140,
+      "date": "2026-12-17",
+      "summary": "Implemented #16 Headless CLI CRUD Parity (M-09 / R-18): added Tier 4 src/services/svc_cli_crud.py and `cms_cli.py pages` (list, get, create, update, delete) + `cms_cli.py media` (list, upload, delete, audit) calling EntityCRUDService and MediaService directly with zero Flask dependency (197 tests: 196 passing, 1 skipped)."
+    },
+    {
+      "version": 474,
+      "package_version": 141,
+      "date": "2026-12-18",
+      "summary": "Opened the documents taxonomy in AGENTS.md alongside pages and upgraded DocumentRecord / bp_docs.py / DocumentRenderer: table-based document list feed (Order | Document | Format | Metadata), radio-toggled Import/Upload vs External Document URL workflow, automatic format detection (MD/PDF/HTML/TXT/BEJSON/JSON) with format-aware embedding (PDF iframe, external link card, sanitized prose, download link), dedicated metadata form & rendered template panel (SpecificationMetadata + DocumentRecord fields), and /docs-admin/delete/<record_uuid> (200 tests: 199 passing, 1 skipped)."
+    },
+    {
+      "version": 475,
+      "package_version": 142,
+      "date": "2026-12-18",
+      "summary": "Document Taxonomy Red-Team Remediation (RTA-D01 through RTA-D08): preserved imported HTML/BEJSON/text body_html on metadata-only edits, removed unsandboxed external iframes & added frame-src 'self' https: CSP for local PDFs, cleaned up orphaned document assets on replace/delete with checked 404 delete handling, fixed consolidated E-Book relative asset paths (../../), added .bejson download parity & strict PDF magic-byte/extension parity, made SpecificationMetadata clearable on edit, scrubbed absolute path leak from /docs-admin/ebook/build JSON, fixed _spec_badge & doc_toc_level preservation, and validated doc_cat_uuid_fk before writes (208 tests: 207 passing, 1 skipped)."
+    },
+    {
+      "version": 476,
+      "package_version": 143,
+      "date": "2026-12-18",
+      "summary": "Document Taxonomy Optimizations & CLI Parity: dynamic CSP-compliant Import vs External radio toggle + file format preview in admin-shell.js, batch multi-document upload (/docs-admin/batch-import), parent document hierarchy selector + cycle guard + nested TOC + Prev/Next chapter navigation, mobile-safe PDF action bar + file-size metadata, native BEJSON/JSON pretty-print + header summary strip, client-side table feed format/search filter in becss-site.js, non-Markdown E-Book Markdown synthesis, and headless `cms_cli.py docs` (list, get, import, link, delete) (215 tests: 214 passing, 1 skipped)."
+    },
+    {
+      "version": 477,
+      "package_version": 144,
+      "date": "2026-12-18",
+      "summary": "Final Deep Inspection Audit, Hardening & Optimization (DIA-01..DIA-06): cross-entity MediaAsset reference guard in cleanup_unused_doc_asset(), bounded batch document upload ceilings (50 files / 25 MB cumulative / 10 MB per file), CLI `docs` category FK + file-size + `--parent` validation, O(N^2)->O(N) disk I/O optimization in batch_ingest_documents(), operation-locked E-Book builds with stale stage cleanup and published-only filtering, spec_relational_id rendering in DOC_META_PANEL, and register_auth_guard() CC reduction from 20 to 11 (221 tests: 220 passing, 1 skipped)."
+    },
+    {
+      "version": 478,
+      "package_version": 145,
+      "date": "2026-12-18",
+      "summary": "Opened editorial, documents, and projects taxonomies in AGENTS.md, created tracked 7-feature roadmap checklist (dev/roadmap_checklist_v478.md), and implemented & hardened [F1] Projects Taxonomy: multi-page project hubs with top sub-tab switcher (Overview, Sub-Pages, Resources, Posts) + standalone sub-page URLs, labeled external resource links (http/https allowlist), linked published editorial blog posts with draft-leak fix, non-clobbering GitHub stats merge, full admin CRUD (/projects/delete/<uuid>, /projects/<uuid>/pages/*) with CSRF protection, and breadcrumbs (224 tests: 223 passing, 1 skipped)."
+    },
+    {
+      "version": 479,
+      "package_version": 146,
+      "date": "2026-12-18",
+      "summary": "Hostile Red-Team Audit & Hardening Remediation (RTA-P01..RTA-P09): atomic db.write_lock() on ProjectService and GitHubPortfolioService read-merge-write paths; strict Category and image/gif MediaAsset FK validation on ProjectShowcase create/update; MAX_SUB_PAGES ValueError cap and deterministic slug return in upsert_sub_page(); eliminated CSS selector injection / DOMException crash on #tab- hashes in becss-site.js; cached deterministic project_slug deduplication on BuildContext shared by PortfolioRenderer and EditorialRenderer; fixed linked static page (page_type='page') URLs from blog/ to page/; image/gif-filtered hero picker and HTML flash redirect negotiation on POST /projects/github/sync (229 tests: 228 passing, 1 skipped)."
+    },
+    {
+      "version": 480,
+      "package_version": 147,
+      "date": "2026-12-18",
+      "summary": "Implemented & hardened [F2] Bulletins Sidebar Removal (Widget-Only Entry): removed Bulletins from default public topbar and mobile sidebar drawer navigation in StaticSiteBuilder._render_nav_html(), updated Bulletins home widget entry link to 'View all bulletins ->' (/bulletins/index.html), preserved full /bulletins/ archive and permalink generation, and added tests/test_v480_bulletins_widget_only_nav.py (230 tests: 229 passing, 1 skipped)."
+    },
+    {
+      "version": 481,
+      "package_version": 148,
+      "date": "2026-12-18",
+      "summary": "Implemented & hardened [F3] Authors Taxonomy (Profile Pages + Author Posts Feed, Not in Sidebar): upgraded scaffold_author_profile.html and render_author_profiles() with breadcrumbs, author avatar rendering, strict http/https external links, newest-first published posts feed with sort controls, and empty state; upgraded /editorial/authors and added /editorial/authors/edit/<uuid> + /editorial/authors/delete/<uuid> with image/gif avatar FK validation, labeled links editor, and atomic page_author_uuid_fk detach on delete; verified Authors never appears in public sidebar/topbar nav (231 tests: 230 passing, 1 skipped)."
     }
   ],
-  "Project_Modified_Date": "2026-12-17T20:15:00+00:00",
-  "Last_Updated": "2026-12-17T20:15:00Z"
+  "Project_Modified_Date": "2026-12-19T07:52:00+00:00",
+  "Last_Updated": "2026-12-19",
+  "Version_Ledger": [
+    {
+      "version": 482,
+      "package_version": 149,
+      "date": "2026-12-19",
+      "summary": "[F4] Custom Homepage HTML & Homepage Article Section in Home Editor + master index with strict XSS/token sanitization, PageRecord FK validation, and draft article isolation."
+    },
+    {
+      "version": 483,
+      "package_version": 150,
+      "date": "2026-12-19",
+      "summary": "Intermediate Hostile Red-Team Audit & Top-3 Weak-Point Remediation: HTML sanitizer tag balancing/dedup/DOM-clobbering guard, Editorial write-path FK/template/md2html/lock/home-article-detach hardening, and Dashboard URL/FK + atomic GitHub import hardening."
+    },
+    {
+      "version": 484,
+      "package_version": 151,
+      "date": "2026-12-19",
+      "summary": "Cohesion, Coherence & Professional Design Remediation + [F7] Universal Breadcrumbs: /nav|/social|/ads subnav + flash wiring across all workspaces, unified 3-tier admin button hierarchy (.btn-primary/.btn/.btn-danger) + :focus-visible + token cleanup, and universal breadcrumbs across all 22 public page/feed/gallery/404 templates."
+    }
+  ]
 }

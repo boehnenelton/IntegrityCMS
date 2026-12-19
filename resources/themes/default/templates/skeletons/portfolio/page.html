@@ -49,17 +49,15 @@
   <div class="becss-shell">
     {{ AD_HEADER }}
     <main id="becss-main" class="becss-main">
-      <article class="becss-main">
+      <nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>
+      <article class="becss-project-hub" data-becss-project-hub>
         <div class="becss-page-header">
           <h1 class="becss-page-header__title">{{ PROJECT_TITLE }}</h1>
         </div>
-        <div class="becss-hero">{{ HERO_MEDIA }}</div>
-        <div class="becss-pills">{{ TECH_STACK_PILLS }}</div>
-        <div>{{ GITHUB_STATS_CARD }}</div>
-        <div class="becss-table-wrap">
-          <table class="becss-spec-table"><tbody>{{ SPEC_ROWS }}</tbody></table>
+        {{ PROJECT_TABS }}
+        <div class="becss-project-panels">
+          {{ PROJECT_TAB_PANELS }}
         </div>
-        <section class="becss-grid">{{ LINKED_POSTS_GRID }}</section>
       </article>
     </main>
     {{ AD_FOOTER }}

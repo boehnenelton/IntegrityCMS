@@ -57,9 +57,21 @@
       <div class="becss-doc-layout">
         <aside class="becss-doc-toc" aria-label="Table of Contents">{{ DOC_SIDEBAR_TOC }}</aside>
         <section class="becss-doc-body">
+          <div class="becss-doc-filterbar" data-becss-doc-filterbar>
+            <div class="becss-pills" role="group" aria-label="Filter by format">
+              <button type="button" class="becss-pill is-active" data-becss-doc-fmt="all">All</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="pdf">PDF</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="markdown">Markdown</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="html">HTML</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="bejson">BEJSON</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="text">Text</button>
+              <button type="button" class="becss-pill" data-becss-doc-fmt="external">External</button>
+            </div>
+            <input type="search" class="becss-doc-filterbar__search" data-becss-doc-search placeholder="Filter documents..." aria-label="Filter documents">
+          </div>
           <div class="becss-table-wrap">
             <table class="becss-table">
-              <thead><tr><th>Order</th><th>Document</th><th>Spec</th></tr></thead>
+              <thead><tr><th>Order</th><th>Document</th><th>Format</th><th>Metadata</th></tr></thead>
               <tbody>{{ DOC_INDEX_ROWS }}</tbody>
             </table>
           </div>

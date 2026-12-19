@@ -6,7 +6,7 @@ Integrates Lib_PY/IntegrityCMS (bejson_cms_list_archetypes) & Lib_PY/Taxonomies.
 from __future__ import annotations
 
 import html
-from flask import Blueprint, current_app, redirect, request
+from flask import Blueprint, current_app, request
 
 from src.lib import ensure_libraries_105
 
@@ -16,6 +16,7 @@ from lib_bejson_IntegrityCMS_mtv_core import bejson_cms_list_archetypes
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.web.ui_components import redirect_with_flash
 
 bp_archetypes = Blueprint("bp_archetypes", __name__)
 
@@ -40,7 +41,7 @@ def blueprints_index():
         f'{render_scroll_table(["Actions", "ID", "Name", "Status"], rows_html, empty_message="No archetypes registered.")}</div>'
         f'<div class="card"><h3>Lib_PY/IntegrityCMS Archetype Catalog ({len(catalog)})</h3></div>'
     )
-    return render_admin_shell("Blueprints (MTV)", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints")
+    return render_admin_shell("Blueprints (MTV)", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
 
 
 @bp_archetypes.route("/blueprints/<arch_id>/toggle", methods=["POST"])
@@ -51,7 +52,7 @@ def blueprints_toggle(arch_id: str):
         if row.get("arch_id") == arch_id:
             crud.update_record("ArchetypeRegistry", row["record_uuid"], {"arch_enabled": not bool(row.get("arch_enabled"))})
             break
-    return redirect("/blueprints")
+    return redirect_with_flash("/blueprints", "Blueprint configuration updated.")
 
 
 @bp_archetypes.route("/blueprints/custom/new", methods=["GET", "POST"])
@@ -69,7 +70,7 @@ def blueprints_custom_new():
                 "arch_manifest_path": "",
             },
         )
-        return redirect("/blueprints")
+        return redirect_with_flash("/blueprints", "Blueprint configuration updated.")
     body = (
         '<div class="card"><h2>Register Custom Archetype</h2><form method="post">' + csrf_input() + ''
         '<label>Archetype ID</label><input type="text" name="arch_id" required>'
@@ -77,4 +78,4 @@ def blueprints_custom_new():
         '<label>Route Prefix</label><input type="text" name="arch_route_prefix" value="/custom">'
         '<button class="btn btn-red" type="submit">Register</button></form></div>'
     )
-    return render_admin_shell("Custom Blueprint", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints / New")
+    return render_admin_shell("Custom Blueprint", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints / New", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))

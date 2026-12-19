@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import html
+import io
+import json
 import os
 import secrets
 import tempfile
@@ -21,6 +23,7 @@ from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_media import MediaService, thumbnail_filename
 from src.services.svc_lifecycle import OperationConflictError, acquire_operation_lock, factory_reset, get_dashboard_summary
+from src.services.svc_snapshot import create_slot_snapshot_chunked_105, populate_slot_snapshot_zip_stream, restore_slot_snapshot
 from src.web.ui_components import redirect_with_flash, wants_html_response
 
 bp_system = Blueprint("bp_system", __name__)
@@ -54,6 +57,19 @@ def system_index():
         '<label>Favicon Image (ICO, PNG, WebP, JPG, GIF)</label>'
         '<input type="file" name="file" accept=".ico,.png,.webp,.jpg,.jpeg,.gif" required>'
         '<button class="btn btn-red" type="submit">Upload Site Favicon</button></form></div>'
+        '<div class="card"><h2>Slot Snapshot Backup &amp; Restore</h2>'
+        f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. '
+        'Download a lock-synced CLI_Chunker_105-compatible BEJSON 105a snapshot or ZIP archive, or restore a validated snapshot.</p>'
+        '<form method="post" action="/system/snapshot/download">' + csrf_input() + ''
+        '<button class="btn" type="submit" name="format" value="bejson">Download BEJSON 105a Snapshot (CLI_Chunker)</button> '
+        '<button class="btn" type="submit" name="format" value="zip">Download ZIP Snapshot</button></form>'
+        '<form method="post" action="/system/snapshot/restore" enctype="multipart/form-data">' + csrf_input() + ''
+        '<label>Restore Snapshot (.105a.bejson, .105sf.bejson, .zip)</label>'
+        '<input type="file" name="snapshot_file" accept=".bejson,.txt,.zip" required>'
+        f'<label>Type active slot key (<code>{html.escape(paths.site_key)}</code>) to confirm restore</label>'
+        f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" required>'
+        '<label class="icms-check-chip"><input type="checkbox" name="confirm_restore" value="yes" required> Confirm replacing active slot content</label>'
+        '<button class="btn btn-red" type="submit">Validate &amp; Restore Snapshot</button></form></div>'
         '<div class="card"><h2>Protected Factory Reset</h2>'
         f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. Wiping resets the active slot database and builds.</p>'
         '<form method="post" action="/system/reset/confirm">' + csrf_input() + ''
@@ -200,3 +216,47 @@ def system_reset_confirm():
         if wants_html:
             return redirect_with_flash("/system", str(exc), "err")
         return jsonify({"error": str(exc), "status_code": 409}), 409
+@bp_system.route("/system/snapshot/download", methods=["POST"])
+def system_snapshot_download():
+    paths = current_app.config["CMS_PATHS"]
+    fmt = (request.form.get("format") or "bejson").strip().lower()
+    stamp = utc_stamp_compact()
+    try:
+        if fmt == "zip":
+            zip_name = f"snapshot_{paths.site_key}_{stamp}.zip"
+            buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+            try:
+                populate_slot_snapshot_zip_stream(paths, buffer)
+            except Exception:
+                buffer.close()
+                raise
+            response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=zip_name)
+            response.call_on_close(buffer.close)
+            return response
+        doc = create_slot_snapshot_chunked_105(paths, include_binary=True)
+        payload = json.dumps(doc, indent=2).encode("utf-8")
+        fname = f"Chunked_{paths.site_key}_{stamp}.105a.bejson"
+        return send_file(io.BytesIO(payload), mimetype="application/json", as_attachment=True, download_name=fname)
+    except OperationConflictError as exc:
+        return redirect_with_flash("/system", str(exc), "err")
+    except (OSError, ValueError, RuntimeError) as exc:
+        return redirect_with_flash("/system", f"Snapshot export failed: {exc}", "err")
+
+
+@bp_system.route("/system/snapshot/restore", methods=["POST"])
+def system_snapshot_restore():
+    paths = current_app.config["CMS_PATHS"]
+    typed_slot = (request.form.get("confirm_slot_key") or "").strip()
+    if request.form.get("confirm_restore") != "yes" or typed_slot != paths.site_key:
+        return redirect_with_flash("/system", f"Restore requires typing active slot key ({paths.site_key}) and checking confirmation.", "err")
+    uploaded = request.files.get("snapshot_file")
+    if not uploaded or not uploaded.filename:
+        return redirect_with_flash("/system", "Please select a snapshot file to restore.", "err")
+    try:
+        preview_mgr = current_app.config.get("CMS_PREVIEW_MANAGER")
+        res = restore_slot_snapshot(paths, uploaded.read(), uploaded.filename, preview_manager=preview_mgr)
+    except OperationConflictError as exc:
+        return redirect_with_flash("/system", str(exc), "err")
+    except (OSError, ValueError, RuntimeError) as exc:
+        return redirect_with_flash("/system", f"Snapshot restore rejected: {exc}", "err")
+    return redirect_with_flash("/system", f"Restored {res['files_restored']} files ({res['format']}) into {paths.site_key}.")

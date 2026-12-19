@@ -30,137 +30,130 @@
   ],
   "Values": [
     [
-      "01d47182-f561-4f3c-9f28-0639ea584526",
+      "e476ac3b-4d8a-4574-a461-a800d30b904b",
       "site_title",
       "IntegrityCMS",
       "identity",
-      "2026-12-11T03:30:06Z"
+      "2026-12-19T08:25:56Z"
     ],
     [
-      "4a8225d8-5862-4031-9952-03e6c71c9ffa",
+      "f61aa54b-7e94-46dc-ac97-fc1178549973",
       "site_description",
       "Integrity Era Static CMS built on BEJSON 105 & BEHTML",
       "identity",
-      "2026-12-11T03:30:06Z"
+      "2026-12-19T08:25:56Z"
     ],
     [
-      "39500033-52c5-4784-b020-17aca9604a01",
+      "8f8920b5-13d1-4db0-be2d-b6e3addee53c",
       "site_creator",
       "Elton Boehnen",
       "identity",
-      "2026-12-11T03:30:06Z"
+      "2026-12-19T08:25:56Z"
     ],
     [
-      "04138bb9-615e-452f-8ae8-8c6e9ad93efa",
+      "b1251915-19dc-4320-83e9-195bb9bc597d",
       "base_url",
       "http://127.0.0.1:8000",
       "seo",
-      "2026-12-11T03:30:06Z"
+      "2026-12-19T08:25:56Z"
     ],
     [
-      "2334e69a-1581-407f-a61f-81f604b6765b",
+      "649aee14-1f1c-4768-8617-c44eb4723d7d",
       "active_theme",
       "dark",
       "theme",
-      "2026-12-11T03:30:06Z"
+      "2026-12-19T08:25:56Z"
     ],
     [
-      "8d861a90-3cf1-44f7-9a67-2b3149696ec6",
-      "og_image_mode",
-      "theme_backdrop",
-      "seo",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "c6a4a61e-4a78-4dd0-803d-402fdee8488c",
-      "robots_policy",
-      "User-agent: *\nAllow: /",
-      "seo",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "59259e2e-2080-4e0e-8483-7e150e03e2bd",
-      "home_slot",
-      "scaffold_master_index.html",
-      "skeletons",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "8be4cbe2-15ac-4303-846b-a0f09ae12ccc",
-      "article_slot",
-      "scaffold_blog_post.html",
-      "skeletons",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "4977cee3-c67b-426e-a0db-4b26488d9ebc",
-      "category_slot",
-      "scaffold_category_feed.html",
-      "skeletons",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "8146608b-96a8-4fb8-b760-311f8e635315",
-      "projects_slot",
-      "scaffold_project_showcase.html",
-      "skeletons",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "2ceb6f61-dc3d-4981-b52c-5f3e725faee7",
-      "bulletin_enabled",
-      "false",
-      "bulletin",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "40d351a7-65c5-457a-b2b0-7e582cc44b90",
-      "bulletin_mode",
-      "announcement",
-      "bulletin",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "f4ce06a6-b29a-41e2-8d35-a50048acccee",
-      "bulletin_title",
-      "",
-      "bulletin",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "6674438f-d146-4e3a-ba91-2750a4918ca4",
-      "bulletin_body",
-      "",
-      "bulletin",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "32431ab6-83f6-4673-9137-0126b6c73557",
-      "bulletin_url",
-      "",
-      "bulletin",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "912f5e69-f6ff-44c6-8121-5e838a3f7d39",
-      "cloudflare_project",
-      "",
-      "deploy",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "ed218a25-899e-4380-aa2e-12874666f2fb",
-      "cloudflare_token_ref",
-      "ENV:CLOUDFLARE_API_TOKEN",
-      "deploy",
-      "2026-12-11T03:30:06Z"
-    ],
-    [
-      "5f76a0b5-447d-4b97-85df-e9d895c0d80d",
+      "f0d2eed3-733b-49e1-afa0-4402bcfb9732",
       "theme_pack",
       "default",
       "theme",
-      "2026-12-12T04:28:52Z"
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "eeae485f-fbf7-41b8-b58d-7d373c510779",
+      "robots_policy",
+      "User-agent: *\nAllow: /",
+      "seo",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "c7df32e4-b823-4621-a0dc-a1c64d8a4a2d",
+      "home_slot",
+      "scaffold_master_index.html",
+      "skeletons",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "8d84b51a-980f-4294-a635-c3859a4e02d1",
+      "article_slot",
+      "scaffold_blog_post.html",
+      "skeletons",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "d1424149-d47d-439d-a2d1-cfbb362591a6",
+      "category_slot",
+      "scaffold_category_feed.html",
+      "skeletons",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "53739081-1c05-4066-82d7-9bc3e5f9b8bc",
+      "projects_slot",
+      "scaffold_project_showcase.html",
+      "skeletons",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "2de080e7-9bf2-451e-8de9-96c3f0e44090",
+      "bulletin_enabled",
+      "false",
+      "bulletin",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "c35760cc-953e-42a6-91ed-01166cc4c5a1",
+      "bulletin_mode",
+      "announcement",
+      "bulletin",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "238d228d-fce6-468a-91a5-cc6dab838972",
+      "bulletin_title",
+      "",
+      "bulletin",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "7a0a00cd-197b-417c-9491-02e1b5227d71",
+      "bulletin_body",
+      "",
+      "bulletin",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "f660ce15-9c81-4049-8e2e-3b28fa13708a",
+      "bulletin_url",
+      "",
+      "bulletin",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "85b8c818-0bfb-493a-8156-6728337547b6",
+      "cloudflare_project",
+      "",
+      "deploy",
+      "2026-12-19T08:25:56Z"
+    ],
+    [
+      "1f0c45c2-0b79-471e-b5f2-42f47aabbb38",
+      "cloudflare_token_ref",
+      "ENV:CLOUDFLARE_API_TOKEN",
+      "deploy",
+      "2026-12-19T08:25:56Z"
     ]
   ]
 }

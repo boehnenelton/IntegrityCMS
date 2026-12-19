@@ -47,7 +47,7 @@ def _render_media_row(asset_record: dict) -> str:
         f"<form method='post' action='/media/toggle-keep/{rec_uuid}' class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn' type='submit'>{pin_label}</button></form>"
         f"<form method='post' action='/media/delete/{rec_uuid}' class='icms-inline-form'>{csrf_input()}"
-        f"<button class='btn' type='submit'>Delete</button></form></div></td>"
+        f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
         f"<td>{preview_html}</td>"
         f"<td>{html.escape(fname)}</td>"
         f"<td>{html.escape(domain)}</td>"

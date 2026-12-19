@@ -20,7 +20,11 @@ from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_card_renderer import format_pacific_date
 from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
-from src.domain.dom_home_widgets import parse_home_layout_config, render_home_widget
+from src.domain.dom_home_widgets import (
+    parse_home_layout_config,
+    render_home_custom_section,
+    render_home_widget,
+)
 from src.domain.dom_security import escape_user_text, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_url
 from src.domain.dom_seo_generator import (
     generate_json_feed,
@@ -68,7 +72,7 @@ PUBLIC_SITE_HEADERS = """/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
 /standalone_apps/*
   Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; object-src 'none'; base-uri 'self'
 """
@@ -282,11 +286,7 @@ class StaticSiteBuilder:
         apps = self.db.load_records("StandaloneApp")
 
         assets_by_uuid = {asset["record_uuid"]: asset for asset in assets}
-        pages_by_project: Dict[str, List[Dict[str, Any]]] = {}
-        for page_record in pages:
-            proj_uuid = page_record.get("page_project_uuid_fk")
-            if proj_uuid:
-                pages_by_project.setdefault(proj_uuid, []).append(page_record)
+        pages_by_project = self._group_published_pages_by_project(pages)
 
         build_ctx = BuildContext(
             templates_dir=self.paths.theme_templates_dir(theme_pack),
@@ -332,6 +332,22 @@ class StaticSiteBuilder:
         }
 
     @staticmethod
+    def _group_published_pages_by_project(pages: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+        grouped: Dict[str, List[Dict[str, Any]]] = {}
+        for page_record in pages:
+            if page_record.get("page_status") != "published":
+                continue
+            proj_uuid = page_record.get("page_project_uuid_fk")
+            if proj_uuid:
+                grouped.setdefault(proj_uuid, []).append(page_record)
+        for proj_pages in grouped.values():
+            proj_pages.sort(
+                key=lambda row: str(row.get("page_updated_at") or row.get("page_created_at") or ""),
+                reverse=True,
+            )
+        return grouped
+
+    @staticmethod
     def _render_nav_html(
         nav_links: List[Dict[str, Any]],
         rel_prefix: str,
@@ -349,7 +365,6 @@ class StaticSiteBuilder:
             return "".join(items)
         gates = archetypes or {}
         default_links = (
-            ("bulletins/index.html", "Bulletins", None),
             ("blog/index.html", "Blog", "editorial"),
             ("docs/index.html", "Docs", "documentation"),
             ("projects/index.html", "Projects", "portfolio"),
@@ -508,9 +523,11 @@ class StaticSiteBuilder:
         section_head = f'<h2 class="becss-home-section-head">{escape_user_text(home_cfg["featured_heading"])}</h2>'
         category_bar_html = section_head + self._render_home_category_bar(snapshot["categories"], archetypes)
         tokens = build_ctx.base_tokens("", build_ctx.site_description)
+        custom_section_html = render_home_custom_section(home_cfg, build_ctx, published_pages)
         tokens.update(
             {
                 "HOME_TOP_8X3": top_html,
+                "HOME_CUSTOM_SECTION": custom_section_html,
                 "HOME_MID_4X4_ROW": mid_row_html,
                 "HOME_CATEGORY_BAR": category_bar_html,
                 "FEATURED_GRID": featured_list_html,
@@ -521,7 +538,7 @@ class StaticSiteBuilder:
     @staticmethod
     def _render_404(build_ctx: BuildContext) -> str:
         tokens = build_ctx.base_tokens("", "Page Not Found")
-        tokens.update({"ERROR_HEADING": "Not Found", "HOME_LABEL": "Return Home"})
+        tokens.update({"BREADCRUMBS": '<a href="index.html">Home</a> / <span>404</span>', "ERROR_HEADING": "Not Found", "HOME_LABEL": "Return Home"})
         return render_template(build_ctx.load_template("scaffold_404.html"), tokens, strict=True)
 
     def _write_emitted_pages(

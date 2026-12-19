@@ -49,6 +49,13 @@
       "fk_on_delete": "null"
     },
     {
+      "name": "page_og_asset_fk",
+      "type": "string",
+      "field_uuid": "92920671-2dc1-4b3b-8231-027d08da16e0",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
       "name": "page_project_uuid_fk",
       "type": "string",
       "field_uuid": "f5196c9e-0a24-4ea0-9c0d-1b3eff69eccb",
@@ -89,13 +96,6 @@
       "name": "page_updated_at",
       "type": "string",
       "field_uuid": "8169a9d7-baec-4c74-b150-25b85b891829"
-    },
-    {
-      "name": "page_og_asset_fk",
-      "type": "string",
-      "field_uuid": "92920671-2dc1-4b3b-8231-027d08da16e0",
-      "fk_target_entity": "MediaAsset",
-      "fk_on_delete": "null"
     }
   ],
   "Values": []

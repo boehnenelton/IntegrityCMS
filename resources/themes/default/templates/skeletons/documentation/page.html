@@ -49,6 +49,7 @@
   <div class="becss-shell">
     {{ AD_HEADER }}
     <main id="becss-main" class="becss-main">
+      <nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>
       <div class="becss-doc-layout">
         <aside class="becss-doc-sidebar" aria-label="Contents">
           <div class="becss-doc-sidebar__heading">Contents</div>
@@ -59,7 +60,9 @@
             <span class="becss-badge">{{ SPEC_BADGE }}</span>
             <h1 class="becss-page-header__title">{{ DOC_TITLE }}</h1>
           </div>
+          {{ DOC_META_PANEL }}
           <div class="becss-prose__body">{{ DOC_BODY }}</div>
+          {{ DOC_PREV_NEXT }}
         </article>
       </div>
     </main>

@@ -2,10 +2,10 @@
 
 IntegrityCMS is a multi-site static site generator and local web content management system built on Python 3.10+, Flask, and BEJSON 105 / MFDB v1.40 multi-file databases. It manages up to ten isolated site slots (five internal, five external), compiles five content archetypes through a deterministic eight-stage static build pipeline, and ships with a unified mobile-first admin interface alongside a Flask-free headless CLI.
 
-![Version](https://img.shields.io/badge/version-469-000000?style=flat-square)
-![Package](https://img.shields.io/badge/package-PKG136-DE2626?style=flat-square)
+![Version](https://img.shields.io/badge/version-484-000000?style=flat-square)
+![Package](https://img.shields.io/badge/package-PKG151-DE2626?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.10%2B-000000?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-186%20passing-000000?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-220%20passing-000000?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-DE2626?style=flat-square)
 
 ---
@@ -183,7 +183,7 @@ flowchart TD
 │   ├── site_registry/                 # MFDB v1.40 multi-site slot registry
 │   ├── internal1/                     # Default active internal slot ({data/, build/})
 │   └── internal2..5/                  # Additional internal slots
-└── tests/                             # 34 unittest modules (187 total tests)
+└── tests/                             # 41 unittest modules (221 total tests)
 ```
 
 ---
@@ -342,14 +342,14 @@ resources/themes/default/
 | Dashboard | `bp_dashboard.py` | 4 | `/` KPI overview, `/nav`, `/social`, `/ads` CRUD |
 | Sites & Build Config | `bp_sites.py` | 6 | `/sites`, `/sites/switch`, `/sites/rename`, `/build-config`, `/build-config/theme-pack`, `/build-config/taxonomies` |
 | Archetypes | `bp_archetypes.py` | 3 | `/blueprints`, `/blueprints/<arch_id>/toggle`, `/blueprints/custom/new` |
-| Editorial | `bp_editorial.py` | 13 | `/editorial` filters/CRUD/status/duplicate/preview/delete, `/editorial/api/md2html`, `/editorial/categories/*`, `/editorial/authors` |
-| Documentation | `bp_docs.py` | 4 | `/docs-admin`, `/docs-admin/new`, `/docs-admin/edit/<record_uuid>`, `/docs-admin/ebook/build` |
+| Editorial | `bp_editorial.py` | 14 | `/editorial` filters/CRUD/status/duplicate/preview/delete, `/editorial/api/md2html`, `/editorial/categories/*`, `/editorial/authors`, `/editorial/import-html` |
+| Documentation | `bp_docs.py` | 6 | `/docs-admin`, `/docs-admin/new`, `/docs-admin/edit/<record_uuid>`, `/docs-admin/delete/<record_uuid>`, `/docs-admin/batch-import`, `/docs-admin/ebook/build` |
 | Portfolio | `bp_portfolio.py` | 5 | `/projects`, `/projects/new`, `/projects/edit/<record_uuid>`, `/projects/github/sync`, `/projects/github/import` |
 | Video Hub | `bp_video_hub.py` | 2 | `/videos`, `/videos/playlists` |
 | Standalone Apps | `bp_apps.py` | 3 | `/apps-admin`, `/apps-admin/upload`, `/apps-admin/delete/<app_uuid>` |
 | Media Library | `bp_media.py` | 7 | `/media`, `/media/list.json`, `/media/upload`, `/media/delete/<asset_uuid>`, `/media/replace/<theme_key>`, `/media/asset/<fname>`, `/media/thumb/<fname>` |
 | Publisher | `bp_publisher.py` | 9 | `/publish`, `/publish/build`, `/publish/log`, `/publish/theme`, `/publish/skeletons`, `/publish/preview/{start,stop,open}`, `/publish/cloudflare` |
-| System | `bp_system.py` | 5 | `/system`, `/system/config`, `/system/export/<target>`, `/system/reset`, `/system/reset/confirm` |
+| System | `bp_system.py` | 8 | `/system`, `/system/config`, `/system/favicon`, `/system/export/<target>`, `/system/snapshot/download`, `/system/snapshot/restore`, `/system/reset`, `/system/reset/confirm` |
 
 ---
 
@@ -408,7 +408,7 @@ IntegrityCMS implements defense-in-depth protections verified by `tests/test_red
 
 ## Testing & Verification
 
-Run the complete 34-module test suite (187 tests: 186 passing, 1 optional Playwright E2E skipped when Playwright is absent) from the repository root:
+Run the complete 41-module test suite (221 tests: 220 passing, 1 optional Playwright E2E skipped when Playwright is absent) from the repository root:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
@@ -431,4 +431,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 
 - **Author**: Elton Boehnen · `boehnenelton2024@gmail.com` · `boehnenelton2024.pages.dev` · `github.com/boehnenelton`
 - **License**: **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`)
-- **Tracker Metadata**: `IntegrityCMS` · Version `469` · Package `PKG136`
+- **Tracker Metadata**: `IntegrityCMS` · Version `484` · Package `PKG151`

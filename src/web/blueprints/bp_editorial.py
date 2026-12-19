@@ -12,13 +12,17 @@ Routes:
 from __future__ import annotations
 
 import html
+import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from flask import Blueprint, current_app, jsonify, redirect, request
+from flask import Blueprint, current_app, jsonify, request
 
-from src.domain.dom_security import sanitize_html, sanitize_slug
+from src.domain.dom_projects import format_external_links_text, parse_external_links_text
+from src.domain.dom_home_widgets import HOME_LAYOUT_GROUP
+from src.domain.dom_security import sanitize_html, sanitize_slug, validate_template_name
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
+from src.services.svc_import import batch_import_html_pages
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_media import MediaService
 from src.web.blueprints.bp_editorial_categories import (
@@ -36,6 +40,37 @@ PAGE_TEMPLATE_OPTIONS = (
     ("scaffold_content_page.html", "Standalone Content Page"),
     ("scaffold_document.html", "Technical Document"),
 )
+
+def _validate_editorial_form(
+    crud_service: EntityCRUDService,
+    page_type: str,
+    page_status: str,
+    template_key: str,
+    cat_fk: Optional[str],
+    author_fk: Optional[str],
+    project_fk: Optional[str],
+    featured_fk: Optional[str],
+    og_fk: Optional[str],
+) -> Tuple[str, str, str]:
+    clean_type = (page_type or "blog").strip().lower()
+    if clean_type not in PAGE_TYPE_OPTIONS:
+        raise ValueError(f"Invalid page type: {page_type!r}")
+    clean_status = (page_status or "published").strip().lower()
+    if clean_status not in PAGE_STATUS_OPTIONS:
+        raise ValueError(f"Invalid page status: {page_status!r}")
+    clean_tpl = validate_template_name(template_key or "scaffold_blog_post.html")
+    fk_checks = (
+        ("Category", cat_fk, "Selected category does not exist."),
+        ("AuthorProfile", author_fk, "Selected author does not exist."),
+        ("ProjectShowcase", project_fk, "Selected project does not exist."),
+        ("MediaAsset", featured_fk, "Selected featured image asset does not exist."),
+        ("MediaAsset", og_fk, "Selected OpenGraph image asset does not exist."),
+    )
+    for entity_name, fk_val, err_msg in fk_checks:
+        if fk_val and not crud_service.get_record(entity_name, fk_val):
+            raise ValueError(err_msg)
+    return clean_type, clean_status, clean_tpl
+
 
 
 def _format_asset_option_pairs(
@@ -259,7 +294,7 @@ def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_n
             f"<form method='post' action='/editorial/duplicate/{record_uuid}' class='icms-inline-form'>{csrf_input()}"
             f"<button class='btn' type='submit'>Duplicate</button></form>"
             f"<form method='post' action='/editorial/delete/{record_uuid}' class='icms-inline-form'>{csrf_input()}"
-            f"<button class='btn' type='submit'>Delete</button></form></div></td>"
+            f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
             f"<td><strong>{html.escape(page_record.get('page_title') or '')}</strong><br>"
             f"<span class='icms-help'>/{html.escape(page_record.get('page_slug') or '')}</span></td>"
             f"<td>{category_label}</td>"
@@ -305,7 +340,8 @@ def editorial_index():
         '<div class="card"><div class="icms-row--md icms-mb-12">'
         '<a class="btn btn-red" href="/editorial/new">New Post / Page</a>'
         '<a class="btn" href="/editorial/categories">Categories</a>'
-        '<a class="btn" href="/editorial/authors">Authors</a></div>'
+        '<a class="btn" href="/editorial/authors">Authors</a>'
+        '<a class="btn" href="/editorial/import-html">Import HTML</a></div>'
         f'<div class="icms-row--sm icms-mb-12">{status_tabs_html}</div>'
         '<form class="icms-row--md icms-row--end icms-mb-12" method="get" action="/editorial">'
         f'<div class="icms-col--sm"><label>Search</label><input type="text" name="q" value="{html.escape(search_query)}" placeholder="Title or slug..."></div>'
@@ -332,10 +368,26 @@ def editorial_new():
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
         page_title = request.form.get("page_title", "").strip()
-        page_type = request.form.get("page_type", "blog")
-        raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
+        cat_fk = request.form.get("page_cat_uuid_fk") or None
+        author_fk = request.form.get("page_author_uuid_fk") or None
+        project_fk = request.form.get("page_project_uuid_fk") or None
         featured_fk = request.form.get("page_featured_asset_fk") or None
         og_fk = request.form.get("page_og_asset_fk") or None
+        try:
+            page_type, page_status, template_key = _validate_editorial_form(
+                crud_service,
+                request.form.get("page_type", "blog"),
+                request.form.get("page_status", "published"),
+                request.form.get("page_template_key", "scaffold_blog_post.html"),
+                cat_fk,
+                author_fk,
+                project_fk,
+                featured_fk,
+                og_fk,
+            )
+        except ValueError as exc:
+            return redirect_with_flash("/editorial/new", str(exc), "err")
+        raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
         with crud_service.db.write_lock():
             page_slug = _ensure_unique_page_slug(crud_service, page_type, raw_slug)
             created_page = crud_service.create_record(
@@ -344,16 +396,16 @@ def editorial_new():
                     "page_slug": page_slug,
                     "page_title": page_title,
                     "page_type": page_type,
-                    "page_cat_uuid_fk": request.form.get("page_cat_uuid_fk") or None,
-                    "page_author_uuid_fk": request.form.get("page_author_uuid_fk") or None,
+                    "page_cat_uuid_fk": cat_fk,
+                    "page_author_uuid_fk": author_fk,
                     "page_featured_asset_fk": featured_fk,
                     "page_og_asset_fk": og_fk,
-                    "page_project_uuid_fk": request.form.get("page_project_uuid_fk") or None,
-                    "page_template_key": request.form.get("page_template_key", "scaffold_blog_post.html"),
+                    "page_project_uuid_fk": project_fk,
+                    "page_template_key": template_key,
                     "page_excerpt": request.form.get("page_excerpt", ""),
                     "page_topical_links_json": "[]",
                     "page_featured_diagram_fk": request.form.get("page_featured_diagram_fk", ""),
-                    "page_status": request.form.get("page_status", "published"),
+                    "page_status": page_status,
                 },
                 body_markdown=request.form.get("body_markdown", ""),
             )
@@ -369,7 +421,7 @@ def editorial_new():
         return redirect_with_flash("/editorial", f"Created page: {page_title}")
 
     body_html = _render_page_form(crud_service, "New Editorial Entry", "Save Page")
-    return render_admin_shell("New Editorial Entry", body_html, get_dashboard_summary(paths), breadcrumb="Dashboard / Editorial / New")
+    return render_admin_shell("New Editorial Entry", body_html, get_dashboard_summary(paths), breadcrumb="Dashboard / Editorial / New", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
 
 
 @bp_editorial.route("/editorial/edit/<record_uuid>", methods=["GET", "POST"])
@@ -378,30 +430,47 @@ def editorial_edit(record_uuid: str):
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
         page_title = request.form.get("page_title", "").strip()
-        page_type = request.form.get("page_type", "blog")
-        raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
-        page_slug = _ensure_unique_page_slug(crud_service, page_type, raw_slug, exclude_uuid=record_uuid)
+        cat_fk = request.form.get("page_cat_uuid_fk") or None
+        author_fk = request.form.get("page_author_uuid_fk") or None
+        project_fk = request.form.get("page_project_uuid_fk") or None
         featured_fk = request.form.get("page_featured_asset_fk") or None
         og_fk = request.form.get("page_og_asset_fk") or None
+        try:
+            page_type, page_status, template_key = _validate_editorial_form(
+                crud_service,
+                request.form.get("page_type", "blog"),
+                request.form.get("page_status", "published"),
+                request.form.get("page_template_key", "scaffold_blog_post.html"),
+                cat_fk,
+                author_fk,
+                project_fk,
+                featured_fk,
+                og_fk,
+            )
+        except ValueError as exc:
+            return redirect_with_flash(f"/editorial/edit/{record_uuid}", str(exc), "err")
+        raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
         featured_fk, og_fk = _handle_inline_page_upload(paths, record_uuid, featured_fk, og_fk)
-        crud_service.update_record(
-            "PageRecord",
-            record_uuid,
-            {
-                "page_title": page_title,
-                "page_slug": page_slug,
-                "page_type": page_type,
-                "page_cat_uuid_fk": request.form.get("page_cat_uuid_fk") or None,
-                "page_author_uuid_fk": request.form.get("page_author_uuid_fk") or None,
-                "page_featured_asset_fk": featured_fk,
-                "page_og_asset_fk": og_fk,
-                "page_project_uuid_fk": request.form.get("page_project_uuid_fk") or None,
-                "page_template_key": request.form.get("page_template_key", "scaffold_blog_post.html"),
-                "page_status": request.form.get("page_status", "published"),
-                "page_excerpt": request.form.get("page_excerpt", ""),
-            },
-            body_markdown=request.form.get("body_markdown", ""),
-        )
+        with crud_service.db.write_lock():
+            page_slug = _ensure_unique_page_slug(crud_service, page_type, raw_slug, exclude_uuid=record_uuid)
+            crud_service.update_record(
+                "PageRecord",
+                record_uuid,
+                {
+                    "page_title": page_title,
+                    "page_slug": page_slug,
+                    "page_type": page_type,
+                    "page_cat_uuid_fk": cat_fk,
+                    "page_author_uuid_fk": author_fk,
+                    "page_featured_asset_fk": featured_fk,
+                    "page_og_asset_fk": og_fk,
+                    "page_project_uuid_fk": project_fk,
+                    "page_template_key": template_key,
+                    "page_status": page_status,
+                    "page_excerpt": request.form.get("page_excerpt", ""),
+                },
+                body_markdown=request.form.get("body_markdown", ""),
+            )
         return redirect_with_flash("/editorial", f"Updated page: {page_title}")
 
     existing_page = crud_service.get_record("PageRecord", record_uuid) or {}
@@ -413,7 +482,7 @@ def editorial_edit(record_uuid: str):
         page_record=existing_page,
         body_markdown_text=body_document.get("body_markdown") or "",
     )
-    return render_admin_shell("Edit Entry", body_html, get_dashboard_summary(paths), breadcrumb="Dashboard / Editorial / Edit")
+    return render_admin_shell("Edit Entry", body_html, get_dashboard_summary(paths), breadcrumb="Dashboard / Editorial / Edit", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
 
 
 @bp_editorial.route("/editorial/status/<record_uuid>", methods=["POST"])
@@ -493,7 +562,15 @@ def editorial_preview(record_uuid: str):
 @bp_editorial.route("/editorial/delete/<record_uuid>", methods=["POST"])
 def editorial_delete(record_uuid: str):
     paths = current_app.config["CMS_PATHS"]
-    EntityCRUDService(paths).delete_record("PageRecord", record_uuid)
+    crud_service = EntityCRUDService(paths)
+    with crud_service.db.write_lock():
+        cfg_map = crud_service.get_site_config_map()
+        if cfg_map.get("home_article_page_uuid") == record_uuid:
+            cfg_updates: Dict[str, str] = {"home_article_page_uuid": ""}
+            if cfg_map.get("home_custom_section_mode") == "article":
+                cfg_updates["home_custom_section_mode"] = "disabled"
+            crud_service.set_site_configs(cfg_updates, group=HOME_LAYOUT_GROUP)
+        crud_service.delete_record("PageRecord", record_uuid)
     return redirect_with_flash("/editorial", "Deleted page record.")
 
 
@@ -501,8 +578,58 @@ def editorial_delete(record_uuid: str):
 def editorial_md2html():
     request_payload = request.get_json(silent=True) or {}
     markdown_text = request_payload.get("markdown") if isinstance(request_payload, dict) else request.form.get("markdown", "")
-    return jsonify({"html": markdown_to_html(markdown_text or "")})
+    return jsonify({"html": sanitize_html(markdown_to_html(markdown_text or ""))})
 
+
+
+def _validate_author_avatar_fk(crud_service: EntityCRUDService, avatar_uuid: Optional[str]) -> Optional[str]:
+    clean_uuid = (avatar_uuid or "").strip()
+    if not clean_uuid:
+        return None
+    asset = crud_service.get_record("MediaAsset", clean_uuid)
+    if not asset:
+        raise ValueError("Selected author avatar asset does not exist.")
+    media_type = str(asset.get("asset_media_type") or "").lower()
+    if media_type and media_type not in {"image", "gif"}:
+        raise ValueError("Author avatar must be an image or GIF asset.")
+    return clean_uuid
+
+
+def _render_author_form(
+    action_url: str,
+    submit_label: str,
+    assets: List[Dict[str, Any]],
+    record: Optional[Dict[str, Any]] = None,
+) -> str:
+    rec = record or {}
+    image_assets = [
+        asset for asset in assets if str(asset.get("asset_media_type") or "").lower() in {"", "image", "gif"}
+    ]
+    selected_avatar = rec.get("author_avatar_asset_fk") or ""
+    avatar_opts = ['<option value="">-- No Avatar --</option>']
+    for asset in image_assets:
+        rec_uuid = asset["record_uuid"]
+        sel = " selected" if rec_uuid == selected_avatar else ""
+        label = asset.get("asset_filename") or rec_uuid
+        avatar_opts.append(f'<option value="{html.escape(rec_uuid)}"{sel}>{html.escape(str(label))}</option>')
+
+    raw_links = []
+    try:
+        loaded_links = json.loads(rec.get("author_links_json") or "[]")
+        if isinstance(loaded_links, list):
+            raw_links = loaded_links
+    except (json.JSONDecodeError, TypeError):
+        raw_links = []
+    links_text = format_external_links_text(raw_links)
+    return (
+        f'<form method="post" action="{html.escape(action_url, quote=True)}">' + csrf_input()
+        + f'<label>Display Name</label><input type="text" name="author_display_name" maxlength="120" value="{html.escape(rec.get("author_display_name") or "")}" required>'
+        + f'<label>Bio</label><textarea name="author_bio" rows="4">{html.escape(rec.get("author_bio") or "")}</textarea>'
+        + f'<label>Avatar Image</label><select name="author_avatar_asset_fk">{"".join(avatar_opts)}</select>'
+        + '<label>Profile Links (one per line: Label | https://example.com)</label>'
+        + f'<textarea name="author_links_text" rows="4" placeholder="Website | https://example.com">{html.escape(links_text)}</textarea>'
+        + f'<button class="btn btn-red" type="submit">{html.escape(submit_label)}</button></form>'
+    )
 
 
 @bp_editorial.route("/editorial/authors", methods=["GET", "POST"])
@@ -510,26 +637,203 @@ def editorial_authors():
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
+        display_name = request.form.get("author_display_name", "").strip()[:120]
+        if not display_name:
+            return redirect_with_flash("/editorial/authors", "Author display name is required.", "err")
+        try:
+            avatar_fk = _validate_author_avatar_fk(crud_service, request.form.get("author_avatar_asset_fk"))
+        except ValueError as exc:
+            return redirect_with_flash("/editorial/authors", str(exc), "err")
+        links = parse_external_links_text(request.form.get("author_links_text", ""))
         crud_service.create_record(
             "AuthorProfile",
             {
-                "author_display_name": request.form.get("author_display_name", "").strip(),
-                "author_bio": request.form.get("author_bio", ""),
-                "author_avatar_asset_fk": None,
-                "author_links_json": "[]",
+                "author_display_name": display_name,
+                "author_bio": request.form.get("author_bio", "").strip()[:2000],
+                "author_avatar_asset_fk": avatar_fk,
+                "author_links_json": json.dumps(links),
             },
         )
-        return redirect("/editorial/authors")
-    author_rows = "".join(
-        f"<tr><td>{html.escape(author_item.get('author_display_name') or '')}</td>"
-        f"<td>{html.escape(author_item.get('author_bio') or '')}</td></tr>"
-        for author_item in crud_service.list_records("AuthorProfile")
+        return redirect_with_flash("/editorial/authors", f"Created author '{display_name}'.")
+
+    post_counts: Dict[str, int] = {}
+    for page_row in crud_service.list_records("PageRecord"):
+        author_fk = page_row.get("page_author_uuid_fk")
+        if author_fk:
+            post_counts[author_fk] = post_counts.get(author_fk, 0) + 1
+
+    author_rows_parts: List[str] = []
+    for author_item in crud_service.list_records("AuthorProfile"):
+        rec_uuid = author_item["record_uuid"]
+        safe_uuid = html.escape(rec_uuid)
+        author_rows_parts.append(
+            f"<tr><td><div class='row-actions'>"
+            f"<a class='btn' href='/editorial/authors/edit/{safe_uuid}'>Edit</a>"
+            f"<form method='post' action='/editorial/authors/delete/{safe_uuid}'>{csrf_input()}"
+            f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
+            f"</div></td>"
+            f"<td>{html.escape(author_item.get('author_display_name') or '')}</td>"
+            f"<td>{post_counts.get(rec_uuid, 0)}</td>"
+            f"<td>{html.escape((author_item.get('author_bio') or '')[:140])}</td></tr>"
+        )
+    form_html = _render_author_form("/editorial/authors", "Create Author", crud_service.list_records("MediaAsset"))
+    body_html = (
+        f'<div class="card"><h2>Authors</h2><p class="muted">Authors are not listed in the public sidebar; each author has a profile page with their authored posts feed.</p>{form_html}</div>'
+        f'<div class="card">{render_scroll_table(["Actions", "Display Name", "Posts", "Bio"], "".join(author_rows_parts), empty_message="No authors yet.")}</div>'
+    )
+    return render_admin_shell(
+        "Authors",
+        body_html,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Editorial / Authors",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info"),
+    )
+
+
+@bp_editorial.route("/editorial/authors/edit/<record_uuid>", methods=["GET", "POST"])
+def editorial_authors_edit(record_uuid: str):
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    rec = crud_service.get_record("AuthorProfile", record_uuid)
+    if not rec:
+        return redirect_with_flash("/editorial/authors", "Author not found.", "err")
+
+    if request.method == "POST":
+        display_name = request.form.get("author_display_name", "").strip()[:120]
+        if not display_name:
+            return redirect_with_flash(f"/editorial/authors/edit/{record_uuid}", "Author display name is required.", "err")
+        try:
+            avatar_fk = _validate_author_avatar_fk(crud_service, request.form.get("author_avatar_asset_fk"))
+        except ValueError as exc:
+            return redirect_with_flash(f"/editorial/authors/edit/{record_uuid}", str(exc), "err")
+        links = parse_external_links_text(request.form.get("author_links_text", ""))
+        crud_service.update_record(
+            "AuthorProfile",
+            record_uuid,
+            {
+                "author_display_name": display_name,
+                "author_bio": request.form.get("author_bio", "").strip()[:2000],
+                "author_avatar_asset_fk": avatar_fk,
+                "author_links_json": json.dumps(links),
+            },
+        )
+        return redirect_with_flash("/editorial/authors", f"Updated author '{display_name}'.")
+
+    form_html = _render_author_form(
+        f"/editorial/authors/edit/{record_uuid}",
+        "Save Author",
+        crud_service.list_records("MediaAsset"),
+        record=rec,
     )
     body_html = (
-        '<div class="card"><h2>Authors</h2><form method="post">' + csrf_input() + ""
-        '<label>Display Name</label><input type="text" name="author_display_name" required>'
-        '<label>Bio</label><textarea name="author_bio"></textarea>'
-        '<button class="btn btn-red" type="submit">Create Author</button></form></div>'
-        f'<div class="card">{render_scroll_table(["Display Name", "Bio"], author_rows, empty_message="No authors yet.")}</div>'
+        f'<div class="card"><h2>Edit Author</h2>{form_html}'
+        '<p class="icms-mt-12"><a class="btn" href="/editorial/authors">&larr; Back to Authors</a></p></div>'
     )
-    return render_admin_shell("Authors", body_html, get_dashboard_summary(paths), breadcrumb="Dashboard / Editorial / Authors")
+    return render_admin_shell(
+        "Edit Author",
+        body_html,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Editorial / Authors / Edit",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info"),
+    )
+
+
+@bp_editorial.route("/editorial/authors/delete/<record_uuid>", methods=["POST"])
+def editorial_authors_delete(record_uuid: str):
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    with crud_service.db.write_lock():
+        if not crud_service.get_record("AuthorProfile", record_uuid):
+            return redirect_with_flash("/editorial/authors", "Author not found.", "err")
+        for page_row in crud_service.list_records("PageRecord"):
+            if page_row.get("page_author_uuid_fk") == record_uuid:
+                crud_service.update_record("PageRecord", page_row["record_uuid"], {"page_author_uuid_fk": None})
+        crud_service.delete_record("AuthorProfile", record_uuid)
+    return redirect_with_flash("/editorial/authors", "Author deleted.")
+
+def _render_import_results_table(report: Optional[Dict[str, Any]]) -> str:
+    if not report:
+        return ""
+    rows: List[str] = []
+    for item in report.get("results", []):
+        fname = html.escape(str(item.get("filename", "")))
+        status = html.escape(str(item.get("status", "")))
+        if item.get("status") == "imported":
+            rec_id = html.escape(str(item.get("record_uuid", "")))
+            title = html.escape(str(item.get("title", "")))
+            slug = html.escape(str(item.get("slug", "")))
+            detail = f'<a class="becss-inline-link" href="/editorial/edit/{rec_id}">{title}</a> (<code>{slug}</code>)'
+        else:
+            detail = html.escape(str(item.get("error", "Skipped")))
+        rows.append(f"<tr><td><code>{fname}</code></td><td>{status}</td><td>{detail}</td></tr>")
+    summary = (
+        f'<p class="muted">Imported: <strong>{report.get("imported_count", 0)}</strong> | '
+        f'Skipped: <strong>{report.get("failed_count", 0)}</strong></p>'
+    )
+    table = render_scroll_table(["File", "Status", "Details"], "".join(rows), empty_message="No files processed.")
+    return f'<div class="card"><h2>Import Results</h2>{summary}{table}</div>'
+
+
+@bp_editorial.route("/editorial/import-html", methods=["GET", "POST"])
+def editorial_import_html():
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    report: Optional[Dict[str, Any]] = None
+    flash_msg = ""
+    flash_level = "info"
+
+    if request.method == "POST":
+        uploads = request.files.getlist("html_files")
+        file_pairs = [(item.filename or "", item.read()) for item in uploads if item and item.filename]
+        try:
+            report = batch_import_html_pages(
+                paths,
+                file_pairs,
+                category_uuid=request.form.get("page_cat_uuid_fk") or None,
+                author_uuid=request.form.get("page_author_uuid_fk") or None,
+                page_type=request.form.get("page_type", "page"),
+                page_status=request.form.get("page_status", "draft"),
+                template_key=request.form.get("page_template_key", "scaffold_content_page.html"),
+            )
+            flash_msg = f"Imported {report['imported_count']} HTML page(s), skipped {report['failed_count']}."
+            flash_level = "info" if report["imported_count"] > 0 else "err"
+        except ValueError as exc:
+            flash_msg = str(exc)
+            flash_level = "err"
+
+    all_categories = get_editorial_categories(crud_service)
+    all_authors = crud_service.list_records("AuthorProfile")
+    cat_opts = render_category_options(all_categories)
+    author_opts = render_select_options(
+        [(item["record_uuid"], item.get("author_display_name") or item["record_uuid"]) for item in all_authors]
+    )
+    type_opts = render_select_options([(opt, opt) for opt in PAGE_TYPE_OPTIONS], selected_value="page")
+    status_opts = render_select_options([(opt, opt) for opt in PAGE_STATUS_OPTIONS], selected_value="draft")
+    tpl_opts = render_select_options(list(PAGE_TEMPLATE_OPTIONS), selected_value="scaffold_content_page.html")
+
+    form_html = (
+        '<div class="card"><h2>Batch Import HTML into Pages</h2>'
+        '<p class="muted">Upload one or more <code>.html</code> / <code>.htm</code> files. '
+        'Titles derive from <code>&lt;title&gt;</code>, first <code>&lt;h1&gt;</code>, or filename; bodies are sanitized automatically.</p>'
+        '<form method="post" action="/editorial/import-html" enctype="multipart/form-data">' + csrf_input() + ''
+        '<label>HTML Files (.html, .htm)</label>'
+        '<input type="file" name="html_files" accept=".html,.htm" multiple required>'
+        f'<label>Category</label><select name="page_cat_uuid_fk"><option value="">Default (Uncategorized)</option>{cat_opts}</select>'
+        f'<label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{author_opts}</select>'
+        f'<label>Page Type</label><select name="page_type">{type_opts}</select>'
+        f'<label>Status</label><select name="page_status">{status_opts}</select>'
+        f'<label>Template</label><select name="page_template_key">{tpl_opts}</select>'
+        '<div class="icms-row--sm"><button class="btn btn-red" type="submit">Import HTML Files</button>'
+        '<a class="btn" href="/editorial">Back to Editorial</a></div></form></div>'
+        + _render_import_results_table(report)
+    )
+    return render_admin_shell(
+        "Import HTML Pages",
+        form_html,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Editorial / Import HTML",
+        flash_msg=flash_msg,
+        flash_level=flash_level,
+    )

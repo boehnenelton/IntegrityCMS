@@ -1,0 +1,413 @@
+"""
+Tier 4 Service: Document Taxonomy Ingestion, Format Auto-Detection, Batch Import & Metadata Upsert (V476).
+Auto-detects uploaded document formats (PDF, Markdown, HTML, BEJSON/JSON, Plaintext, File),
+renders structured BEJSON/JSON summary headers + pretty-printed code, supports batch multi-document
+import, validates parent document hierarchy, synthesizes E-Book Markdown for non-Markdown docs,
+stores binary/downloadable files via MediaService (domain='download', role='document_file'),
+and cleans up orphaned document assets on replace/delete.
+Zero Flask imports permitted in this module.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from src.domain.dom_security import safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.infra.inf_paths import CMSPaths
+from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
+from src.services.svc_import import derive_title_from_filename, extract_html_document
+from src.services.svc_media import MediaService
+
+ALLOWED_DOC_SOURCE_MODES = frozenset({"import", "external"})
+ALLOWED_DOC_FORMATS = frozenset({"markdown", "pdf", "html", "bejson", "text", "external", "file"})
+ALLOWED_DOC_STATUSES = frozenset({"published", "draft", "review", "archived"})
+
+_TEXT_EXTS = frozenset({".txt", ".csv", ".log", ".xml", ".yaml", ".yml", ".ini", ".toml"})
+_MD_EXTS = frozenset({".md", ".markdown"})
+_HTML_EXTS = frozenset({".html", ".htm"})
+_BEJSON_EXTS = frozenset({".bejson", ".json"})
+_H1_MD_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
+_TAG_STRIP_RE = re.compile(r"<[^>]+>")
+_MAX_TEXT_DOC_BYTES = 5 * 1024 * 1024
+MAX_SINGLE_DOC_BYTES = 10 * 1024 * 1024
+MAX_BATCH_DOC_FILES = 50
+MAX_BATCH_DOC_BYTES = 25 * 1024 * 1024
+_ASSET_FK_TABLES = (
+    ("DocumentRecord", ("doc_asset_fk",)),
+    ("PageRecord", ("page_featured_asset_fk", "page_og_asset_fk")),
+    ("ProjectShowcase", ("project_featured_asset_fk",)),
+    ("AdUnit", ("ad_banner_asset_fk",)),
+    ("AuthorProfile", ("author_avatar_asset_fk",)),
+    ("ExternalMedia", ("extmedia_thumb_asset_fk",)),
+    ("StandaloneApp", ("app_featured_asset_fk",)),
+)
+
+
+def format_file_size(num_bytes: int) -> str:
+    """Format byte count as a compact human-readable string."""
+    size = max(0, int(num_bytes or 0))
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+def detect_document_format(filename: str, raw_bytes: bytes = b"") -> str:
+    """Auto-detect canonical document format from extension and verify PDF magic-byte parity."""
+    ext = Path(str(filename or "")).suffix.lower()
+    if ext == ".pdf":
+        return "pdf"
+    if raw_bytes[:5] == b"%PDF-":
+        raise ValueError("PDF file content must use a .pdf file extension.")
+    if ext in _MD_EXTS:
+        return "markdown"
+    if ext in _HTML_EXTS:
+        return "html"
+    if ext in _BEJSON_EXTS:
+        return "bejson"
+    if ext in _TEXT_EXTS:
+        return "text"
+    return "file"
+
+
+def _decode_utf8_text(raw_bytes: bytes) -> str:
+    if len(raw_bytes) > _MAX_TEXT_DOC_BYTES:
+        raise ValueError("Text document exceeds 5 MiB limit.")
+    if b"\x00" in raw_bytes:
+        raise ValueError("Binary NUL bytes rejected in text document.")
+    try:
+        return raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Document is not valid UTF-8 text.") from exc
+
+
+def _render_bejson_document_html(raw_text: str) -> str:
+    """Pretty-print valid JSON/BEJSON and prepend a structured BEJSON header summary when present."""
+    display_text = raw_text
+    summary_html = ""
+    try:
+        parsed = json.loads(raw_text)
+        display_text = json.dumps(parsed, indent=2, ensure_ascii=False)
+        if isinstance(parsed, dict):
+            summary_items: List[str] = []
+            if parsed.get("Format"):
+                summary_items.append(f"<span><strong>Format:</strong> {html.escape(str(parsed['Format']))}</span>")
+            if parsed.get("Format_Version"):
+                summary_items.append(f"<span><strong>Version:</strong> {html.escape(str(parsed['Format_Version']))}</span>")
+            if parsed.get("Records_Type"):
+                rec_type = parsed["Records_Type"]
+                rec_label = ", ".join(str(item) for item in rec_type) if isinstance(rec_type, list) else str(rec_type)
+                summary_items.append(f"<span><strong>Records_Type:</strong> {html.escape(rec_label)}</span>")
+            if isinstance(parsed.get("Fields"), list):
+                summary_items.append(f"<span><strong>Fields:</strong> {len(parsed['Fields'])}</span>")
+            if isinstance(parsed.get("Values"), list):
+                summary_items.append(f"<span><strong>Records:</strong> {len(parsed['Values'])}</span>")
+            if summary_items:
+                summary_html = f'<div class="becss-doc-bejson-summary">{"".join(summary_items)}</div>'
+    except (ValueError, TypeError):
+        display_text = raw_text
+    code_html = f'<pre class="becss-doc-code"><code>{html.escape(display_text)}</code></pre>'
+    return sanitize_html(summary_html + code_html)
+
+
+def ingest_document_file(
+    paths: CMSPaths,
+    filename: str,
+    raw_bytes: bytes,
+    title_override: str = "",
+) -> Dict[str, Any]:
+    """Ingest an uploaded document file, auto-detecting format and preparing embed payload."""
+    if not raw_bytes:
+        raise ValueError("Uploaded document file is empty.")
+    if len(raw_bytes) > MAX_SINGLE_DOC_BYTES:
+        raise ValueError(f"Uploaded document exceeds {format_file_size(MAX_SINGLE_DOC_BYTES)} limit.")
+    safe_name = Path(str(filename or "document")).name
+    detected_format = detect_document_format(safe_name, raw_bytes)
+    fallback_title = derive_title_from_filename(safe_name)
+
+    if detected_format == "markdown":
+        md_text = _decode_utf8_text(raw_bytes)
+        h1_match = _H1_MD_RE.search(md_text)
+        title = (title_override or (h1_match.group(1).strip() if h1_match else "") or fallback_title)[:200]
+        return {
+            "doc_format": "markdown",
+            "doc_title": title,
+            "doc_summary": "",
+            "doc_asset_fk": None,
+            "body_markdown": md_text,
+            "body_html": markdown_to_html(md_text),
+        }
+
+    if detected_format == "html":
+        extracted = extract_html_document(_decode_utf8_text(raw_bytes), safe_name)
+        return {
+            "doc_format": "html",
+            "doc_title": (title_override or extracted["title"])[:200],
+            "doc_summary": extracted["excerpt"],
+            "doc_asset_fk": None,
+            "body_markdown": "",
+            "body_html": extracted["body_html"],
+        }
+
+    if detected_format in ("text", "bejson"):
+        raw_text = _decode_utf8_text(raw_bytes)
+        asset_fk = None
+        if Path(safe_name).suffix.lower() in _BEJSON_EXTS:
+            uploaded = MediaService(paths).upload_bytes(
+                safe_name, raw_bytes, domain="download", role="document_file", keep_unused=False
+            )
+            asset_fk = uploaded["asset"]["record_uuid"]
+        rendered_html = (
+            _render_bejson_document_html(raw_text)
+            if detected_format == "bejson"
+            else sanitize_html(f'<pre class="becss-doc-code"><code>{html.escape(raw_text)}</code></pre>')
+        )
+        return {
+            "doc_format": detected_format,
+            "doc_title": (title_override or fallback_title)[:200],
+            "doc_summary": "",
+            "doc_asset_fk": asset_fk,
+            "body_markdown": "",
+            "body_html": rendered_html,
+        }
+
+    uploaded = MediaService(paths).upload_bytes(
+        safe_name, raw_bytes, domain="download", role="document_file", keep_unused=False
+    )
+    return {
+        "doc_format": detected_format,
+        "doc_title": (title_override or fallback_title)[:200],
+        "doc_summary": "",
+        "doc_asset_fk": uploaded["asset"]["record_uuid"],
+        "body_markdown": "",
+        "body_html": "",
+    }
+
+
+def validate_external_doc_url(raw_url: str) -> str:
+    """Validate an external document URL (requires explicit http:// or https:// scheme)."""
+    cleaned = sanitize_url(raw_url, allow_relative=False, default="")
+    if not cleaned or not cleaned.startswith(("http://", "https://")):
+        raise ValueError("External document URL must start with http:// or https://.")
+    return cleaned
+
+
+def validate_parent_doc(
+    crud: EntityCRUDService,
+    raw_parent_uuid: str,
+    exclude_uuid: str = "",
+) -> Optional[str]:
+    """Validate optional parent DocumentRecord FK and prevent self-parenting or cycles."""
+    parent_uuid = (raw_parent_uuid or "").strip()
+    if not parent_uuid:
+        return None
+    if exclude_uuid and parent_uuid == exclude_uuid:
+        raise ValueError("A document cannot be its own parent.")
+    by_uuid = {row["record_uuid"]: row for row in crud.list_records("DocumentRecord")}
+    if parent_uuid not in by_uuid:
+        raise ValueError("Selected parent document does not exist.")
+    cursor = parent_uuid
+    visited = {exclude_uuid} if exclude_uuid else set()
+    while cursor:
+        if cursor in visited:
+            raise ValueError("Parent document selection would create a cycle.")
+        visited.add(cursor)
+        cursor = str(by_uuid.get(cursor, {}).get("doc_parent_doc_fk") or "")
+    return parent_uuid
+
+
+def upsert_specification_metadata(
+    crud: EntityCRUDService,
+    doc_uuid: str,
+    spec_fields: Dict[str, str],
+) -> Optional[Dict[str, Any]]:
+    """Create, update, or clear SpecificationMetadata linked to a DocumentRecord."""
+    cleaned = {
+        "spec_version": (spec_fields.get("spec_version") or "").strip(),
+        "spec_relational_id": (spec_fields.get("spec_relational_id") or "").strip(),
+        "spec_author": (spec_fields.get("spec_author") or "").strip(),
+        "spec_release_ver": (spec_fields.get("spec_release_ver") or "").strip(),
+    }
+    existing = next(
+        (row for row in crud.list_records("SpecificationMetadata") if row.get("spec_doc_uuid_fk") == doc_uuid),
+        None,
+    )
+    if not any(cleaned.values()):
+        if existing is not None:
+            crud.delete_record("SpecificationMetadata", existing["record_uuid"])
+        return None
+    payload = {
+        "spec_doc_uuid_fk": doc_uuid,
+        "spec_version": cleaned["spec_version"] or "1.0.0",
+        "spec_relational_id": cleaned["spec_relational_id"],
+        "spec_author": cleaned["spec_author"],
+        "spec_release_ver": cleaned["spec_release_ver"],
+    }
+    if existing is not None:
+        return crud.update_record("SpecificationMetadata", existing["record_uuid"], payload)
+    return crud.create_record("SpecificationMetadata", payload)
+
+
+def _is_asset_referenced_anywhere(crud: EntityCRUDService, asset_uuid: str) -> bool:
+    for entity_name, fk_fields in _ASSET_FK_TABLES:
+        for row in crud.list_records(entity_name):
+            for fk_field in fk_fields:
+                if row.get(fk_field) == asset_uuid:
+                    return True
+    return False
+
+
+def cleanup_unused_doc_asset(
+    paths: CMSPaths,
+    crud: EntityCRUDService,
+    asset_uuid: Optional[str],
+) -> bool:
+    """Delete a replaced/orphaned document MediaAsset only if zero entities reference it."""
+    if not asset_uuid:
+        return False
+    if _is_asset_referenced_anywhere(crud, asset_uuid):
+        return False
+    try:
+        return bool(MediaService(paths).delete_asset(asset_uuid))
+    except (ValueError, KeyError, FileNotFoundError):
+        return False
+
+
+def allocate_unique_doc_slug(crud: EntityCRUDService, raw_slug: str, exclude_uuid: str = "") -> str:
+    """Return a unique sanitized DocumentRecord slug."""
+    base_slug = sanitize_slug(raw_slug, fallback="document")
+    existing = {
+        str(row.get("doc_slug") or "")
+        for row in crud.list_records("DocumentRecord")
+        if row.get("record_uuid") != exclude_uuid
+    }
+    candidate = base_slug
+    counter = 2
+    while candidate in existing:
+        candidate = f"{base_slug}-{counter}"
+        counter += 1
+    return candidate
+
+
+def _allocate_slug_from_set(used_slugs: set[str], raw_slug: str) -> str:
+    base_slug = sanitize_slug(raw_slug, fallback="document")
+    candidate = base_slug
+    counter = 2
+    while candidate in used_slugs:
+        candidate = f"{base_slug}-{counter}"
+        counter += 1
+    used_slugs.add(candidate)
+    return candidate
+
+
+def batch_ingest_documents(
+    paths: CMSPaths,
+    files: Iterable[Tuple[str, bytes]],
+    *,
+    category_uuid: Optional[str] = None,
+    status: str = "published",
+    spec_author: str = "",
+    spec_release_ver: str = "",
+) -> Dict[str, Any]:
+    """Batch-import mixed document files into DocumentRecord with O(N) slugging and batch caps."""
+    file_list = list(files)
+    if len(file_list) > MAX_BATCH_DOC_FILES:
+        raise ValueError(f"Batch import exceeds maximum of {MAX_BATCH_DOC_FILES} files per upload.")
+    total_bytes = sum(len(raw or b"") for _, raw in file_list)
+    if total_bytes > MAX_BATCH_DOC_BYTES:
+        raise ValueError(f"Batch import exceeds cumulative {format_file_size(MAX_BATCH_DOC_BYTES)} limit.")
+
+    crud = EntityCRUDService(paths)
+    clean_status = status if status in ALLOWED_DOC_STATUSES else "published"
+    if category_uuid and crud.get_record("Category", category_uuid) is None:
+        raise ValueError("Selected category does not exist.")
+    existing_docs = crud.list_records("DocumentRecord")
+    used_slugs = {str(row.get("doc_slug") or "") for row in existing_docs}
+    next_order = max((safe_int(row.get("doc_toc_order"), 0) for row in existing_docs), default=0) + 1
+
+    results: List[Dict[str, Any]] = []
+    imported_count = 0
+    failed_count = 0
+    for filename, raw_bytes in file_list:
+        safe_name = Path(str(filename or "")).name
+        try:
+            ingested = ingest_document_file(paths, safe_name, raw_bytes)
+            slug = _allocate_slug_from_set(used_slugs, ingested["doc_title"])
+            doc = crud.create_record(
+                "DocumentRecord",
+                {
+                    "doc_slug": slug,
+                    "doc_title": ingested["doc_title"],
+                    "doc_format": ingested["doc_format"],
+                    "doc_source_mode": "import",
+                    "doc_external_url": "",
+                    "doc_asset_fk": ingested["doc_asset_fk"],
+                    "doc_summary": ingested["doc_summary"],
+                    "doc_toc_level": 1,
+                    "doc_toc_order": next_order,
+                    "doc_cat_uuid_fk": category_uuid or None,
+                    "doc_parent_doc_fk": None,
+                    "doc_status": clean_status,
+                },
+                body_markdown=ingested["body_markdown"],
+                body_html=ingested["body_html"],
+            )
+            if spec_author or spec_release_ver:
+                crud.create_record(
+                    "SpecificationMetadata",
+                    {
+                        "spec_doc_uuid_fk": doc["record_uuid"],
+                        "spec_version": "1.0.0",
+                        "spec_relational_id": "",
+                        "spec_author": spec_author,
+                        "spec_release_ver": spec_release_ver,
+                    },
+                )
+            next_order += 1
+            imported_count += 1
+            results.append({
+                "filename": safe_name,
+                "ok": True,
+                "record_uuid": doc["record_uuid"],
+                "doc_title": doc["doc_title"],
+                "doc_slug": doc["doc_slug"],
+                "doc_format": doc["doc_format"],
+            })
+        except ValueError as exc:
+            failed_count += 1
+            results.append({"filename": safe_name, "ok": False, "error": str(exc)})
+    return {"imported_count": imported_count, "failed_count": failed_count, "results": results}
+
+
+def render_doc_for_ebook_markdown(
+    doc: Dict[str, Any],
+    body_doc: Dict[str, Any],
+    asset_row: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Synthesize Markdown chapter text for any DocumentRecord format (Markdown, HTML, BEJSON, PDF, External)."""
+    md_body = (body_doc.get("body_markdown") or "").strip()
+    if md_body:
+        return md_body
+    lines: List[str] = []
+    summary = str(doc.get("doc_summary") or "").strip()
+    if summary:
+        lines.append(summary)
+    source_mode = str(doc.get("doc_source_mode") or "import")
+    doc_fmt = str(doc.get("doc_format") or "markdown").lower()
+    if source_mode == "external" and doc.get("doc_external_url"):
+        lines.append(f"External Document URL: {doc['doc_external_url']}")
+    elif asset_row and asset_row.get("asset_filename"):
+        size_txt = format_file_size(safe_int(asset_row.get("asset_file_size"), 0))
+        lines.append(f"Attached {doc_fmt.upper()} Asset: `{asset_row['asset_filename']}` ({size_txt})")
+    body_html = (body_doc.get("body_html") or "").strip()
+    if body_html:
+        plain_text = html.unescape(_TAG_STRIP_RE.sub(" ", body_html))
+        compact = re.sub(r"\s+", " ", plain_text).strip()
+        if compact:
+            lines.append(compact[:4000])
+    return "\n\n".join(lines) or f"Document format: {doc_fmt.upper()}"

@@ -53,11 +53,6 @@
       "field_uuid": "21ce79a5-6495-4f0f-885f-5c9ce32f449b"
     },
     {
-      "name": "asset_uploaded_at",
-      "type": "string",
-      "field_uuid": "b46d8f9e-aa9e-484c-9ea3-99b6cab4b68d"
-    },
-    {
       "name": "asset_domain",
       "type": "string",
       "field_uuid": "244d7564-ec2f-414e-8eda-c3904c443c6e"
@@ -86,12 +81,17 @@
       "name": "asset_assoc_uuid",
       "type": "string",
       "field_uuid": "bbe997b6-4e0e-4edd-8c51-20b3ce99ad60"
+    },
+    {
+      "name": "asset_uploaded_at",
+      "type": "string",
+      "field_uuid": "b46d8f9e-aa9e-484c-9ea3-99b6cab4b68d"
     }
   ],
   "Values": [
     [
-      "f978a2ec-d29b-48ea-9de6-1de232d7d44f",
-      "f978a2ec-d29b-48ea-9de6-1de232d7d44f",
+      "a1366517-6341-4898-a7a3-4c5c8ce1a042",
+      "a1366517-6341-4898-a7a3-4c5c8ce1a042",
       "branding/feed_img_light.webp",
       "feed_img_light.webp",
       "0965be833ba7b1b7629339adf8d04c1b7f13e41ba6e3a1c4ac7f5f77ac46057c",
@@ -100,17 +100,17 @@
       "1200:630",
       "Default brand asset (feed_img_light.webp)",
       true,
-      "2026-12-13T00:12:30Z",
       "branding",
       "image",
       "backdrop_light",
       true,
-      null,
-      null
+      "SiteConfig",
+      "",
+      "2026-12-19T08:26:47Z"
     ],
     [
-      "b1a458a5-2396-47b2-86b1-6e88b1d96a22",
-      "b1a458a5-2396-47b2-86b1-6e88b1d96a22",
+      "1d736665-417a-4b24-adc6-4c0cfad62ae1",
+      "1d736665-417a-4b24-adc6-4c0cfad62ae1",
       "branding/feed_img_dark.webp",
       "feed_img_dark.webp",
       "24f31673e9f9dd71ded341ec61c9023722525aafbae87ea1f1e884d6c5c707b1",
@@ -119,17 +119,17 @@
       "1200:630",
       "Default brand asset (feed_img_dark.webp)",
       true,
-      "2026-12-13T00:12:30Z",
       "branding",
       "image",
       "backdrop_dark",
       true,
-      null,
-      null
+      "SiteConfig",
+      "",
+      "2026-12-19T08:26:47Z"
     ],
     [
-      "52952d8e-d4af-4b05-b7d2-16c1b55e5799",
-      "52952d8e-d4af-4b05-b7d2-16c1b55e5799",
+      "86cf836c-6427-4e79-a296-238addc80f72",
+      "86cf836c-6427-4e79-a296-238addc80f72",
       "branding/bejson_brand_3_icon.jpeg",
       "bejson_brand_3_icon.jpeg",
       "06680441fd7b0e3b78fd2749126d13e64007b40373bc12d1f12ccdd2dc06af68",
@@ -138,13 +138,13 @@
       "256:256",
       "Default brand asset (bejson_brand_3_icon.jpeg)",
       true,
-      "2026-12-13T00:12:30Z",
       "branding",
       "image",
-      "brand_icon",
+      "logo",
       true,
-      null,
-      null
+      "SiteConfig",
+      "",
+      "2026-12-19T08:26:47Z"
     ]
   ]
 }

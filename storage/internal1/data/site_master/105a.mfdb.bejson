@@ -8,7 +8,7 @@
   "DB_Description": "IntegrityCMS Integrity Era Master Database",
   "Schema_Version": "1.0.0",
   "Author": "Elton Boehnen",
-  "Created_At": "2026-12-11T03:30:05Z",
+  "Created_At": "2026-12-19T08:25:53Z",
   "Records_Type": [
     "mfdb"
   ],
@@ -16,46 +16,46 @@
     {
       "name": "entity_name",
       "type": "string",
-      "field_uuid": "9e73b500-e5ee-4a7d-80cc-6e8b5f8a0ca2"
+      "field_uuid": "9a92507d-ef63-4122-a2fa-479f7672092b"
     },
     {
       "name": "file_path",
       "type": "string",
-      "field_uuid": "ccb9dcb1-3af3-47cc-9e71-6dfb033f2572"
+      "field_uuid": "0b921680-fe6a-4199-b610-9b67b0b8b614"
     },
     {
       "name": "description",
       "type": "string",
-      "field_uuid": "114058bf-76ae-43b0-8a43-dc9a1ce2942e"
+      "field_uuid": "d4d0a318-0408-4351-8c5e-808c4429fcfe"
     },
     {
       "name": "record_count",
       "type": "integer",
-      "field_uuid": "1986b7ec-da80-4282-be47-39f370657ec1"
+      "field_uuid": "38907d57-2079-4917-8c13-9eed13136ab9"
     },
     {
       "name": "schema_version",
       "type": "string",
-      "field_uuid": "29f8d693-5ce1-4db5-a25f-27cf510463c6"
+      "field_uuid": "29d79c61-b0f8-4534-8ec6-be0264506a02"
     },
     {
       "name": "primary_key",
       "type": "string",
-      "field_uuid": "244c902a-d89a-4fb1-abd4-f1d28ec1e955"
+      "field_uuid": "a36cad45-5184-45f0-89a5-1b52f82ac9ef"
     }
   ],
   "Values": [
     [
-      "ce8ed1e4-1386-41a5-b2c4-2318a73748b5",
+      "b45f169a-77ec-400e-8090-2122b73b71d2",
       "SiteConfig",
       "data/siteconfig.105.bejson",
       "Global site identity, theme, SEO, and runtime settings",
-      19,
+      18,
       "1.0",
       "sys_key"
     ],
     [
-      "b32cfa2b-6cbb-4a5d-81ae-a3747dd2cb4d",
+      "78fcd5c5-4416-4bf3-8d0f-20918cc857fe",
       "ArchetypeRegistry",
       "data/archetyperegistry.105.bejson",
       "Installed and toggleable MTV archetypes",
@@ -64,7 +64,7 @@
       "arch_id"
     ],
     [
-      "73cf71ec-b9eb-4c88-ac67-56081f658822",
+      "559f7c6d-5889-46e0-835b-52158e0c2be7",
       "MediaAsset",
       "data/mediaasset.105.bejson",
       "Deduplicated media assets and brand default backdrops",
@@ -73,7 +73,7 @@
       "asset_uuid"
     ],
     [
-      "23ec780e-ac9f-40fd-961a-da2db78e99bb",
+      "fcdf7645-a88d-4147-b287-c641342527d0",
       "Category",
       "data/category.105.bejson",
       "Hierarchical site taxonomy categories",
@@ -82,7 +82,7 @@
       "cat_uuid"
     ],
     [
-      "3f1d7ebf-ee17-44a6-a094-3b0b9b579b45",
+      "ff6fa042-5118-4e78-8811-89de1ad28d22",
       "AuthorProfile",
       "data/authorprofile.105.bejson",
       "Site authors and contributor bios",
@@ -91,7 +91,7 @@
       "author_uuid"
     ],
     [
-      "d17d5d50-28e2-4868-b004-0c95cee28b0e",
+      "9475f721-14e2-44d9-9af0-7a6d554c076d",
       "NavLink",
       "data/navlink.105.bejson",
       "Header and footer navigation links",
@@ -100,7 +100,7 @@
       "nav_uuid"
     ],
     [
-      "f8cc5143-99de-4fbb-afd0-ddb7cc688a82",
+      "393edd44-d302-471a-82ff-76bfbe60d78f",
       "SocialLink",
       "data/sociallink.105.bejson",
       "Social media links",
@@ -109,7 +109,7 @@
       "social_uuid"
     ],
     [
-      "e648c3f8-7f15-4e6d-8203-3addacb9bb40",
+      "e13d8206-a668-4a17-a0b6-e801e3554e95",
       "AdUnit",
       "data/adunit.105.bejson",
       "Zone-scoped advertisement or promo banners",
@@ -118,7 +118,7 @@
       "ad_uuid"
     ],
     [
-      "71284cf7-ca3f-496f-b1f0-600b8ac3a70e",
+      "b7482380-ad7b-4c14-bbbe-81175c05583f",
       "ExternalConfig",
       "data/externalconfig.105.bejson",
       "External service integration config and vault pointers",
@@ -127,7 +127,7 @@
       "config_key"
     ],
     [
-      "d51c4a73-2d0b-4fc6-8f2f-241af79d2177",
+      "c79506a9-dd2a-4571-9df5-eb09e8a963b6",
       "ProjectShowcase",
       "data/projectshowcase.105.bejson",
       "Portfolio project showcases and GitHub metadata",
@@ -136,7 +136,16 @@
       "project_uuid"
     ],
     [
-      "62910493-fbc0-43e2-8324-e71beade3421",
+      "9bfa952f-9a2b-4119-aaac-e7dfe18c1b52",
+      "BulletinRecord",
+      "data/bulletinrecord.105.bejson",
+      "Short tweet-length news bulletins and site updates",
+      0,
+      "1.0",
+      "bulletin_uuid"
+    ],
+    [
+      "f1f02e86-55ed-4dae-98df-618dd98661ec",
       "PageRecord",
       "data/pagerecord.105.bejson",
       "Editorial blog posts, pages, and articles",
@@ -145,7 +154,7 @@
       "page_uuid"
     ],
     [
-      "785e0fb5-f6e7-4440-9f3a-91d61043bb1b",
+      "10a1c460-a516-4009-bf60-ecfffbf1b177",
       "DocumentRecord",
       "data/documentrecord.105.bejson",
       "Technical documentation pages and e-book chapters",
@@ -154,7 +163,7 @@
       "doc_uuid"
     ],
     [
-      "a6746f43-db82-4c72-bc6f-7ded65f5c7b1",
+      "3a334e2a-b8ac-4b06-8795-96e59715f14a",
       "SpecificationMetadata",
       "data/specificationmetadata.105.bejson",
       "Formal specification metadata cascaded to DocumentRecord",
@@ -163,7 +172,7 @@
       "spec_uuid"
     ],
     [
-      "982b1537-6cb3-44ed-9f35-d4e9636a700d",
+      "5f21c2e4-6ef7-4be8-ab4e-d0c6ca38e1e9",
       "ExternalMedia",
       "data/externalmedia.105.bejson",
       "Video hub external streaming media records",
@@ -172,7 +181,7 @@
       "extmedia_uuid"
     ],
     [
-      "275b9665-3359-4e4a-adcb-e76fc08d6f91",
+      "67ec6d4e-f14d-46f9-be0b-e8e153305272",
       "MediaPlaylist",
       "data/mediaplaylist.105.bejson",
       "Curated playlists referencing ExternalMedia UUIDs",
@@ -181,22 +190,13 @@
       "playlist_uuid"
     ],
     [
-      "23e216ef-cdcf-4345-a363-d763deaaabc8",
+      "e9b65c49-124c-4d54-bb9c-e86c0c22c22b",
       "StandaloneApp",
       "data/standaloneapp.105.bejson",
       "Standalone HTML5 web applications",
       0,
       "1.0",
       "app_uuid"
-    ],
-    [
-      "58249a0f-73d3-429d-9683-6863cf15b990",
-      "BulletinRecord",
-      "data/bulletinrecord.105.bejson",
-      "Short tweet-length news bulletins and site updates",
-      0,
-      "1.0",
-      "bulletin_uuid"
     ]
   ],
   "Ref_Integrity": "true"

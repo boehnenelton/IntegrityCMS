@@ -76,6 +76,10 @@ ALLOWED_SERVICE_SITE_CONFIG_KEYS = (
             "bulletin_mode",
             "bulletin_title",
             "bulletin_url",
+            "home_article_page_uuid",
+            "home_custom_html",
+            "home_custom_section_heading",
+            "home_custom_section_mode",
             "home_exclude_top_ids",
             "home_featured_category_uuid",
             "home_featured_heading",
@@ -178,12 +182,16 @@ _ALLOWED_HTML_ATTRS = frozenset({"href", "src", "alt", "title", "class", "id", "
 _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9]+")
 
 
+_RESERVED_ID_PREFIXES = ("becss-", "icms-")
+
+
 class _AllowlistHTMLSanitizer(HTMLParser):
-    """Stdlib HTMLParser allowlist sanitizer that drops executable tags and unsafe attributes."""
+    """Stdlib HTMLParser allowlist sanitizer with tag balancing, attribute deduplication, and DOM-clobbering guard."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=False)
         self._chunks: List[str] = []
+        self._open_tags: List[str] = []
         self._skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
@@ -195,6 +203,8 @@ class _AllowlistHTMLSanitizer(HTMLParser):
             return
         attr_str = self._format_attrs(attrs)
         self._chunks.append(f"<{tag_l}{attr_str}>")
+        if tag_l not in _VOID_HTML_TAGS:
+            self._open_tags.append(tag_l)
 
     def handle_startendtag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
         tag_l = tag.lower()
@@ -202,6 +212,8 @@ class _AllowlistHTMLSanitizer(HTMLParser):
             return
         attr_str = self._format_attrs(attrs)
         self._chunks.append(f"<{tag_l}{attr_str}>")
+        if tag_l not in _VOID_HTML_TAGS:
+            self._chunks.append(f"</{tag_l}>")
 
     def handle_endtag(self, tag: str) -> None:
         tag_l = tag.lower()
@@ -210,7 +222,13 @@ class _AllowlistHTMLSanitizer(HTMLParser):
             return
         if self._skip_depth > 0 or tag_l not in _ALLOWED_HTML_TAGS or tag_l in _VOID_HTML_TAGS:
             return
-        self._chunks.append(f"</{tag_l}>")
+        if tag_l not in self._open_tags:
+            return
+        while self._open_tags:
+            popped = self._open_tags.pop()
+            self._chunks.append(f"</{popped}>")
+            if popped == tag_l:
+                break
 
     def handle_data(self, data: str) -> None:
         if self._skip_depth == 0:
@@ -226,17 +244,23 @@ class _AllowlistHTMLSanitizer(HTMLParser):
 
     def _format_attrs(self, attrs: List[Tuple[str, Any]]) -> str:
         parts: List[str] = []
+        seen_keys: set[str] = set()
         for raw_key, raw_val in attrs:
             key = (raw_key or "").lower()
-            if key not in _ALLOWED_HTML_ATTRS:
+            if key not in _ALLOWED_HTML_ATTRS or key in seen_keys:
                 continue
             val = "" if raw_val is None else str(raw_val)
+            if key == "id" and val.strip().lower().startswith(_RESERVED_ID_PREFIXES):
+                continue
             if key in ("href", "src"):
                 val = sanitize_url(val, allow_relative=True, default="#")
+            seen_keys.add(key)
             parts.append(f' {key}="{html.escape(val, quote=True)}"')
         return "".join(parts)
 
     def get_html(self) -> str:
+        while self._open_tags:
+            self._chunks.append(f"</{self._open_tags.pop()}>")
         return "".join(self._chunks)
 
 

@@ -245,6 +245,25 @@ def reset_auth_rate_limits(app: Any = None) -> None:
             limiter.reset()
 
 
+def _is_trusted_host(app: Any, host_header: str) -> bool:
+    raw_host = (host_header or "").strip().lower()
+    if not raw_host:
+        return False
+    hostname = (raw_host.split("]", 1)[0] + "]") if raw_host.startswith("[") else raw_host.split(":", 1)[0]
+    allowed = {"localhost", "127.0.0.1", "::1", "[::1]"}
+    if app.config.get("TESTING"):
+        allowed.add("testserver")
+    for item in os.environ.get("INTEGRITY_CMS_TRUSTED_HOSTS", "").split(","):
+        clean_item = item.strip().lower()
+        if clean_item:
+            allowed.add(clean_item)
+    for item in (app.config.get("TRUSTED_HOSTS") or ()):
+        clean_item = str(item).strip().lower()
+        if clean_item:
+            allowed.add(clean_item)
+    return hostname in allowed
+
+
 def register_auth_guard(app: Any, paths: CMSPaths) -> None:
     """Register unified auth token check, per-app IP rate limiting, hardened CSRF guard, and security headers."""
     from flask import abort, request, session
@@ -253,32 +272,9 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
     rate_limiter = AuthRateLimiter()
     app.extensions["cms_auth_rate_limiter"] = rate_limiter
 
-    def _is_trusted_host(host_header: str) -> bool:
-        raw_host = (host_header or "").strip().lower()
-        if not raw_host:
-            return False
-        if raw_host.startswith("["):
-            hostname = raw_host.split("]", 1)[0] + "]"
-        else:
-            hostname = raw_host.split(":", 1)[0]
-        allowed = {"localhost", "127.0.0.1", "::1", "[::1]"}
-        if app.config.get("TESTING"):
-            allowed.add("testserver")
-        env_hosts = os.environ.get("INTEGRITY_CMS_TRUSTED_HOSTS", "")
-        for item in env_hosts.split(","):
-            clean_item = item.strip().lower()
-            if clean_item:
-                allowed.add(clean_item)
-        app_trusted = app.config.get("TRUSTED_HOSTS") or ()
-        for item in app_trusted:
-            clean_item = str(item).strip().lower()
-            if clean_item:
-                allowed.add(clean_item)
-        return hostname in allowed
-
     @app.before_request
     def _cms_security_guard():
-        if not _is_trusted_host(request.host):
+        if not _is_trusted_host(app, request.host):
             LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", _log_safe(request.host), request.remote_addr or "unknown", _log_safe(request.path))
             abort(400)
         expected_token = _resolve_admin_token(resolver)
@@ -345,7 +341,12 @@ def _build_nav_html(active_path: str, site_ctx: Dict[str, Any], csrf_token: str)
         if group_label == "Site Manager":
             chunks.append(_build_site_switcher_html(site_ctx, active_path, csrf_token))
         for href, label in links:
-            is_active = active_path == href if href == "/" else active_path.startswith(href)
+            if href == "/":
+                is_active = active_path == "/"
+            elif href == "/nav":
+                is_active = active_path.startswith(("/nav", "/social", "/ads"))
+            else:
+                is_active = active_path.startswith(href)
             cls = "nav-link is-active" if is_active else "nav-link"
             aria_curr = ' aria-current="page"' if is_active else ""
             chunks.append(f'<a class="{cls}" href="{href}"{aria_curr}>{html.escape(label)}</a>')

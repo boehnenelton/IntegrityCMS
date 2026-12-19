@@ -6,11 +6,12 @@ Tier 5 Blueprint: Standalone HTML5 Applications
 from __future__ import annotations
 
 import html
-from flask import Blueprint, current_app, redirect, request
+from flask import Blueprint, current_app, request
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.web.ui_components import redirect_with_flash
 
 bp_apps = Blueprint("bp_apps", __name__)
 
@@ -21,7 +22,7 @@ def apps_index():
     apps = StandaloneAppsService(paths).list_apps()
     rows_html = "".join(
         f"<tr><td><div class='row-actions'><form method='post' action='/apps-admin/delete/{html.escape(app_record['record_uuid'])}' class='icms-inline-form'>{csrf_input()}"
-        f"<button class='btn' type='submit'>Delete</button></form></div></td>"
+        f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
         f"<td>{html.escape(app_record.get('app_name') or '')}</td>"
         f"<td>{html.escape(app_record.get('app_slug') or '')}</td></tr>"
         for app_record in apps
@@ -35,7 +36,7 @@ def apps_index():
         '<button class="btn btn-red" type="submit">Upload App</button></form></div>'
         f'<div class="card">{render_scroll_table(["Actions", "Name", "Slug"], rows_html, empty_message="No standalone apps uploaded.")}</div>'
     )
-    return render_admin_shell("Standalone Apps", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Standalone Apps")
+    return render_admin_shell("Standalone Apps", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Standalone Apps", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
 
 
 @bp_apps.route("/apps-admin/upload", methods=["POST"])
@@ -51,11 +52,11 @@ def apps_upload():
             description=request.form.get("app_description", ""),
             entry_file=request.form.get("app_entry_file", "index.html"),
         )
-    return redirect("/apps-admin")
+    return redirect_with_flash("/apps-admin", "Standalone apps updated.")
 
 
 @bp_apps.route("/apps-admin/delete/<app_uuid>", methods=["POST"])
 def apps_delete(app_uuid: str):
     paths = current_app.config["CMS_PATHS"]
     StandaloneAppsService(paths).delete_app(app_uuid)
-    return redirect("/apps-admin")
+    return redirect_with_flash("/apps-admin", "Standalone apps updated.")

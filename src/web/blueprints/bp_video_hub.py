@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import html
 import json
-from flask import Blueprint, current_app, redirect, request
+from flask import Blueprint, current_app, request
 
 from src.domain.dom_security import safe_int
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.domain.dom_security import sanitize_slug
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.web.ui_components import redirect_with_flash
 
 bp_video_hub = Blueprint("bp_video_hub", __name__)
 
@@ -38,7 +39,7 @@ def videos_index():
                 "extmedia_thumb_asset_fk": request.form.get("extmedia_thumb_asset_fk") or None,
             },
         )
-        return redirect("/videos")
+        return redirect_with_flash("/videos", "Saved video entry.")
 
     videos = crud.list_records("ExternalMedia")
     rows_html = "".join(
@@ -56,7 +57,7 @@ def videos_index():
         '<a class="btn" href="/videos/playlists">Manage Playlists</a></form></div>'
         f'<div class="card">{render_scroll_table(["Title", "Type", "Duration"], rows_html, empty_message="No videos yet.")}</div>'
     )
-    return render_admin_shell("Video Hub", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Video Hub")
+    return render_admin_shell("Video Hub", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Video Hub", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
 
 
 @bp_video_hub.route("/videos/playlists", methods=["GET", "POST"])
@@ -76,7 +77,7 @@ def videos_playlists():
                 "playlist_extmedia_uuids_json": json.dumps(uuids),
             },
         )
-        return redirect("/videos/playlists")
+        return redirect_with_flash("/videos/playlists", "Saved video playlist.")
 
     playlists = crud.list_records("MediaPlaylist")
     rows_html = "".join(
@@ -92,4 +93,4 @@ def videos_playlists():
         '<button class="btn btn-red" type="submit">Create Playlist</button></form></div>'
         f'<div class="card">{render_scroll_table(["Playlist", "Description"], rows_html, empty_message="No playlists yet.")}</div>'
     )
-    return render_admin_shell("Video Playlists", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Video Hub / Playlists")
+    return render_admin_shell("Video Playlists", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Video Hub / Playlists", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))

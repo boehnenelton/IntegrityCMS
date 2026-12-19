@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
+from src.domain.dom_projects import merge_github_stats_into_meta
 from src.domain.dom_security import sanitize_slug, sanitize_url
 from src.services.svc_entity_crud import EntityCRUDService
 
@@ -100,7 +101,12 @@ class GitHubPortfolioService:
             "language": data.get("language") or "",
             "open_issues": data.get("open_issues_count", 0),
         }
-        self.crud.update_record("ProjectShowcase", project_uuid, {"project_spec_meta_json": json.dumps(meta)})
+        with self.crud.db.write_lock():
+            latest_proj = self.crud.get_record("ProjectShowcase", project_uuid)
+            if not latest_proj:
+                return {"ok": False, "error": "ProjectShowcase not found"}
+            merged_meta = merge_github_stats_into_meta(latest_proj.get("project_spec_meta_json") or "", meta)
+            self.crud.update_record("ProjectShowcase", project_uuid, {"project_spec_meta_json": merged_meta})
         return {"ok": True, "project_uuid": project_uuid, "meta": meta}
 
     def import_user_repos(
@@ -121,31 +127,42 @@ class GitHubPortfolioService:
             return {"ok": False, "error": f"GitHub API request failed: {exc}"}
         if not isinstance(repos, list):
             return {"ok": False, "error": "Unexpected GitHub API response shape."}
-        existing_slugs = {project_record.get("project_slug") for project_record in self.crud.list_records("ProjectShowcase")}
+        clean_cat_fk = (category_uuid or "").strip() or None
+        if clean_cat_fk and not self.crud.get_record("Category", clean_cat_fk):
+            return {"ok": False, "error": "Selected category does not exist."}
         imported: List[str] = []
-        for repo in repos:
-            if not isinstance(repo, dict):
-                continue
-            slug = sanitize_slug(repo.get("name", ""))
-            if slug in existing_slugs:
-                continue
-            self.crud.create_record(
-                "ProjectShowcase",
-                {
-                    "project_slug": slug,
-                    "project_title": _clip_text(repo.get("name")) or slug,
-                    "project_sub": _clip_text(repo.get("description")),
-                    "project_era": "105",
-                    "project_tech_stack": _clip_text(repo.get("language")),
-                    "project_cat_uuid_fk": category_uuid,
-                    "project_featured_asset_fk": None,
-                    "project_github_url": sanitize_url(repo.get("html_url"), allow_relative=False, default=""),
-                    "project_demo_url": sanitize_url(repo.get("homepage"), allow_relative=False, default=""),
-                    "project_spec_meta_json": json.dumps(
-                        {"stars": repo.get("stargazers_count", 0), "forks": repo.get("forks_count", 0)}
-                    ),
-                },
-            )
-            imported.append(slug)
-            existing_slugs.add(slug)
+        with self.crud.db.write_lock():
+            existing_slugs = {project_record.get("project_slug") for project_record in self.crud.list_records("ProjectShowcase")}
+            for repo in repos:
+                if not isinstance(repo, dict):
+                    continue
+                slug = sanitize_slug(repo.get("name", ""))
+                if slug in existing_slugs:
+                    continue
+                canonical_meta = merge_github_stats_into_meta(
+                    "",
+                    {
+                        "stars": repo.get("stargazers_count", 0),
+                        "forks": repo.get("forks_count", 0),
+                        "language": _clip_text(repo.get("language")),
+                        "open_issues": repo.get("open_issues_count", 0),
+                    },
+                )
+                self.crud.create_record(
+                    "ProjectShowcase",
+                    {
+                        "project_slug": slug,
+                        "project_title": _clip_text(repo.get("name")) or slug,
+                        "project_sub": _clip_text(repo.get("description")),
+                        "project_era": "105",
+                        "project_tech_stack": _clip_text(repo.get("language")),
+                        "project_cat_uuid_fk": clean_cat_fk,
+                        "project_featured_asset_fk": None,
+                        "project_github_url": sanitize_url(repo.get("html_url"), allow_relative=False, default=""),
+                        "project_demo_url": sanitize_url(repo.get("homepage"), allow_relative=False, default=""),
+                        "project_spec_meta_json": canonical_meta,
+                    },
+                )
+                imported.append(slug)
+                existing_slugs.add(slug)
         return {"ok": True, "imported_count": len(imported), "imported_slugs": imported}

@@ -107,7 +107,7 @@ def bulletins_index():
             f'<a class="btn" href="/bulletins/edit/{rec_uuid}">Edit</a>'
             f'<form method="post" action="/bulletins/delete/{rec_uuid}" class="icms-inline">'
             + csrf_input()
-            + '<button class="btn btn-red" type="submit">Delete</button></form>'
+            + '<button class="btn btn-danger" type="submit">Delete</button></form>'
             "</td></tr>"
         )
     list_card = (

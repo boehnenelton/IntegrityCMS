@@ -56,7 +56,14 @@ DEFAULT_HOME_LAYOUT_CONFIG: Dict[str, str] = {
     "home_featured_category_uuid": "",
     "home_featured_limit": "12",
     "home_exclude_top_ids": "true",
+    "home_custom_section_mode": "disabled",
+    "home_custom_section_heading": "",
+    "home_custom_html": "",
+    "home_article_page_uuid": "",
 }
+
+HOME_CUSTOM_SECTION_MODES = frozenset({"disabled", "custom_html", "article", "both"})
+MAX_HOME_CUSTOM_HTML_LEN = 65536
 
 CTA_VARIANT_CLASSES: Dict[str, str] = {
     "surface": "becss-home-cta--surface",
@@ -411,6 +418,14 @@ def parse_home_layout_config(site_config: Dict[str, str]) -> Dict[str, Any]:
         "featured_category_uuid": resolved["home_featured_category_uuid"].strip(),
         "featured_limit": max(1, min(48, safe_int(resolved["home_featured_limit"], 12))),
         "exclude_top_ids": resolved["home_exclude_top_ids"].strip().lower() == "true",
+        "custom_section_mode": (
+            resolved["home_custom_section_mode"].strip().lower()
+            if resolved["home_custom_section_mode"].strip().lower() in HOME_CUSTOM_SECTION_MODES
+            else "disabled"
+        ),
+        "custom_section_heading": resolved["home_custom_section_heading"].strip(),
+        "custom_html": resolved["home_custom_html"][:MAX_HOME_CUSTOM_HTML_LEN],
+        "article_page_uuid": resolved["home_article_page_uuid"].strip(),
     }
 
 
@@ -427,3 +442,98 @@ def render_home_widget(
         return "", []
     renderer: Callable[..., Tuple[str, List[str]]] = spec["renderer"]
     return renderer(slot_id, params, build_ctx, published_pages)
+
+
+def _render_home_article_block(
+    article_record: Dict[str, Any],
+    build_ctx: Any,
+) -> str:
+    article_uuid = article_record["record_uuid"]
+    article_href = _page_href(build_ctx, article_record)
+    title_html = escape_user_text(article_record.get("page_title") or "Untitled Article")
+
+    meta_parts: List[str] = []
+    author_uuid = article_record.get("page_author_uuid_fk") or ""
+    author_rec = getattr(build_ctx, "authors_by_uuid", {}).get(author_uuid)
+    if author_rec and author_rec.get("author_display_name"):
+        author_slug = build_ctx.author_slug(author_rec["record_uuid"])
+        meta_parts.append(
+            f'<a href="author/{author_slug}/index.html">{escape_user_text(author_rec["author_display_name"])}</a>'
+        )
+    ts_raw = article_record.get("page_updated_at") or article_record.get("page_created_at") or ""
+    display_date = format_pacific_display_date(ts_raw)
+    if display_date:
+        iso_date = format_pacific_date(ts_raw)[0]
+        meta_parts.append(
+            f'<time datetime="{escape_user_text(iso_date, quote=True)}" '
+            f'title="{escape_user_text(iso_date, quote=True)} PT">{escape_user_text(display_date)}</time>'
+        )
+    meta_html = (
+        f'<p class="becss-home-article__meta">{" &middot; ".join(meta_parts)}</p>'
+        if meta_parts
+        else ""
+    )
+
+    body_data = build_ctx.read_body(article_uuid)
+    raw_body = body_data.get("body_html") or f"<p>{escape_user_text(body_data.get('body_markdown', ''))}</p>"
+    sanitized_body = sanitize_html(raw_body)
+    return (
+        '<article class="becss-home-article">'
+        f'<header class="becss-home-article__head">'
+        f'<h2 class="becss-home-article__title"><a href="{article_href}">{title_html}</a></h2>'
+        f"{meta_html}"
+        "</header>"
+        f'<div class="becss-home-article__body becss-prose">{sanitized_body}</div>'
+        f'<div class="becss-home-article__foot">'
+        f'<a class="becss-home-cta__link" href="{article_href}">Read full article &rarr;</a>'
+        "</div>"
+        "</article>"
+    )
+
+
+def render_home_custom_section(
+    home_cfg: Dict[str, Any],
+    build_ctx: Any,
+    published_pages: List[Dict[str, Any]],
+) -> str:
+    """Render the custom homepage HTML and/or selected published homepage article safely."""
+    mode = (home_cfg.get("custom_section_mode") or "disabled").strip().lower()
+    if mode not in HOME_CUSTOM_SECTION_MODES or mode == "disabled":
+        return ""
+
+    blocks: List[str] = []
+    if mode in ("custom_html", "both"):
+        raw_html = str(home_cfg.get("custom_html") or "")[:MAX_HOME_CUSTOM_HTML_LEN]
+        clean_html = sanitize_html(raw_html).strip()
+        if clean_html:
+            blocks.append(f'<div class="becss-home-custom-html becss-prose">{clean_html}</div>')
+
+    if mode in ("article", "both"):
+        target_uuid = str(home_cfg.get("article_page_uuid") or "").strip()
+        if target_uuid:
+            matched_article = next(
+                (
+                    page_item
+                    for page_item in published_pages
+                    if page_item.get("record_uuid") == target_uuid
+                    and (page_item.get("page_status") or "published") == "published"
+                ),
+                None,
+            )
+            if matched_article is not None:
+                blocks.append(_render_home_article_block(matched_article, build_ctx))
+
+    if not blocks:
+        return ""
+
+    heading_text = str(home_cfg.get("custom_section_heading") or "").strip()
+    heading_html = (
+        f'<h2 class="becss-home-section-head">{escape_user_text(heading_text)}</h2>'
+        if heading_text
+        else ""
+    )
+    return (
+        '<section class="becss-home-custom-section" data-home-slot="home_custom_section" aria-label="Homepage Content">'
+        f"{heading_html}{''.join(blocks)}"
+        "</section>"
+    )

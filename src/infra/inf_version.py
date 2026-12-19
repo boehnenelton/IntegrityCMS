@@ -10,7 +10,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-FALLBACK_PROJECT_VERSION = 469
+FALLBACK_PROJECT_VERSION = 484
 
 
 @lru_cache(maxsize=1)

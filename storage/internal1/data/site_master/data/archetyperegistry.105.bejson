@@ -35,7 +35,7 @@
   ],
   "Values": [
     [
-      "f3b3a05d-3317-4da3-8683-1028c2dfcc08",
+      "c864c540-fb3a-42b8-80ec-db211ebe6ba8",
       "editorial",
       "Editorial Multi-Author Publication",
       true,
@@ -43,7 +43,7 @@
       "blueprints/editorial/blueprint_manifest.bejson"
     ],
     [
-      "4ba97e35-d269-4935-bc69-202d0f87c5f2",
+      "017e7890-4d24-44d4-8c1e-142b3b6c5d66",
       "documentation",
       "Technical Documentation & E-Book Compendium",
       true,
@@ -51,7 +51,7 @@
       "blueprints/documentation/blueprint_manifest.bejson"
     ],
     [
-      "b708afc4-72d0-4f3b-8729-6e8fd9a25b1d",
+      "ab28a906-8027-4e2e-8b62-2461f3670bf5",
       "portfolio",
       "Creative Portfolio & Digital Showcase",
       true,
@@ -59,7 +59,7 @@
       "blueprints/portfolio/blueprint_manifest.bejson"
     ],
     [
-      "61866b5f-dcf9-4c27-846d-479d73137aba",
+      "3169f51b-2461-4fda-b8ff-17da794f8b49",
       "video_hub",
       "Video Hub & Streaming Archive",
       true,
@@ -67,7 +67,7 @@
       "blueprints/video_hub/blueprint_manifest.bejson"
     ],
     [
-      "15318a91-f61e-4605-8144-2564426f418e",
+      "b74dd3b9-a3a2-4d6b-abd0-51375c27df5b",
       "apps",
       "Standalone HTML5 Applications",
       true,

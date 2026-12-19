@@ -14,8 +14,10 @@ from urllib.parse import quote
 from flask import Blueprint, current_app, redirect, request
 
 from src.domain.dom_home_widgets import (
+    HOME_CUSTOM_SECTION_MODES,
     HOME_LAYOUT_GROUP,
     HOME_WIDGET_REGISTRY,
+    MAX_HOME_CUSTOM_HTML_LEN,
     parse_home_layout_config,
     widgets_for_slot_size,
 )
@@ -34,6 +36,49 @@ def _editorial_categories(crud_service: EntityCRUDService) -> List[Dict[str, Any
         for cat_item in crud_service.list_records("Category")
         if (cat_item.get("cat_archetype_id") or "editorial").strip().lower() == "editorial"
     ]
+
+def _editorial_pages(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
+    pages = list(crud_service.list_records("PageRecord"))
+    pages.sort(key=lambda page_item: (page_item.get("page_title") or page_item.get("page_slug") or "").lower())
+    return pages
+
+
+def _render_custom_section_card(
+    layout_cfg: Dict[str, Any],
+    editorial_pages: List[Dict[str, Any]],
+) -> str:
+    mode_select = _render_select_html(
+        "home_custom_section_mode",
+        [
+            ("disabled", "Disabled"),
+            ("custom_html", "Custom HTML Only"),
+            ("article", "Homepage Article Only"),
+            ("both", "Custom HTML + Homepage Article"),
+        ],
+        layout_cfg["custom_section_mode"],
+    )
+    page_opts: List[Tuple[str, str]] = [("", "-- Select Published Article --")]
+    for page_item in editorial_pages:
+        status_val = (page_item.get("page_status") or "published").strip().lower()
+        title_val = page_item.get("page_title") or page_item.get("page_slug") or page_item["record_uuid"]
+        suffix = "" if status_val == "published" else f" ({status_val} - hidden on public site)"
+        page_opts.append((page_item["record_uuid"], f"{title_val}{suffix}"))
+    article_select = _render_select_html("home_article_page_uuid", page_opts, layout_cfg["article_page_uuid"])
+    return (
+        '<div class="card"><h2>Zone 1B: Custom Homepage HTML &amp; Homepage Article</h2>'
+        '<p class="muted icms-mb-12">Display sanitized custom HTML and/or a published editorial article directly on the main page. '
+        "Executable scripts, inline event handlers, and template tokens are automatically stripped on build.</p>"
+        '<div class="row">'
+        f'<div class="icms-col--sm"><label>Display Mode</label>{mode_select}</div>'
+        f'<div class="icms-col"><label>Optional Section Heading</label>'
+        f'<input type="text" name="home_custom_section_heading" value="{html.escape(layout_cfg["custom_section_heading"], quote=True)}"></div>'
+        f'<div class="icms-col"><label>Homepage Article (Published Only)</label>{article_select}</div>'
+        "</div>"
+        '<div class="icms-mt-12"><label>Custom Homepage HTML</label>'
+        f'<textarea name="home_custom_html" rows="8">{html.escape(layout_cfg["custom_html"])}</textarea></div>'
+        "</div>"
+    )
+
 
 
 def _render_select_html(name: str, options: List[Tuple[str, str]], selected_value: str) -> str:
@@ -119,6 +164,7 @@ def home_editor_index():
     crud = EntityCRUDService(paths)
     layout_cfg = parse_home_layout_config(crud.get_site_config_map())
     editorial_cats = _editorial_categories(crud)
+    editorial_pages = _editorial_pages(crud)
 
     top_checked = " checked" if layout_cfg["top_enabled"] else ""
     top_toggle = (
@@ -176,10 +222,13 @@ def home_editor_index():
         "</label></div></div>"
     )
 
+    custom_section_card = _render_custom_section_card(layout_cfg, editorial_pages)
+
     body = (
         '<form method="post" action="/home-editor/save">'
         + csrf_input()
         + top_card
+        + custom_section_card
         + f'<div class="card-grid">{left_card}{right_card}</div>'
         + featured_card
         + '<div class="row-actions icms-mt-12">'
@@ -215,6 +264,15 @@ def home_editor_save():
     if right_type not in HOME_WIDGET_REGISTRY or "4x4" not in HOME_WIDGET_REGISTRY[right_type]["compatible_slots"]:
         right_type = "cta_card"
 
+    custom_mode = request.form.get("home_custom_section_mode", "disabled").strip().lower()
+    if custom_mode not in HOME_CUSTOM_SECTION_MODES:
+        custom_mode = "disabled"
+    article_page_uuid = request.form.get("home_article_page_uuid", "").strip()
+    if article_page_uuid and not crud.get_record("PageRecord", article_page_uuid):
+        return redirect("/home-editor?msg=" + quote("Selected homepage article does not exist.") + "&level=err")
+    custom_html_val = request.form.get("home_custom_html", "")[:MAX_HOME_CUSTOM_HTML_LEN]
+    custom_heading_val = request.form.get("home_custom_section_heading", "").strip()
+
     updates: Dict[str, str] = {
         "home_top_enabled": top_enabled,
         "home_top_widget_type": top_type,
@@ -232,6 +290,10 @@ def home_editor_save():
         "home_featured_category_uuid": request.form.get("home_featured_category_uuid", "").strip(),
         "home_featured_limit": str(max(1, min(48, safe_int(request.form.get("home_featured_limit"), 12)))),
         "home_exclude_top_ids": "true" if request.form.get("home_exclude_top_ids") == "true" else "false",
+        "home_custom_section_mode": custom_mode,
+        "home_custom_section_heading": custom_heading_val,
+        "home_custom_html": custom_html_val,
+        "home_article_page_uuid": article_page_uuid,
     }
     crud.set_site_configs(updates, group=HOME_LAYOUT_GROUP)
 

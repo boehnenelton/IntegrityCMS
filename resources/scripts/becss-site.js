@@ -212,11 +212,143 @@
     }
   }
 
+
+  function initDocFeedFilter() {
+    var bar = document.querySelector("[data-becss-doc-filterbar]");
+    if (!bar) {
+      return;
+    }
+    var buttons = bar.querySelectorAll("[data-becss-doc-fmt]");
+    var search = bar.querySelector("[data-becss-doc-search]");
+    var rows = document.querySelectorAll("tbody tr[data-doc-format]");
+    var activeFmt = "all";
+
+    function applyFilter() {
+      var q = search ? (search.value || "").trim().toLowerCase() : "";
+      for (var i = 0; i < rows.length; i += 1) {
+        var rowFmt = (rows[i].getAttribute("data-doc-format") || "").toLowerCase();
+        var rowSearch = (rows[i].getAttribute("data-doc-search") || "").toLowerCase();
+        var fmtOk = activeFmt === "all" || rowFmt === activeFmt;
+        var textOk = !q || rowSearch.indexOf(q) !== -1;
+        rows[i].hidden = !(fmtOk && textOk);
+      }
+    }
+
+    for (var j = 0; j < buttons.length; j += 1) {
+      buttons[j].addEventListener("click", function () {
+        activeFmt = this.getAttribute("data-becss-doc-fmt") || "all";
+        for (var k = 0; k < buttons.length; k += 1) {
+          buttons[k].classList.toggle("is-active", buttons[k] === this);
+        }
+        applyFilter();
+      });
+    }
+    if (search) {
+      search.addEventListener("input", applyFilter);
+    }
+  }
+
+
+  function initProjectTabs() {
+    var tabBars = document.querySelectorAll("[data-becss-project-tabs]");
+    for (var b = 0; b < tabBars.length; b += 1) {
+      (function (bar) {
+        var hub = bar.closest("[data-becss-project-hub]") || document;
+        var tabs = bar.querySelectorAll("[data-becss-tab-target]");
+        var panels = hub.querySelectorAll("[data-becss-tab-panel]");
+        if (!tabs.length || !panels.length) {
+          return;
+        }
+
+        function hasPanel(targetId) {
+          for (var idx = 0; idx < panels.length; idx += 1) {
+            if (panels[idx].getAttribute("data-becss-tab-panel") === targetId) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function activateTab(targetId, updateHash) {
+          var matched = false;
+          for (var p = 0; p < panels.length; p += 1) {
+            var isTarget = panels[p].getAttribute("data-becss-tab-panel") === targetId;
+            panels[p].hidden = !isTarget;
+            if (isTarget) {
+              matched = true;
+            }
+          }
+          if (!matched) {
+            return;
+          }
+          for (var t = 0; t < tabs.length; t += 1) {
+            var active = tabs[t].getAttribute("data-becss-tab-target") === targetId;
+            tabs[t].classList.toggle("is-active", active);
+            tabs[t].setAttribute("aria-selected", active ? "true" : "false");
+          }
+          if (updateHash && window.history && window.history.replaceState) {
+            try {
+              window.history.replaceState(null, "", "#tab-" + targetId);
+            } catch (err) {
+              void err;
+            }
+          }
+        }
+
+        for (var i = 0; i < tabs.length; i += 1) {
+          tabs[i].addEventListener("click", function (ev) {
+            var targetId = this.getAttribute("data-becss-tab-target");
+            if (!targetId) {
+              return;
+            }
+            if (hasPanel(targetId)) {
+              ev.preventDefault();
+              activateTab(targetId, true);
+            }
+          });
+        }
+
+        bar.addEventListener("keydown", function (ev) {
+          if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") {
+            return;
+          }
+          var idx = -1;
+          for (var k = 0; k < tabs.length; k += 1) {
+            if (tabs[k] === document.activeElement) {
+              idx = k;
+              break;
+            }
+          }
+          if (idx === -1) {
+            return;
+          }
+          ev.preventDefault();
+          var nextIdx = ev.key === "ArrowRight" ? (idx + 1) % tabs.length : (idx - 1 + tabs.length) % tabs.length;
+          tabs[nextIdx].focus();
+          var nextTarget = tabs[nextIdx].getAttribute("data-becss-tab-target");
+          if (nextTarget && hasPanel(nextTarget)) {
+            activateTab(nextTarget, true);
+          }
+        });
+
+        var hash = window.location.hash || "";
+        if (hash.indexOf("#tab-") === 0) {
+          var hashTarget = hash.slice(5);
+          if (hasPanel(hashTarget)) {
+            activateTab(hashTarget, false);
+          }
+        }
+      })(tabBars[b]);
+    }
+  }
+
   function boot() {
     initImageFallbacks();
     initTheme();
     initDrawer();
     initFeedSort();
+    initDocFeedFilter();
+    initProjectTabs();
     markActiveNav();
   }
 

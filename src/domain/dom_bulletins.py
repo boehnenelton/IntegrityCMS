@@ -110,7 +110,7 @@ def render_bulletin_home_component(
         '<div class="becss-bulletin-box">'
         '<div class="becss-bulletin-box__bar">'
         f'<h2 class="becss-bulletin-box__title">{safe_heading}</h2>'
-        f'<a class="becss-inline-link" href="{escape_user_text(archive_href, quote=True)}">All Bulletins &rarr;</a>'
+        f'<a class="becss-inline-link" href="{escape_user_text(archive_href, quote=True)}">View all bulletins &rarr;</a>'
         "</div>"
         f"{list_body}"
         "</div>"

@@ -8,7 +8,7 @@
   "DB_Description": "IntegrityCMS Multi-Site Slotted Router MFDB",
   "Schema_Version": "1.0.0",
   "Author": "Elton Boehnen",
-  "Created_At": "2026-12-12T00:43:53Z",
+  "Created_At": "2026-12-19T08:25:47Z",
   "Records_Type": [
     "mfdb"
   ],
@@ -16,37 +16,37 @@
     {
       "name": "entity_name",
       "type": "string",
-      "field_uuid": "206929a4-e24a-4d4b-b5c9-73da3775a1f8"
+      "field_uuid": "cdc2dce4-89b7-4ffd-90fd-fca69b2ccf0d"
     },
     {
       "name": "file_path",
       "type": "string",
-      "field_uuid": "8000e3e2-b085-43ae-b23d-147c3f9d4396"
+      "field_uuid": "4f80c2d0-0d6c-460d-b4f6-8bbfb63d648f"
     },
     {
       "name": "description",
       "type": "string",
-      "field_uuid": "f562c034-7d3e-4855-9e2b-3daa35f2a9c1"
+      "field_uuid": "35d6e252-42cc-4999-bc9d-19f8ae8afc88"
     },
     {
       "name": "record_count",
       "type": "integer",
-      "field_uuid": "69567fa2-8fc6-4238-9dab-557accbcb525"
+      "field_uuid": "e10ba8ae-7d57-480b-ba48-0462e524eefb"
     },
     {
       "name": "schema_version",
       "type": "string",
-      "field_uuid": "d1689770-f80a-4af2-85e9-b1d472bd2a55"
+      "field_uuid": "b01f6fc6-97e4-4a84-8d8c-100f30f20547"
     },
     {
       "name": "primary_key",
       "type": "string",
-      "field_uuid": "6b920f56-9d88-49ac-9d4c-226056a7a8a3"
+      "field_uuid": "bda65221-8d20-4139-94b8-2c4de4be2bf9"
     }
   ],
   "Values": [
     [
-      "2b1faf14-f72e-401f-a14d-d1568185cb2a",
+      "d791bb9b-753a-432a-b098-2332decd0b92",
       "SiteRegistryConfig",
       "data/siteregistryconfig.bejson",
       "Global build mode (internal/external), external root, and active site slot key",
@@ -55,7 +55,7 @@
       "reg_key"
     ],
     [
-      "5b668355-ef0f-4271-8676-feb4309db364",
+      "6f6e91bb-3ec7-4b3d-84d9-912dd105c582",
       "SiteSlot",
       "data/siteslot.bejson",
       "Fixed 5-slot site directory routing table for internal and external builds",
