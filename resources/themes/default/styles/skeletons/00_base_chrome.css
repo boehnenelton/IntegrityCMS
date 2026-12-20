@@ -126,6 +126,7 @@ img {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+  min-width: 0;
   font-weight: 800;
   font-size: var(--text-base);
   letter-spacing: 0.06em;
@@ -142,6 +143,27 @@ img {
   height: 20px;
   background-color: var(--accent-red);
   flex: 0 0 auto;
+}
+
+@media (max-width: 480px) {
+  .becss-topbar__inner {
+    padding: 0 12px;
+    gap: var(--space-3);
+  }
+
+  .becss-topbar__left {
+    gap: var(--space-3);
+  }
+
+  .becss-topbar__brand {
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    letter-spacing: 0.03em;
+  }
+
+  .becss-topbar__theme-btn {
+    padding: 0 8px;
+  }
 }
 
 .becss-topbar__nav {

@@ -38,12 +38,31 @@ class _USPacificTZFallback(tzinfo):
         dst_end = _nth_sunday(year_num, 11, 1).replace(hour=2)
         return dst_start, dst_end
 
+    def _dst_bounds_utc(self, year_num: int) -> Tuple[datetime, datetime]:
+        dst_start_utc = _nth_sunday(year_num, 3, 2).replace(hour=10)
+        dst_end_utc = _nth_sunday(year_num, 11, 1).replace(hour=9)
+        return dst_start_utc, dst_end_utc
+
     def _is_dst(self, target_datetime: Optional[datetime]) -> bool:
         if target_datetime is None or target_datetime.year < 2007:
             return False
         naive_local = target_datetime.replace(tzinfo=None)
         dst_start, dst_end = self._dst_bounds_local(target_datetime.year)
-        return dst_start <= naive_local < dst_end
+        if dst_start <= naive_local < dst_end:
+            if target_datetime.fold == 1 and (dst_end - timedelta(hours=1)) <= naive_local < dst_end:
+                return False
+            return True
+        return False
+
+    def fromutc(self, target_datetime: datetime) -> datetime:
+        naive_utc = target_datetime.replace(tzinfo=None)
+        if naive_utc.year < 2007:
+            return (naive_utc - timedelta(hours=8)).replace(tzinfo=self, fold=0)
+        dst_start_utc, dst_end_utc = self._dst_bounds_utc(naive_utc.year)
+        is_pdt = dst_start_utc <= naive_utc < dst_end_utc
+        offset_hours = -7 if is_pdt else -8
+        fold_flag = 1 if (not is_pdt and dst_end_utc <= naive_utc < dst_end_utc + timedelta(hours=1)) else 0
+        return (naive_utc + timedelta(hours=offset_hours)).replace(tzinfo=self, fold=fold_flag)
 
     def utcoffset(self, target_datetime: Optional[datetime]) -> timedelta:
         return timedelta(hours=-7 if self._is_dst(target_datetime) else -8)

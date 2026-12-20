@@ -1,3 +1,10 @@
+## V498 / PKG166 (2026-12-20) - DST Fallback Test, Mobile Topbar Clipping Fix & README Visual Tour
+
+- **US Pacific DST Fallback & Boundary Test (`src/infra/inf_time.py`, `tests/test_v486_timestamp_standards.py`):** Added `_USPacificTZFallback` (`_nth_sunday` post-2007 US DST rule) when `ZoneInfo("America/Los_Angeles")` is unavailable, plus `test_us_pacific_tz_fallback_dst_boundaries()` covering winter PST, March spring-forward, April/July PDT, and November fall-back boundaries.
+- **Mobile Topbar Title Clipping Fix (`resources/themes/default/styles/skeletons/00_base_chrome.css`):** Added `min-width: 0` on `.becss-topbar__brand` and a `@media (max-width: 480px)` rule tightening topbar gaps, padding, and brand font size/tracking so longer site titles fit cleanly on `360px` mobile portrait screens.
+- **Runtime Storage Hygiene (`.gitignore`):** Ignored `storage/internal*/` and `storage/site_registry/` and untracked runtime state from git.
+- **README & Visual Tour (`README.md`, `images/`):** Rewrote `README.md` with V498 ground-truth architecture (17 `site_master` entities, 99 routes across 15 CMS + 3 `/mtv` blueprints, CLI CRUD subcommands, 61 test modules / 301 tests) and embedded 8 aspect-ratio-scaled 420p Playwright screenshots.
+
 ## V498 / PKG165 (2026-12-20) - Re-vendor libraries_105 V5.9.25 / PKG167 (Release 320)
 
 - **Vendored Library Refresh (`src/lib/libraries_105/Lib_PY/`):** Cleanly replaced `Lib_PY/__init__.py` and all 8 vendored families (`AI_Core`, `Core`, `EBook`, `Graphics`, `IntegrityCMS`, `Standards`, `Tax_Scaffolds`, `Taxonomies`) from `libraries_105` V5.9.25 / PKG167 (`Versioned_UUID: b0e19d8a-98bd-4425-bd66-029560c832d1`, Release 320) - `191` files total (`+7` added, `-2` removed, `40` modified across `AI_Core`, `Core`, `EBook`, `Graphics`, `IntegrityCMS`, and `Standards`).

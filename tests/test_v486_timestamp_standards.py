@@ -7,11 +7,13 @@ import re
 import shutil
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from src.domain.dom_card_renderer import render_feed_card
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_time import (
+    _USPacificTZFallback,
     effective_page_timestamp,
     format_pacific_date,
     format_pacific_display_timestamp,
@@ -87,6 +89,24 @@ class TestV486TimestampStandards(unittest.TestCase):
         )
         self.assertIn('data-pacific-timestamp="2026-07-01 19:30"', card_html)
         self.assertIn('data-date="2026-07-01"', card_html)
+
+    def test_us_pacific_tz_fallback_dst_boundaries(self) -> None:
+        fallback_tz = _USPacificTZFallback()
+        boundary_cases = [
+            # (UTC timestamp, expected Pacific YYYY-MM-DD HH:MM, expected tzname, expected dst hours)
+            (datetime(2026, 1, 15, 5, 0, tzinfo=timezone.utc), "2026-01-14 21:00", "PST", 0),
+            (datetime(2026, 3, 8, 9, 59, tzinfo=timezone.utc), "2026-03-08 01:59", "PST", 0),
+            (datetime(2026, 3, 8, 10, 0, tzinfo=timezone.utc), "2026-03-08 03:00", "PDT", 1),
+            (datetime(2026, 4, 1, 16, 45, tzinfo=timezone.utc), "2026-04-01 09:45", "PDT", 1),
+            (datetime(2026, 7, 2, 2, 30, tzinfo=timezone.utc), "2026-07-01 19:30", "PDT", 1),
+            (datetime(2026, 11, 1, 8, 59, tzinfo=timezone.utc), "2026-11-01 01:59", "PDT", 1),
+            (datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc), "2026-11-01 01:00", "PST", 0),
+        ]
+        for utc_dt, expected_str, expected_tzname, expected_dst_hours in boundary_cases:
+            converted = utc_dt.astimezone(fallback_tz)
+            self.assertEqual(converted.strftime("%Y-%m-%d %H:%M"), expected_str)
+            self.assertEqual(converted.tzname(), expected_tzname)
+            self.assertEqual(converted.dst(), timedelta(hours=expected_dst_hours))
 
     def test_crud_auto_generates_and_preserves_publish_timestamp(self) -> None:
         cat = self.crud.ensure_default_editorial_category()
