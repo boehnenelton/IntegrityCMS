@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import html
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from email.utils import format_datetime
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
 from src.domain.dom_security import normalize_base_url
+from src.infra.inf_time import parse_pacific_datetime
 
 _ALLOWED_ROBOTS_PREFIXES = ("user-agent:", "allow:", "disallow:", "crawl-delay:", "sitemap:")
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})
@@ -44,16 +45,7 @@ def _safe_robots_policy(policy: str) -> str:
 
 
 def _parse_iso_datetime(raw_date: str) -> Optional[datetime]:
-    cleaned = str(raw_date or "").strip()
-    if not cleaned:
-        return None
-    try:
-        parsed_dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
-        if parsed_dt.tzinfo is None:
-            parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
-        return parsed_dt
-    except ValueError:
-        return None
+    return parse_pacific_datetime(raw_date)
 
 
 def generate_sitemap_xml(

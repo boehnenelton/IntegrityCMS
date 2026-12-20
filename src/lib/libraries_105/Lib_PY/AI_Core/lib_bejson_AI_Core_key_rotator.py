@@ -35,6 +35,7 @@ from lib_bejson_AI_Core_core_bridge import (  # noqa: E402
     core_new_document,
     core_quarantine,
     core_rows_as_dicts,
+    core_pid_lock,
     core_save,
 )
 
@@ -140,8 +141,16 @@ class KeyRotator:
                     self._cursors[prov] = (idx + 1) % len(candidates)
                     key_health_record.uses += 1
                     key_health_record.last_used_epoch = now_epoch
-                    self._maybe_save_state()
-                    return key_name, raw_val
+                    _snapshot_doc = self.export_bejson_105a_state() if self.state_path is not None else None
+                    _result = (key_name, raw_val)
+                    break
+            else:
+                _snapshot_doc = None
+                _result = None
+        if _result is not None:
+            if _snapshot_doc is not None:
+                self._persist_state_doc(_snapshot_doc)
+            return _result
 
         filter_detail = f" matching flags={sorted(required_set)}" if required_set else ""
         raise AIException(
@@ -150,18 +159,26 @@ class KeyRotator:
         )
 
     def record_success(self, provider: str, key_name: str) -> None:
+        _snapshot_doc = None
         with self._lock:
             key_health_record = self._records.get((provider.lower(), key_name))
             if key_health_record is not None:
                 key_health_record.successes += 1
-                self._maybe_save_state()
+                if self.state_path is not None:
+                    _snapshot_doc = self.export_bejson_105a_state()
+        if _snapshot_doc is not None:
+            self._persist_state_doc(_snapshot_doc)
 
     def record_error(self, provider: str, key_name: str) -> None:
+        _snapshot_doc = None
         with self._lock:
             key_health_record = self._records.get((provider.lower(), key_name))
             if key_health_record is not None:
                 key_health_record.errors += 1
-                self._maybe_save_state()
+                if self.state_path is not None:
+                    _snapshot_doc = self.export_bejson_105a_state()
+        if _snapshot_doc is not None:
+            self._persist_state_doc(_snapshot_doc)
 
     def mark_rate_limited(
         self,
@@ -237,10 +254,16 @@ class KeyRotator:
             })
         return state_document
 
+    def _persist_state_doc(self, state_doc: Dict[str, Any]) -> None:
+        if self.state_path is None:
+            return
+        with core_pid_lock(self.state_path, timeout_seconds=5):
+            core_save(self.state_path, state_doc)
+
     def _maybe_save_state(self) -> None:
         if self.state_path is None:
             return
-        core_save(self.state_path, self.export_bejson_105a_state())
+        self._persist_state_doc(self.export_bejson_105a_state())
 
     def _load_state(self, path: Path) -> None:
         try:

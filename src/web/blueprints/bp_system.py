@@ -6,11 +6,14 @@ Tier 5 Blueprint: System Configuration, Export & Protected Factory Reset (Harden
 
 from __future__ import annotations
 
+from typing import Any
+
 from pathlib import Path
 
 import html
 import io
 import json
+import logging
 import os
 import secrets
 import tempfile
@@ -18,6 +21,7 @@ import zipfile
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
 from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, normalize_base_url
+from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
 from src.infra.inf_time import utc_stamp_compact
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
@@ -26,13 +30,14 @@ from src.services.svc_lifecycle import OperationConflictError, acquire_operation
 from src.services.svc_snapshot import create_slot_snapshot_chunked_105, populate_slot_snapshot_zip_stream, restore_slot_snapshot
 from src.web.ui_components import redirect_with_flash, wants_html_response
 
+LOGGER = logging.getLogger(__name__)
 bp_system = Blueprint("bp_system", __name__)
 _ALLOWED_EXPORT_TARGETS = frozenset({"db", "assets"})
 _MAX_RETAINED_EXPORTS = 5
 
 
 @bp_system.route("/system")
-def system_index():
+def system_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     cfg = EntityCRUDService(paths).get_site_config_map()
     favicon_row = MediaService(paths).get_site_favicon()
@@ -89,7 +94,7 @@ def system_index():
 
 
 @bp_system.route("/system/favicon", methods=["POST"])
-def system_favicon_upload():
+def system_favicon_upload() -> Any:
     paths = current_app.config["CMS_PATHS"]
     uploaded_file = request.files.get("file")
     if not uploaded_file or not uploaded_file.filename:
@@ -102,7 +107,7 @@ def system_favicon_upload():
 
 
 @bp_system.route("/system/config", methods=["POST"])
-def system_config_save():
+def system_config_save() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     allowed_updates = {
@@ -122,17 +127,23 @@ def system_config_save():
     return redirect_with_flash("/system", "Saved SiteConfig.")
 
 
+def _iter_packable_files(src_dir: Path) -> list[tuple[Path, Path]]:
+    if not src_dir.exists():
+        return []
+    items: list[tuple[Path, Path]] = []
+    for source_file in sorted(src_dir.rglob("*")):
+        if not source_file.is_file() or source_file.is_symlink():
+            continue
+        rel_path = source_file.relative_to(src_dir)
+        if not any(part.startswith(".") for part in rel_path.parts):
+            items.append((source_file, rel_path))
+    return items
+
+
 def _pack_dirs_to_zip(dir_pairs: list[tuple[str, Path]], tmp_path: Path) -> None:
     with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for arc_prefix, src_dir in dir_pairs:
-            if not src_dir.exists():
-                continue
-            for source_file in sorted(src_dir.rglob("*")):
-                if not source_file.is_file() or source_file.is_symlink():
-                    continue
-                rel_path = source_file.relative_to(src_dir)
-                if any(part.startswith(".") for part in rel_path.parts):
-                    continue
+            for source_file, rel_path in _iter_packable_files(src_dir):
                 arcname = Path(arc_prefix) / rel_path if arc_prefix else rel_path
                 archive.write(source_file, arcname)
 
@@ -161,7 +172,7 @@ def _write_locked_export_zip(paths, src_dir: Path, zip_path: Path, target: str) 
 
 
 @bp_system.route("/system/export/<target>", methods=["POST"])
-def system_export(target: str):
+def system_export(target: str) -> Any:
     if target not in _ALLOWED_EXPORT_TARGETS:
         return jsonify({"ok": False, "error": f"Invalid export target: {target!r}"}), 400
     paths = current_app.config["CMS_PATHS"]
@@ -186,12 +197,12 @@ def system_export(target: str):
 
 
 @bp_system.route("/system/reset")
-def system_reset_page():
+def system_reset_page() -> Any:
     return redirect("/system")
 
 
 @bp_system.route("/system/reset/confirm", methods=["POST"])
-def system_reset_confirm():
+def system_reset_confirm() -> Any:
     paths = current_app.config["CMS_PATHS"]
     wants_html = wants_html_response()
     confirmed_flag = request.form.get("confirm_reset", "").strip().lower() in ("yes", "true", "1", "on")
@@ -217,14 +228,14 @@ def system_reset_confirm():
             return redirect_with_flash("/system", str(exc), "err")
         return jsonify({"error": str(exc), "status_code": 409}), 409
 @bp_system.route("/system/snapshot/download", methods=["POST"])
-def system_snapshot_download():
+def system_snapshot_download() -> Any:
     paths = current_app.config["CMS_PATHS"]
     fmt = (request.form.get("format") or "bejson").strip().lower()
     stamp = utc_stamp_compact()
     try:
         if fmt == "zip":
             zip_name = f"snapshot_{paths.site_key}_{stamp}.zip"
-            buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+            buffer = tempfile.SpooledTemporaryFile(max_size=ZIP_SPOOL_MAX_BYTES)
             try:
                 populate_slot_snapshot_zip_stream(paths, buffer)
             except Exception:
@@ -239,12 +250,15 @@ def system_snapshot_download():
         return send_file(io.BytesIO(payload), mimetype="application/json", as_attachment=True, download_name=fname)
     except OperationConflictError as exc:
         return redirect_with_flash("/system", str(exc), "err")
-    except (OSError, ValueError, RuntimeError) as exc:
+    except ValueError as exc:
         return redirect_with_flash("/system", f"Snapshot export failed: {exc}", "err")
+    except (OSError, RuntimeError) as exc:
+        LOGGER.error("Snapshot export failed slot=%s: %s", paths.site_key, exc, exc_info=exc)
+        return redirect_with_flash("/system", "Snapshot export failed due to a storage error.", "err")
 
 
 @bp_system.route("/system/snapshot/restore", methods=["POST"])
-def system_snapshot_restore():
+def system_snapshot_restore() -> Any:
     paths = current_app.config["CMS_PATHS"]
     typed_slot = (request.form.get("confirm_slot_key") or "").strip()
     if request.form.get("confirm_restore") != "yes" or typed_slot != paths.site_key:
@@ -253,10 +267,13 @@ def system_snapshot_restore():
     if not uploaded or not uploaded.filename:
         return redirect_with_flash("/system", "Please select a snapshot file to restore.", "err")
     try:
-        preview_mgr = current_app.config.get("CMS_PREVIEW_MANAGER")
+        preview_mgr = current_app.config.get("PREVIEW_MANAGER")
         res = restore_slot_snapshot(paths, uploaded.read(), uploaded.filename, preview_manager=preview_mgr)
     except OperationConflictError as exc:
         return redirect_with_flash("/system", str(exc), "err")
-    except (OSError, ValueError, RuntimeError) as exc:
+    except ValueError as exc:
         return redirect_with_flash("/system", f"Snapshot restore rejected: {exc}", "err")
+    except (OSError, RuntimeError) as exc:
+        LOGGER.error("Snapshot restore failed slot=%s: %s", paths.site_key, exc, exc_info=exc)
+        return redirect_with_flash("/system", "Snapshot restore failed due to a storage error.", "err")
     return redirect_with_flash("/system", f"Restored {res['files_restored']} files ({res['format']}) into {paths.site_key}.")

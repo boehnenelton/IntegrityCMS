@@ -8,8 +8,10 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import json
+from collections import OrderedDict
 from contextlib import contextmanager
 from src.infra.inf_time import utc_now_iso
 from pathlib import Path
@@ -63,36 +65,74 @@ def unpack_105_records(bejson_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
     return records
 
 
+_THREAD_LOCK_DEPTHS = threading.local()
+LOGGER = logging.getLogger(__name__)
+_CACHE_LOCK = threading.Lock()
+_MAX_ENTITY_CACHE_ENTRIES = 128
+_MAX_VERIFY_CACHE_ENTRIES = 32
+_ENTITY_READ_CACHE: "OrderedDict[tuple[str, str], tuple[tuple[int, int], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]]" = OrderedDict()
+_VERIFY_CACHE: "OrderedDict[str, tuple[tuple[tuple[str, int, int], ...], List[Dict[str, Any]]]]" = OrderedDict()
+
+
+def clear_db_caches(manifest_path: Optional[Path] = None) -> None:
+    """Evict cached entity tables and verify results (globally or for one manifest path)."""
+    with _CACHE_LOCK:
+        if manifest_path is None:
+            _ENTITY_READ_CACHE.clear()
+            _VERIFY_CACHE.clear()
+            return
+        manifest_key = str(manifest_path.resolve())
+        _VERIFY_CACHE.pop(manifest_key, None)
+        stale_keys = [key for key in _ENTITY_READ_CACHE if key[0] == manifest_key]
+        for key in stale_keys:
+            _ENTITY_READ_CACHE.pop(key, None)
+
+
 class DB105Gateway:
     """Thread/process-safe Format 105 MFDB v1.40 gateway backed by libraries_105."""
 
     def __init__(self, paths: CMSPaths, lock_timeout_seconds: int = 10) -> None:
         self.paths = paths
         self.lock_timeout_seconds = lock_timeout_seconds
-        self._lock_state = threading.local()
 
     @property
     def _manifest_str(self) -> str:
         return str(self.paths.manifest_path)
 
+    def _invalidate_cache(self, entity_name: Optional[str] = None) -> None:
+        manifest_key = str(self.paths.manifest_path.resolve())
+        with _CACHE_LOCK:
+            _VERIFY_CACHE.pop(manifest_key, None)
+            if entity_name is None:
+                stale_keys = [key for key in _ENTITY_READ_CACHE if key[0] == manifest_key]
+                for key in stale_keys:
+                    _ENTITY_READ_CACHE.pop(key, None)
+            else:
+                _ENTITY_READ_CACHE.pop((manifest_key, entity_name), None)
+
     @contextmanager
     def write_lock(self) -> Iterator[None]:
-        depth = getattr(self._lock_state, "depth", 0)
+        depths: Optional[Dict[str, int]] = getattr(_THREAD_LOCK_DEPTHS, "by_path", None)
+        if depths is None:
+            depths = {}
+            _THREAD_LOCK_DEPTHS.by_path = depths
+        lock_key = str(self.paths.db_lock_path.resolve())
+        depth = depths.get(lock_key, 0)
         if depth > 0:
-            self._lock_state.depth = depth + 1
+            depths[lock_key] = depth + 1
             try:
                 yield
             finally:
-                self._lock_state.depth = depth
+                depths[lock_key] = depth
             return
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
         lock = ResilientPIDLock(self.paths.db_lock_path, timeout_seconds=self.lock_timeout_seconds)
         with lock:
-            self._lock_state.depth = 1
+            depths[lock_key] = 1
             try:
                 yield
             finally:
-                self._lock_state.depth = 0
+                depths.pop(lock_key, None)
 
     def create_database(
         self,
@@ -165,6 +205,14 @@ class DB105Gateway:
             self._apply_explicit_field_uuids(entity_name, fields)
             return entity_path
 
+    @staticmethod
+    def _build_field_definition(spec: Dict[str, Any]) -> Dict[str, Any]:
+        new_field = {"name": spec["name"], "type": spec.get("type", "string")}
+        for opt_key in ("field_uuid", "fk_target_entity", "fk_on_delete"):
+            if spec.get(opt_key):
+                new_field[opt_key] = spec[opt_key]
+        return new_field
+
     def sync_entity_schema(self, entity_name: str, expected_fields: List[Dict[str, Any]]) -> bool:
         """Append any missing canonical fields to an existing Format 105 table (C-01)."""
         with self.write_lock():
@@ -176,14 +224,7 @@ class DB105Gateway:
             for spec in expected_fields:
                 spec_name = spec["name"]
                 if spec_name not in live_by_name:
-                    new_field = {"name": spec_name, "type": spec.get("type", "string")}
-                    if spec.get("field_uuid"):
-                        new_field["field_uuid"] = spec["field_uuid"]
-                    if spec.get("fk_target_entity"):
-                        new_field["fk_target_entity"] = spec["fk_target_entity"]
-                    if spec.get("fk_on_delete"):
-                        new_field["fk_on_delete"] = spec["fk_on_delete"]
-                    live_fields.append(new_field)
+                    live_fields.append(self._build_field_definition(spec))
                     added_count += 1
                     changed = True
                 elif spec.get("field_uuid") and live_by_name[spec_name].get("field_uuid") != spec["field_uuid"]:
@@ -196,12 +237,48 @@ class DB105Gateway:
                 entity_file = self._resolve_entity_file_path(entity_name)
                 with bejson_core_transaction(entity_doc):
                     bejson_core_atomic_write(str(entity_file), entity_doc)
+                self._invalidate_cache(entity_name)
             return changed
 
     def deep_verify(self) -> List[Dict[str, Any]]:
         if not self.paths.manifest_path.exists():
             return [{"code": "E_MANIFEST_MISSING", "message": "site_master manifest does not exist"}]
         return mfdb_core_deep_verify(self._manifest_str)
+
+    def _site_master_mtime_sig(self) -> tuple[tuple[str, int, int], ...]:
+        entries: List[tuple[str, int, int]] = []
+        manifest_path = self.paths.manifest_path
+        if manifest_path.exists():
+            st = manifest_path.stat()
+            entries.append((manifest_path.name, st.st_mtime_ns, st.st_size))
+        data_dir = self.paths.site_master_data_dir
+        if data_dir.is_dir():
+            for bejson_file in sorted(data_dir.glob("*.bejson")):
+                try:
+                    st = bejson_file.stat()
+                    entries.append((bejson_file.name, st.st_mtime_ns, st.st_size))
+                except OSError as exc:
+                    LOGGER.warning("Failed to stat BEJSON entity file %s: %s", bejson_file.name, exc)
+                    entries.append((bejson_file.name, -1, -1))
+        return tuple(entries)
+
+    def deep_verify_cached(self) -> List[Dict[str, Any]]:
+        if not self.paths.manifest_path.exists():
+            return [{"code": "E_MANIFEST_MISSING", "message": "site_master manifest does not exist"}]
+        manifest_key = str(self.paths.manifest_path.resolve())
+        sig = self._site_master_mtime_sig()
+        with _CACHE_LOCK:
+            cached = _VERIFY_CACHE.get(manifest_key)
+            if cached is not None and cached[0] == sig:
+                _VERIFY_CACHE.move_to_end(manifest_key)
+                return list(cached[1])
+        errors = mfdb_core_deep_verify(self._manifest_str)
+        with _CACHE_LOCK:
+            _VERIFY_CACHE[manifest_key] = (sig, list(errors))
+            _VERIFY_CACHE.move_to_end(manifest_key)
+            while len(_VERIFY_CACHE) > _MAX_VERIFY_CACHE_ENTRIES:
+                _VERIFY_CACHE.popitem(last=False)
+        return errors
 
     @staticmethod
     def normalize_manifest_entries(manifest_raw: Any) -> List[Dict[str, Any]]:
@@ -230,17 +307,44 @@ class DB105Gateway:
     def get_entity_doc(self, entity_name: str) -> Dict[str, Any]:
         return mfdb_core_get_entity_doc(self._manifest_str, entity_name)
 
+    def _load_records_cached(self, entity_name: str) -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+        manifest_key = str(self.paths.manifest_path.resolve())
+        cache_key = (manifest_key, entity_name)
+        entity_file = self.paths.site_master_data_dir / f"{entity_name.lower()}.105.bejson"
+        file_sig: Optional[tuple[int, int]] = None
+        if entity_file.is_file():
+            try:
+                st = entity_file.stat()
+                file_sig = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                file_sig = None
+        if file_sig is not None:
+            with _CACHE_LOCK:
+                cached = _ENTITY_READ_CACHE.get(cache_key)
+                if cached is not None and cached[0] == file_sig:
+                    _ENTITY_READ_CACHE.move_to_end(cache_key)
+                    return cached[1], cached[2]
+        rows = unpack_105_records(mfdb_core_get_entity_doc(self._manifest_str, entity_name))
+        by_uuid = {row["record_uuid"]: row for row in rows if row.get("record_uuid")}
+        if file_sig is not None:
+            with _CACHE_LOCK:
+                _ENTITY_READ_CACHE[cache_key] = (file_sig, rows, by_uuid)
+                _ENTITY_READ_CACHE.move_to_end(cache_key)
+                while len(_ENTITY_READ_CACHE) > _MAX_ENTITY_CACHE_ENTRIES:
+                    _ENTITY_READ_CACHE.popitem(last=False)
+        return rows, by_uuid
+
     def load_records(self, entity_name: str) -> List[Dict[str, Any]]:
-        return unpack_105_records(mfdb_core_get_entity_doc(self._manifest_str, entity_name))
+        rows, _ = self._load_records_cached(entity_name)
+        return [dict(row) for row in rows]
 
     def get_site_config_map(self) -> Dict[str, str]:
         return {row["sys_key"]: str(row.get("sys_value") or "") for row in self.load_records("SiteConfig")}
 
     def get_record_by_uuid(self, entity_name: str, record_uuid: str) -> Optional[Dict[str, Any]]:
-        for record in self.load_records(entity_name):
-            if record.get("record_uuid") == record_uuid:
-                return record
-        return None
+        _, by_uuid = self._load_records_cached(entity_name)
+        found = by_uuid.get(record_uuid)
+        return dict(found) if found is not None else None
 
     def join(
         self,
@@ -269,6 +373,7 @@ class DB105Gateway:
                 ordered_values,
                 sync_count=sync_count,
             )
+            self._invalidate_cache(entity_name)
             if isinstance(updated_doc, dict) and "record_uuid" in updated_doc:
                 return updated_doc
             values = updated_doc.get("Values", []) if isinstance(updated_doc, dict) else []
@@ -288,16 +393,53 @@ class DB105Gateway:
                 record_uuid,
                 updates,
             )
+            self._invalidate_cache(entity_name)
         return {"record_uuid": record_uuid, "updated": pending_updates}
+
+    @staticmethod
+    def _apply_row_updates(row: List[Any], payload: Dict[str, Any], field_index: Dict[str, int]) -> bool:
+        row_changed = False
+        for field_name, new_val in payload.items():
+            if field_name == "record_uuid":
+                continue
+            col_idx = field_index[field_name]
+            if row[col_idx] != new_val:
+                row[col_idx] = new_val
+                row_changed = True
+        return row_changed
+
+    def batch_update_records(self, entity_name: str, updates_by_uuid: Dict[str, Dict[str, Any]]) -> int:
+        """Apply field updates to multiple records in a single atomic BEJSON 105 table write."""
+        if not updates_by_uuid:
+            return 0
+        with self.write_lock():
+            entity_doc = mfdb_core_get_entity_doc(self._manifest_str, entity_name)
+            field_index = {field_def["name"]: idx + 1 for idx, field_def in enumerate(entity_doc.get("Fields", []))}
+            for payload in updates_by_uuid.values():
+                self._validate_known_fields(entity_name, entity_doc, payload)
+            modified = sum(
+                1
+                for row in entity_doc.get("Values", [])
+                if row and row[0] in updates_by_uuid
+                and self._apply_row_updates(row, updates_by_uuid[row[0]], field_index)
+            )
+            if modified > 0:
+                entity_file = self._resolve_entity_file_path(entity_name)
+                with bejson_core_transaction(entity_doc):
+                    bejson_core_atomic_write(str(entity_file), entity_doc)
+                self._invalidate_cache(entity_name)
+            return modified
 
     def delete_record(self, entity_name: str, record_uuid: str, sync_count: bool = True) -> Dict[str, Any]:
         with self.write_lock():
-            return mfdb_core_delete_entity_record_105(
+            result = mfdb_core_delete_entity_record_105(
                 self._manifest_str,
                 entity_name,
                 record_uuid,
                 sync_count=sync_count,
             )
+            self._invalidate_cache(entity_name)
+            return result
 
     def _body_file_path(self, record_uuid: str) -> Path:
         return self.paths.resolve_confined(f"{record_uuid}.105a.bejson", self.paths.content_bodies_dir)
@@ -375,4 +517,4 @@ class DB105Gateway:
         return False
 
 
-__all__ = ["DB105Gateway", "MFDBCoreError", "unpack_105_records"]
+__all__ = ["DB105Gateway", "MFDBCoreError", "clear_db_caches", "unpack_105_records"]

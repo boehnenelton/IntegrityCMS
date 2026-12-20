@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -17,7 +18,7 @@ from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
-from src.domain.dom_projects import merge_github_stats_into_meta
+from src.domain.dom_projects import merge_github_stats_into_meta, parse_project_meta
 from src.domain.dom_security import sanitize_slug, sanitize_url
 from src.services.svc_entity_crud import EntityCRUDService
 
@@ -27,12 +28,36 @@ _GH_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 _GH_API_HOST = "api.github.com"
 _GH_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _GH_MAX_TEXT_CHARS = 300
+_GH_MAX_RETRIES = 3
+_GH_RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
+_GH_MAX_RETRY_AFTER_SECS = 5.0
+
+
+def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
+    if isinstance(exc, urllib.error.HTTPError) and exc.headers:
+        retry_hdr = exc.headers.get("Retry-After")
+        if retry_hdr:
+            try:
+                return max(0.0, min(float(retry_hdr), _GH_MAX_RETRY_AFTER_SECS))
+            except ValueError:
+                pass
+    return min(0.5 * (2 ** attempt), _GH_MAX_RETRY_AFTER_SECS)
+
+
+def _sanitize_github_error(exc: Exception) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"GitHub API request failed (HTTP {exc.code})."
+    if isinstance(exc, TimeoutError):
+        return "GitHub API request failed (timed out)."
+    if isinstance(exc, json.JSONDecodeError):
+        return "GitHub API request failed (invalid JSON response)."
+    return "GitHub API request failed. Check server logs for details." 
 
 
 class _GitHubOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse redirects that leave https://api.github.com so the Authorization bearer is never replayed elsewhere."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # type: ignore[override]
         target = urlparse(newurl)
         if target.scheme.lower() != "https" or (target.hostname or "").lower() != _GH_API_HOST:
             raise urllib.error.HTTPError(newurl, code, "Cross-host redirect refused", headers, fp)
@@ -71,10 +96,22 @@ class GitHubPortfolioService:
         token = self.secrets.resolve_pointer("ENV:GITHUB_TOKEN")
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        req = urllib.request.Request(url, headers=headers)
         opener = urllib.request.build_opener(_GitHubOnlyRedirectHandler())
-        with opener.open(req, timeout=10) as resp:
-            raw_body = resp.read(_GH_MAX_RESPONSE_BYTES + 1)
+        raw_body = b""
+        for attempt in range(_GH_MAX_RETRIES):
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with opener.open(req, timeout=10) as resp:
+                    raw_body = resp.read(_GH_MAX_RESPONSE_BYTES + 1)
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code not in _GH_RETRYABLE_STATUSES or attempt + 1 >= _GH_MAX_RETRIES:
+                    raise
+                time.sleep(_retry_delay_seconds(exc, attempt))
+            except (urllib.error.URLError, TimeoutError) as exc:
+                if attempt + 1 >= _GH_MAX_RETRIES:
+                    raise
+                time.sleep(_retry_delay_seconds(exc, attempt))
         if len(raw_body) > _GH_MAX_RESPONSE_BYTES:
             raise OSError("GitHub API response exceeded the size cap.")
         return json.loads(raw_body.decode("utf-8"))
@@ -84,7 +121,9 @@ class GitHubPortfolioService:
         proj = self.crud.get_record("ProjectShowcase", project_uuid)
         if not proj:
             return {"ok": False, "error": "ProjectShowcase not found"}
-        owner_repo = _parse_github_owner_repo(proj.get("project_github_url") or "")
+        proj_meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+        repo_candidate = proj.get("project_github_url") or (proj_meta.get("bindings") or {}).get("project_repo") or ""
+        owner_repo = _parse_github_owner_repo(repo_candidate)
         if not owner_repo:
             return {"ok": False, "error": "Invalid GitHub repository URL"}
         api_url = f"https://api.github.com/repos/{owner_repo}"
@@ -92,14 +131,23 @@ class GitHubPortfolioService:
             data = (fetcher or self._api_get)(api_url)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
-            return {"ok": False, "error": f"GitHub API request failed: {exc}"}
+            return {"ok": False, "error": _sanitize_github_error(exc)}
         if not isinstance(data, dict):
             return {"ok": False, "error": "Unexpected GitHub API response shape."}
+        license_info = data.get("license")
+        license_name = _clip_text(license_info.get("spdx_id") or license_info.get("name")) if isinstance(license_info, dict) else ""
+        topics_raw = data.get("topics")
+        topics_csv = ", ".join(_clip_text(tok) for tok in topics_raw[:6] if str(tok).strip()) if isinstance(topics_raw, list) else ""
         meta = {
             "stars": data.get("stargazers_count", 0),
             "forks": data.get("forks_count", 0),
-            "language": data.get("language") or "",
+            "language": _clip_text(data.get("language")),
             "open_issues": data.get("open_issues_count", 0),
+            "default_branch": _clip_text(data.get("default_branch")),
+            "license": license_name,
+            "description": _clip_text(data.get("description")),
+            "pushed_at": _clip_text(data.get("pushed_at"))[:10],
+            "topics": topics_csv,
         }
         with self.crud.db.write_lock():
             latest_proj = self.crud.get_record("ProjectShowcase", project_uuid)
@@ -124,7 +172,7 @@ class GitHubPortfolioService:
             repos: List[Dict[str, Any]] = (fetcher or self._api_get)(api_url)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             LOGGER.warning("GitHub API request failed url=%s: %s", api_url, exc)
-            return {"ok": False, "error": f"GitHub API request failed: {exc}"}
+            return {"ok": False, "error": _sanitize_github_error(exc)}
         if not isinstance(repos, list):
             return {"ok": False, "error": "Unexpected GitHub API response shape."}
         clean_cat_fk = (category_uuid or "").strip() or None

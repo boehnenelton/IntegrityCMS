@@ -49,8 +49,13 @@ def load_or_create_session_secret(storage_dir: Path) -> str:
         except OSError as exc:
             LOGGER.warning("Session secret not persisted (%s); using ephemeral key.", type(exc).__name__)
             break
-        fresh = secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        try:
+            fresh = secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
+            handle = os.fdopen(fd, "w", encoding="utf-8")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
             handle.write(fresh)
         return fresh
     return secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)

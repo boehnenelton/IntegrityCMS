@@ -115,8 +115,9 @@ class TestV468AuditHardening(unittest.TestCase):
     def test_github_redirect_and_shape_hardening(self) -> None:
         handler = _GitHubOnlyRedirectHandler()
         req = urllib.request.Request("https://api.github.com/x", headers={"Authorization": "Bearer t"})
-        with self.assertRaises(urllib.error.HTTPError):
+        with self.assertRaises(urllib.error.HTTPError) as err_ctx:
             handler.redirect_request(req, io.BytesIO(b""), 302, "Found", {}, "https://evil.example/steal")
+        err_ctx.exception.close()
         svc = GitHubPortfolioService(self.paths)
         self.assertFalse(svc.import_user_repos("octocat", fetcher=lambda url: {"message": "rate limited"})["ok"])
         res = svc.import_user_repos("octocat", fetcher=lambda url: [

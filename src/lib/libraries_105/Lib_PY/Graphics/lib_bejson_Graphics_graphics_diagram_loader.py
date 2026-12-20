@@ -18,14 +18,17 @@ Release_Version: 320
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 import os
 import sys
-import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
 _HERE = Path(__file__).resolve().parent
 for _fam in ('Core', 'Taxonomies', 'Tax_Scaffolds', 'Canvas', 'Graphics'):
@@ -33,10 +36,7 @@ for _fam in ('Core', 'Taxonomies', 'Tax_Scaffolds', 'Canvas', 'Graphics'):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
-from lib_bejson_Graphics_graphics_schemas import (
-    build_field_map_105,
-    create_row_per_frame_animation_105a,
-)
+from lib_bejson_Graphics_graphics_schemas import create_row_per_frame_animation_105a
 
 logger = logging.getLogger("lib_bejson_Graphics_graphics_diagram_loader")
 VERSION = "1.0.0"

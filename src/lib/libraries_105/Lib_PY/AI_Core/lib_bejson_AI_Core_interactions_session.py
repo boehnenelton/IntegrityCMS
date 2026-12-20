@@ -326,7 +326,7 @@ class InteractionsSessionCoordinator:
 
         if prev_id:
             prepared["previous_interaction_id"] = prev_id
-        elif is_v3_doc and not str(prepared.get("system_instruction") or "").strip():
+        if is_v3_doc and not str(prepared.get("system_instruction") or "").strip():
             prepared["system_instruction"] = ai_profile_ext_compile_instruction(
                 candidate_doc,
                 author_override=prepared.get("author_override"),

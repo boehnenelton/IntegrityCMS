@@ -1,3 +1,4 @@
+from typing import Any
 #!/usr/bin/env python3
 """
 Name:           Scaffold_Admin_Entry.py
@@ -52,14 +53,14 @@ def create_scaffold_admin_application() -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 
     @app.before_request
-    def reject_cross_origin_writes():
+    def reject_cross_origin_writes() -> Any:
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("Origin")
             if origin and urlparse(origin).netloc != request.host:
                 abort(403)
 
     @app.after_request
-    def add_security_headers(response):
+    def add_security_headers(response: Any) -> Any:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -72,7 +73,7 @@ def create_scaffold_admin_application() -> Flask:
 
     return app
 
-def main():
+def main() -> None:
     import argparse
     parser = argparse.ArgumentParser(description="Taxonomy-Driven MTV Scaffolding Engine Admin Server")
     parser.add_argument("--port", type=int, default=5020, help="Port to bind (default: 5020)")

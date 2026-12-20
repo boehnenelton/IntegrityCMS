@@ -12,7 +12,10 @@ Routes:
 from __future__ import annotations
 
 import html
+import os
+import secrets
 import shutil
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from flask import Blueprint, current_app, jsonify, request
@@ -22,7 +25,7 @@ from src.lib import ensure_libraries_105
 ensure_libraries_105()
 from lib_bejson_EBook_orchestrator import orchestrate_ebook_compilation
 
-from src.domain.dom_security import safe_int, sanitize_slug
+from src.domain.dom_security import is_published_status, safe_int, sanitize_slug
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_documents import (
     ALLOWED_DOC_FORMATS,
@@ -41,6 +44,7 @@ from src.services.svc_documents import (
     validate_parent_doc,
 )
 from src.services.svc_entity_crud import EntityCRUDService
+from src.services.svc_projects import ProjectService
 from src.services.svc_lifecycle import acquire_operation_lock, get_dashboard_summary
 from src.web.ui_components import redirect_with_flash, render_select_options
 
@@ -230,7 +234,7 @@ def _extract_doc_submission(
         doc_format = "markdown"
     status = (request.form.get("doc_status") or existing_rec.get("doc_status") or "published").strip().lower()
     if status not in ALLOWED_DOC_STATUSES:
-        status = "published"
+        raise ValueError(f"Invalid document status: {status!r}")
     cat_uuid = _validate_doc_category(crud, request.form.get("doc_cat_uuid_fk", ""))
     parent_uuid = validate_parent_doc(
         crud,
@@ -269,7 +273,7 @@ def _extract_doc_submission(
 
 
 @bp_docs.route("/docs-admin")
-def docs_index():
+def docs_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     docs = sorted(
@@ -313,7 +317,7 @@ def docs_index():
 
 
 @bp_docs.route("/docs-admin/new", methods=["GET", "POST"])
-def docs_new():
+def docs_new() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
@@ -346,7 +350,7 @@ def docs_new():
 
 
 @bp_docs.route("/docs-admin/edit/<record_uuid>", methods=["GET", "POST"])
-def docs_edit(record_uuid: str):
+def docs_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     rec = crud.get_record("DocumentRecord", record_uuid)
@@ -396,7 +400,7 @@ def docs_edit(record_uuid: str):
 
 
 @bp_docs.route("/docs-admin/delete/<record_uuid>", methods=["POST"])
-def docs_delete(record_uuid: str):
+def docs_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     rec = crud.get_record("DocumentRecord", record_uuid)
@@ -404,12 +408,41 @@ def docs_delete(record_uuid: str):
         return redirect_with_flash("/docs-admin", "Document not found.", "err")
     old_asset_fk = rec.get("doc_asset_fk")
     crud.delete_record("DocumentRecord", record_uuid)
+    ProjectService(paths).detach_deleted_document(record_uuid)
     cleanup_unused_doc_asset(paths, crud, old_asset_fk)
     return redirect_with_flash("/docs-admin", "Deleted document.")
 
 
+def _read_batch_doc_uploads(uploads: List[Any]) -> List[tuple[str, bytes]]:
+    file_pairs: List[tuple[str, bytes]] = []
+    running_bytes = 0
+    for item in uploads:
+        chunk = item.read(MAX_SINGLE_DOC_BYTES + 1)
+        running_bytes += len(chunk)
+        if running_bytes > MAX_BATCH_DOC_BYTES:
+            raise ValueError("Batch upload exceeds cumulative 25.0 MB limit.")
+        file_pairs.append((item.filename, chunk))
+    return file_pairs
+
+
+def _render_batch_import_report(summary: Dict[str, Any]) -> str:
+    result_rows = []
+    for entry in summary["results"]:
+        status_cell = (
+            f"<code>{html.escape(entry['doc_format'].upper())}</code>"
+            if entry["ok"]
+            else f"Error: {html.escape(entry['error'])}"
+        )
+        title_cell = html.escape(entry.get("doc_title") or "-")
+        result_rows.append(f"<tr><td>{html.escape(entry['filename'])}</td><td>{title_cell}</td><td>{status_cell}</td></tr>")
+    return (
+        f'<div class="card"><h3>Import Results ({summary["imported_count"]} imported, {summary["failed_count"]} failed)</h3>'
+        f'{render_scroll_table(["File", "Title", "Result"], "".join(result_rows))}</div>'
+    )
+
+
 @bp_docs.route("/docs-admin/batch-import", methods=["GET", "POST"])
-def docs_batch_import():
+def docs_batch_import() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     report_html = ""
@@ -423,14 +456,7 @@ def docs_batch_import():
         if len(uploads) > MAX_BATCH_DOC_FILES:
             return redirect_with_flash("/docs-admin/batch-import", f"Maximum {MAX_BATCH_DOC_FILES} files per batch.", "err")
         try:
-            file_pairs = []
-            running_bytes = 0
-            for item in uploads:
-                chunk = item.read(MAX_SINGLE_DOC_BYTES + 1)
-                running_bytes += len(chunk)
-                if running_bytes > MAX_BATCH_DOC_BYTES:
-                    raise ValueError("Batch upload exceeds cumulative 25.0 MB limit.")
-                file_pairs.append((item.filename, chunk))
+            file_pairs = _read_batch_doc_uploads(uploads)
             summary = batch_ingest_documents(
                 paths,
                 file_pairs,
@@ -439,19 +465,11 @@ def docs_batch_import():
                 spec_author=request.form.get("spec_author", "").strip(),
                 spec_release_ver=request.form.get("spec_release_ver", "").strip(),
             )
-            result_rows = []
-            for entry in summary["results"]:
-                status_cell = f"<code>{html.escape(entry['doc_format'].upper())}</code>" if entry["ok"] else f"Error: {html.escape(entry['error'])}"
-                title_cell = html.escape(entry.get("doc_title") or "-")
-                result_rows.append(f"<tr><td>{html.escape(entry['filename'])}</td><td>{title_cell}</td><td>{status_cell}</td></tr>")
-            report_html = (
-                f'<div class="card"><h3>Import Results ({summary["imported_count"]} imported, {summary["failed_count"]} failed)</h3>'
-                f'{render_scroll_table(["File", "Title", "Result"], "".join(result_rows))}</div>'
-            )
-            flash_msg = f"Batch import finished: {summary['imported_count']} imported, {summary['failed_count']} failed."
-            flash_level = "info" if summary["failed_count"] == 0 else "err"
         except ValueError as exc:
             return redirect_with_flash("/docs-admin/batch-import", str(exc), "err")
+        report_html = _render_batch_import_report(summary)
+        flash_msg = f"Batch import finished: {summary['imported_count']} imported, {summary['failed_count']} failed."
+        flash_level = "info" if summary["failed_count"] == 0 else "err"
 
     cat_opts = _doc_category_options(crud)
     status_opts = render_select_options(_DOC_STATUS_CHOICES, selected_value="published")
@@ -478,20 +496,20 @@ def docs_batch_import():
 
 
 @bp_docs.route("/docs-admin/ebook/build", methods=["POST"])
-def docs_ebook_build():
+def docs_ebook_build() -> Any:
     paths = current_app.config["CMS_PATHS"]
     with acquire_operation_lock(paths, "ebook_build"):
         crud = EntityCRUDService(paths)
         site_config = crud.get_site_config_map()
         docs = [
             row for row in crud.list_records("DocumentRecord")
-            if (row.get("doc_status") or "published") == "published"
+            if is_published_status(row.get("doc_status"))
         ]
         if not docs:
             return jsonify({"ok": False, "error": "No published documents available to compile."}), 400
         assets_by_uuid = {row["record_uuid"]: row for row in crud.list_records("MediaAsset")}
 
-        md_stage = paths.tmp_dir / "ebook_md_stage"
+        md_stage = paths.ebook_stage_dir
         if md_stage.exists():
             shutil.rmtree(md_stage)
         md_stage.mkdir(parents=True, exist_ok=True)
@@ -505,15 +523,38 @@ def docs_ebook_build():
             md_file.write_text(f"# {doc.get('doc_title') or slug}\n\n{chapter_md}\n", encoding="utf-8")
             md_files.append(str(md_file))
 
-        ebook_root = paths.builds_dir / "ebook_compiled"
-        ebook_root.mkdir(parents=True, exist_ok=True)
-        orchestrate_ebook_compilation(
-            markdown_files=md_files,
-            ebook_root_dir=str(ebook_root),
-            taxonomy="documentation",
-            portal_title=site_config.get("site_title", "IntegrityCMS"),
-            portal_subtitle="Compiled E-Book Compendium",
-            theme=site_config.get("active_theme", "dark"),
-            move_legacy_files=False,
-        )
+        ebook_root = paths.ebook_compiled_dir
+        ebook_root.parent.mkdir(parents=True, exist_ok=True)
+        token = secrets.token_hex(4)
+        ebook_stage = ebook_root.parent / f".ebook_stage_{token}"
+        ebook_prev = ebook_root.parent / f".ebook_prev_{token}"
+        ebook_stage.mkdir(parents=True, exist_ok=True)
+        try:
+            orchestrate_ebook_compilation(
+                markdown_files=md_files,
+                ebook_root_dir=str(ebook_stage),
+                taxonomy="documentation",
+                portal_title=site_config.get("site_title", "IntegrityCMS"),
+                portal_subtitle="Compiled E-Book Compendium",
+                theme=site_config.get("active_theme", "dark"),
+                move_legacy_files=False,
+            )
+            _swap_directory_atomic(ebook_stage, ebook_root, ebook_prev)
+        except Exception:
+            shutil.rmtree(ebook_stage, ignore_errors=True)
+            raise
         return jsonify({"ok": True, "ebook_root": "build/ebook_compiled", "chapter_count": len(md_files)})
+
+
+def _swap_directory_atomic(stage_dir: Path, target_dir: Path, prev_dir: Path) -> None:
+    had_existing = target_dir.exists()
+    if had_existing:
+        os.replace(target_dir, prev_dir)
+    try:
+        os.replace(stage_dir, target_dir)
+    except Exception:
+        if had_existing and prev_dir.exists() and not target_dir.exists():
+            os.replace(prev_dir, target_dir)
+        raise
+    if prev_dir.exists():
+        shutil.rmtree(prev_dir, ignore_errors=True)

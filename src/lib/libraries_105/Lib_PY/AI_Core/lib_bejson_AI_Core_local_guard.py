@@ -36,12 +36,16 @@ import os
 import re
 import socket
 import ssl
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    Optional,
+    Tuple,
+)
 
 VERSION = "1.0.0"
 _LOGGER_INSTANCE = logging.getLogger("lib_bejson_AI_Core_local_guard")
@@ -261,7 +265,7 @@ class _RedirectGuard(urllib.request.HTTPRedirectHandler):
         super().__init__()
         self._allow_private = allow_private
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # type: ignore[override]
         absolute_url = urllib.parse.urljoin(req.full_url, newurl)
         try:
             validate_fetch_url(absolute_url, allow_private=self._allow_private)
@@ -275,11 +279,11 @@ def _build_guarded_opener(allow_private: bool) -> urllib.request.OpenerDirector:
     tls_context = ssl.create_default_context()
 
     class _HTTP(urllib.request.HTTPHandler):
-        def http_open(self, req):  # type: ignore[override]
+        def http_open(self, req: Any) -> Any:  # type: ignore[override]
             return self.do_open(plain_connection_class, req)
 
     class _HTTPS(urllib.request.HTTPSHandler):
-        def https_open(self, req):  # type: ignore[override]
+        def https_open(self, req: Any) -> Any:  # type: ignore[override]
             return self.do_open(tls_connection_class, req, context=tls_context)
 
     return urllib.request.build_opener(
@@ -394,17 +398,52 @@ def safe_child_path(base_dir: Any, filename: str) -> Path:
 DEFAULT_LOG_MAX_BYTES = 2_000_000
 
 
+import threading as _lg_threading
+
+_APPEND_LOG_LOCK_GUARD = _lg_threading.Lock()
+_APPEND_LOG_LOCKS: Dict[str, _lg_threading.Lock] = {}
+
+def _get_append_log_lock(key: str) -> _lg_threading.Lock:
+    with _APPEND_LOG_LOCK_GUARD:
+        lk = _APPEND_LOG_LOCKS.get(key)
+        if lk is None:
+            lk = _lg_threading.Lock()
+            _APPEND_LOG_LOCKS[key] = lk
+        return lk
+
 def append_capped_log(log_path: Any, line_text: str, *, max_bytes: int = DEFAULT_LOG_MAX_BYTES) -> None:
-    """Append one line; rotate to '<name>.1' at max_bytes. New files are created 0600 where the filesystem allows."""
+    """Append one line; rotate to '<name>.1' at max_bytes under thread + file lock."""
     target_path = Path(log_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if target_path.exists() and target_path.stat().st_size >= max_bytes:
-            os.replace(target_path, target_path.with_name(target_path.name + ".1"))
-    except OSError as exc:
-        _LOGGER_INSTANCE.warning("Log rotation failed for %s: %s", target_path, exc)
-    file_descriptor = os.open(str(target_path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    try:
-        os.write(file_descriptor, (line_text.rstrip("\n") + "\n").encode("utf-8", errors="replace"))
-    finally:
-        os.close(file_descriptor)
+    lock_path = target_path.with_name(target_path.name + ".rotatelock")
+    payload = (line_text.rstrip("\n") + "\n").encode("utf-8", errors="replace")
+    with _get_append_log_lock(str(target_path.resolve())):
+        lock_fd = None
+        try:
+            lock_fd = os.open(str(lock_path), os.O_WRONLY | os.O_CREAT, 0o600)
+            try:
+                import fcntl
+                fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            except (ImportError, OSError):
+                pass
+            try:
+                if target_path.exists() and target_path.stat().st_size >= max_bytes:
+                    os.replace(target_path, target_path.with_name(target_path.name + ".1"))
+            except OSError as exc:
+                _LOGGER_INSTANCE.warning("Log rotation failed for %s: %s", target_path, exc)
+            file_descriptor = os.open(str(target_path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                os.write(file_descriptor, payload)
+            finally:
+                os.close(file_descriptor)
+        finally:
+            if lock_fd is not None:
+                try:
+                    import fcntl
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                except (ImportError, OSError):
+                    pass
+                try:
+                    os.close(lock_fd)
+                except OSError:
+                    pass

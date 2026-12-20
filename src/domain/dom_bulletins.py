@@ -18,6 +18,7 @@ import math
 from typing import Any, Dict, List, Tuple
 
 from src.domain.dom_card_renderer import format_pacific_date, format_pacific_display_date
+from src.domain.dom_routes import editorial_page_route
 from src.domain.dom_security import escape_user_text, sanitize_slug
 from src.domain.dom_token_engine import render_template
 
@@ -134,9 +135,11 @@ def render_featured_posts_list(
     rows: List[str] = []
     for page_record in featured_pages:
         cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
-        prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
         page_slug = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
-        href = escape_user_text(f"{rel_prefix}{prefix_dir}/{cat_slug}/{page_slug}/index.html", quote=True)
+        href = escape_user_text(
+            editorial_page_route(page_record.get("page_type") or "blog", cat_slug, page_slug, rel_prefix=rel_prefix),
+            quote=True,
+        )
         title = escape_user_text(page_record.get("page_title") or "Untitled")
         author_name = build_ctx.author_name(page_record.get("page_author_uuid_fk"))
         raw_ts = page_record.get("page_updated_at") or page_record.get("page_created_at") or ""

@@ -20,6 +20,7 @@ from src.services.svc_media import MediaService, thumbnail_filename
 
 EXPECTED_ROUTES = {
     "bp_dashboard.py": ["/", "/nav", "/social", "/ads"],
+    "bp_widgets.py": ["/widgets", "/widgets/<widget_key>", "/widgets/<widget_key>/save", "/widgets/slots/save"],
     "bp_archetypes.py": ["/blueprints", "/blueprints/<arch_id>/toggle", "/blueprints/custom/new"],
     "bp_bulletins.py": ["/bulletins", "/bulletins/new", "/bulletins/edit/<record_uuid>", "/bulletins/delete/<record_uuid>"],
     "bp_editorial.py": [
@@ -48,6 +49,9 @@ EXPECTED_ROUTES = {
         "/projects/new",
         "/projects/edit/<record_uuid>",
         "/projects/delete/<record_uuid>",
+        "/projects/<record_uuid>/media/upload",
+        "/projects/<record_uuid>/media/delete/<filename>",
+        "/projects/media/<project_slug>/<filename>",
         "/projects/<record_uuid>/pages/new",
         "/projects/<record_uuid>/pages/<sub_slug>/edit",
         "/projects/<record_uuid>/pages/<sub_slug>/delete",
@@ -59,6 +63,7 @@ EXPECTED_ROUTES = {
         "/media",
         "/media/list.json",
         "/media/upload",
+        "/media/register-url",
         "/media/delete/<asset_uuid>",
         "/media/toggle-keep/<asset_uuid>",
         "/media/replace/<theme_key>",

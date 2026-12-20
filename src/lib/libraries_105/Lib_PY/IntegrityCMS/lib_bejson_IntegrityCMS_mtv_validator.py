@@ -14,10 +14,9 @@ from __future__ import annotations
 
 import os
 import sys
-import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +31,7 @@ for sibling_family_folder_name in ("Core", "CMS", "Taxonomies", "Tax_Scaffolds",
 
 import lib_bejson_IntegrityCMS_mtv_core as mtv_core
 from lib_bejson_Core_bejson_core import bejson_core_load_file, bejson_core_get_field_map
-from lib_bejson_Core_mfdb_validator import mfdb_validator_validate_manifest, mfdb_validator_check_referential_integrity
+from lib_bejson_Core_mfdb_validator import mfdb_validator_check_referential_integrity
 
 
 def validate_mtv_project_scaffold(project_root_directory_path: Path) -> Dict[str, Any]:

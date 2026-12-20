@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import logging
 import json
+import time
 import sys
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 _CURRENT_MODULE_DIR = Path(__file__).resolve().parent
 if str(_CURRENT_MODULE_DIR) not in sys.path:
@@ -101,20 +102,36 @@ def Query_Live_Gemini_Models(gemini_api_key_secret: str, timeout_seconds_metric:
         url=models_endpoint_url_str,
         headers={"x-goog-api-key": gemini_api_key_secret},
     )
-    try:
-        with urllib.request.urlopen(api_request_object, timeout=timeout_seconds_metric) as http_network_response:
-            response_json_payload = json.loads(http_network_response.read().decode("utf-8"))
-            live_supported_models_list: List[str] = []
-            for candidate_model_entry in response_json_payload.get("models", []):
-                supported_generation_methods = candidate_model_entry.get("supportedGenerationMethods", [])
-                if "generateContent" in supported_generation_methods:
-                    raw_model_name_str = str(candidate_model_entry.get("name", ""))
-                    if raw_model_name_str.startswith("models/"):
-                        raw_model_name_str = raw_model_name_str[len("models/"):]
-                    live_supported_models_list.append(raw_model_name_str)
-            return live_supported_models_list
-    except Exception as exc:
-        raise AIException(
-            ERR_AI_PROVIDER_ERROR,
-            f"Failed to query live Gemini models list: {redact_provider_error_text(exc)}",
-        ) from exc
+    last_exc: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(api_request_object, timeout=timeout_seconds_metric) as http_network_response:
+                response_json_payload = json.loads(http_network_response.read().decode("utf-8"))
+                live_supported_models_list: List[str] = []
+                for candidate_model_entry in response_json_payload.get("models", []):
+                    supported_generation_methods = candidate_model_entry.get("supportedGenerationMethods", [])
+                    if "generateContent" in supported_generation_methods:
+                        raw_model_name_str = str(candidate_model_entry.get("name", ""))
+                        if raw_model_name_str.startswith("models/"):
+                            raw_model_name_str = raw_model_name_str[len("models/"):]
+                        live_supported_models_list.append(raw_model_name_str)
+                return live_supported_models_list
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                continue
+            break
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                continue
+            break
+        except Exception as exc:
+            last_exc = exc
+            break
+    raise AIException(
+        ERR_AI_PROVIDER_ERROR,
+        f"Failed to query live Gemini models list: {redact_provider_error_text(last_exc)}",
+    ) from last_exc

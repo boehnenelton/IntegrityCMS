@@ -1,11 +1,11 @@
 # IntegrityCMS
 
-IntegrityCMS is a multi-site static site generator and local web content management system built on Python 3.10+, Flask, and BEJSON 105 / MFDB v1.40 multi-file databases. It manages up to ten isolated site slots (five internal, five external), compiles five content archetypes through a deterministic eight-stage static build pipeline, and ships with a unified mobile-first admin interface alongside a Flask-free headless CLI.
+IntegrityCMS is a multi-site static site generator and local web content management system built on Python 3.10+, Flask, and BEJSON 105 / MFDB v1.40 multi-file databases. It manages up to ten isolated site slots (five internal, five external), compiles five content archetypes plus short-form bulletins through a deterministic eight-stage static build pipeline, and ships with a unified mobile-first admin interface alongside a Flask-free headless CLI.
 
-![Version](https://img.shields.io/badge/version-484-000000?style=flat-square)
-![Package](https://img.shields.io/badge/package-PKG151-DE2626?style=flat-square)
+![Version](https://img.shields.io/badge/version-498-000000?style=flat-square)
+![Package](https://img.shields.io/badge/package-PKG165-DE2626?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.10%2B-000000?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-220%20passing-000000?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-300%20discovered-000000?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-DE2626?style=flat-square)
 
 ---
@@ -15,6 +15,7 @@ IntegrityCMS is a multi-site static site generator and local web content managem
 - [Prerequisites & Environment Setup](#prerequisites--environment-setup)
 - [Installation & Quick Start](#installation--quick-start)
 - [Core Features & Content Workflows](#core-features--content-workflows)
+- [Visual Interface Tour](#visual-interface-tour)
 - [Six-Tier Layered Architecture](#six-tier-layered-architecture)
 - [Repository Directory Layout](#repository-directory-layout)
 - [Storage & MFDB v1.40 Schema Topology](#storage--mfdb-v140-schema-topology)
@@ -35,12 +36,12 @@ IntegrityCMS is a multi-site static site generator and local web content managem
 
 | Component | Requirement | Notes |
 | --- | --- | --- |
-| Python | `3.10+` | Tested on Python 3.10–3.14; set `PYTHONDONTWRITEBYTECODE=1` to keep trees clean |
-| Flask / Werkzeug | `3.x` | Required for `cms_run.py` admin UI; not required by `cms_cli.py` |
-| Pillow (`PIL`) | `10.x+` | Used for media upload validation, SHA-256 deduplication, and thumbnail generation |
-| Markdown (`markdown`) | `3.5+` | Renders editorial Markdown bodies to sanitized HTML (see `requirements.txt`) |
+| Python | `3.10+` | Set `PYTHONDONTWRITEBYTECODE=1` to avoid bytecode caches |
+| Flask / Werkzeug | `>=3.0,<4.0` | Required for `cms_run.py` admin UI; not required by `cms_cli.py` |
+| Markdown (`markdown`) | `>=3.5,<4.0` | Renders editorial and documentation Markdown bodies to sanitized HTML |
+| Pillow (`PIL`) | `>=10.0,<12.0` | Validates media uploads, converts favicons, and generates thumbnails |
 | Bundled BEJSON 105 Core | Included under `src/lib/` | Self-contained local bundle (BEJSON 105SF, MFDB v1.40, `scaffold_fluff_linter`) |
-| Playwright (Optional) | `termux-playwright` or Playwright | Only required to execute the browser E2E test module (`tests/test_playwright_e2e.py`) |
+| Playwright (Optional) | `termux-playwright` or Playwright | Only required for browser E2E tests (`tests/test_playwright_e2e.py`) |
 | Wrangler CLI (Optional) | `npx wrangler` | Only required for live Cloudflare Pages deployment (`--dry-run` works offline) |
 
 ### Environment Variables
@@ -51,8 +52,14 @@ All external secrets are referenced via `ENV:<VAR_NAME>` pointers and resolved a
 # Required ONLY when binding cms_run.py to a non-loopback host (e.g. 0.0.0.0)
 export INTEGRITY_CMS_ADMIN_TOKEN="replace-with-high-entropy-token"
 
-# Optional custom Flask session signing secret (auto-generated per boot if omitted)
+# Optional comma-separated Host header allowlist for wildcard binds
+export INTEGRITY_CMS_TRUSTED_HOSTS="192.168.1.50,cms.local"
+
+# Optional custom Flask session signing secret (auto-persisted if omitted)
 export MTV_SCAFFOLD_SECRET_KEY="replace-with-64-hex-chars"
+
+# Optional HTTPS-only cookie flag when served behind TLS
+export INTEGRITY_CMS_SECURE_COOKIES="true"
 
 # Required ONLY when deploying to Cloudflare Pages via cms_cli.py deploy or /publish/cloudflare
 export CLOUDFLARE_API_TOKEN="replace-with-cloudflare-pages-token"
@@ -64,16 +71,22 @@ export CLOUDFLARE_API_TOKEN="replace-with-cloudflare-pages-token"
 
 IntegrityCMS is self-contained and anchors all relative paths to the repository root (`$PROJECT_ROOT`).
 
-### 1. Launch the Unified Admin Interface
+### 1. Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Launch the Unified Admin Interface
 
 ```bash
 cd "$PROJECT_ROOT"
 PYTHONDONTWRITEBYTECODE=1 python3 cms_run.py
 ```
 
-By default, the admin server binds to `http://127.0.0.1:5001`. On first launch, `SiteRegistryService.bootstrap_registry()` automatically initializes `storage/site_registry/105a.mfdb.bejson`, seeds the fixed 5+5 slot table, bootstraps `storage/internal1/data/site_master/105a.mfdb.bejson`, and verifies referential integrity.
+By default, the admin server binds to `http://127.0.0.1:5001`. On first launch, `SiteRegistryService.bootstrap_registry()` initializes `storage/site_registry/105a.mfdb.bejson`, seeds the fixed 5+5 slot table, bootstraps `storage/internal1/data/site_master/105a.mfdb.bejson`, and runs referential integrity verification.
 
-### 2. Run a Static Build & Local Preview from the CLI
+### 3. Run a Static Build & Local Preview from the CLI
 
 ```bash
 # Run the deterministic 8-stage static build on the active site slot
@@ -83,49 +96,87 @@ PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py build
 PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py preview --host 127.0.0.1 --port 8000
 ```
 
-### 3. Target a Specific Site Slot
+### 4. Target a Specific Site Slot or Lint Templates
 
 ```bash
-# Build internal slot 2 without switching the global active slot
-PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py --site internal2 build
+# Initialize and build internal slot 2 without switching the active slot
+PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py --site internal2 build --init
 
 # Lint the active theme pack templates for structural or placeholder violations
 PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py lint
+
+# Perform headless CRUD without starting Flask
+PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py pages list
+PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py docs list
+PYTHONDONTWRITEBYTECODE=1 python3 cms_cli.py media audit
 ```
 
 ---
 
 ## Core Features & Content Workflows
 
-1. **Five Modular Content Archetypes**:
-   - **Editorial** (`bp_editorial.py`, `EditorialRenderer`): Articles, pages, hierarchical categories with cycle detection, author profiles, draft/published lifecycle, duplication, and Markdown-to-HTML conversion.
-   - **Documentation** (`bp_docs.py`, `DocumentRenderer`): Hierarchical technical specifications, ordered tables of contents, specification metadata, and consolidated e-book compilation.
-   - **Portfolio** (`bp_portfolio.py`, `PortfolioRenderer`): Project showcases with tech stacks, eras, GitHub repository import, and repository metadata synchronization.
+1. **Five Modular Content Archetypes & Short Bulletins**:
+   - **Editorial** (`bp_editorial.py`, `bp_editorial_categories.py`, `EditorialRenderer`): Articles, blog posts, static pages, protected `Uncategorized` default category, hierarchical taxonomy categories with cycle detection, author profiles, draft/published lifecycle, duplication, Markdown-to-HTML conversion, and batch `.html`/`.htm` ingestion (`/editorial/import-html`).
+   - **Documentation** (`bp_docs.py`, `DocumentRenderer`): Multi-format technical documents (`markdown`, `pdf`, `html`, `text`, `bejson`, `json`, `external`), radio-toggled local upload vs external URL linking, parent-child TOC hierarchy with cycle protection, specification metadata panels, batch multi-document upload (`/docs-admin/batch-import`), and consolidated e-book compilation.
+   - **Portfolio** (`bp_portfolio.py`, `PortfolioRenderer`): Project showcase hubs with top sub-tab navigation (`Overview`, `Sub-Pages`, `Resources`, `Posts`), standalone sub-pages, per-project media galleries, linked editorial posts, and non-clobbering GitHub repository import and synchronization.
    - **Video Hub** (`bp_video_hub.py`, `VideoHubRenderer`): External video catalog with HTTPS embed enforcement and ordered playlists.
-   - **Standalone Apps** (`bp_apps.py`, `AppsRenderer`): Self-contained HTML5/JS application ZIP uploads with atomic staging, entry-file verification, and sandboxed output under `standalone_apps/`.
-2. **Multi-Site 5+5 Slotted Storage**:
+   - **Standalone Apps** (`bp_apps.py`, `AppsRenderer`): Self-contained HTML5/JS application ZIP uploads with atomic staging, auto-flattening, case-collision rejection, entry-file verification, and sandboxed output under `standalone_apps/`.
+   - **Bulletins** (`bp_bulletins.py`, `dom_bulletins.py`): Short-form site updates (up to 280 characters) displayed in a compact collapsible homepage component with a paginated `/bulletins/` archive and permalinks.
+2. **Home Page Editor & Reusable Widgets**:
+   - **Home Page Editor** (`bp_home_editor.py`, `dom_home_widgets.py`): Configure the top `8x3` widget zone (e.g., Bulletins Compact Collapsible Feed), custom homepage HTML / published article section (`Zone 1B`), mid-row CTA cards, and featured posts ordering.
+   - **Reusable Widgets** (`bp_widgets.py`, `dom_widgets.py`): Configure reusable slim post/page bars once and assign them to slots (`post_below`, `page_below`) with strict URL and HTML sanitization.
+3. **Multi-Site 5+5 Slotted Storage & Slot Snapshots**:
    - Manage five internal slots (`internal1`..`internal5`) under `storage/` and five external slots (`external1`..`external5`) under a validated user-defined external directory.
-   - Switch active slots atomically under operation locks, rename slot labels, and run scoped factory resets without affecting other slots or the site registry.
-3. **Checkbox-Gated Taxonomy Inclusion**:
-   - Enable or disable individual archetypes (`editorial`, `documentation`, `portfolio`, `video_hub`, `apps`) from `/build-config`. Disabled taxonomies are excluded from static builds, home navigation pills, RSS/JSON feeds, and standalone app copying without deleting stored database records.
-4. **Unified Theme Bundles**:
-   - Stylesheets and HTML templates live together in `resources/themes/<pack_name>/{styles,templates}` with per-taxonomy skeleton subfolders (`skeletons/<taxonomy>/{feed,page}.html`).
-5. **Cloudflare Pages Deployment**:
-   - Publish compiled static artifacts from the active slot's `build/` directory directly to Cloudflare Pages via `cms_cli.py deploy` or `/publish/cloudflare`.
+   - Export and restore per-slot MFDB snapshots (`svc_snapshot.py`) as `.105a.bejson` or streamed ZIP packages with SHA-256 verification, Zip-Slip/symlink guards, pre-swap `deep_verify()`, and automatic rollback.
+4. **Domain-Separated Media Library**:
+   - Organizes uploaded assets under `assets/<domain>/<filename>` (`branding`, `seo`, `site`, `content`, `theme`, `download`) with SHA-256 deduplication, magic-byte inspection, favicon ICO conversion (`/system/favicon`), retention toggles (`keep_unused`), external media URL registration, and orphan/missing-file auditing.
+5. **Checkbox-Gated Taxonomy Inclusion & Unified Theme Bundles**:
+   - Enable or disable individual archetypes from `/build-config` to exclude their pages, navigation pills, feeds, and standalone apps from static builds without deleting stored records.
+   - Package CSS stylesheets and HTML templates together under `resources/themes/<pack_name>/{styles,templates}`.
+
+---
+
+## Visual Interface Tour
+
+All captures below were rendered via headless Chromium across Desktop (`1280x800`) and Mobile Portrait (`360x780`) viewports with zero horizontal overflow (`scrollWidth === innerWidth`), then aspect-ratio scaled to a maximum dimension of `420px`.
+
+![Admin Dashboard Desktop](images/01_admin_dashboard_desktop.png)
+*_Figure 1: IntegrityCMS Admin Dashboard (Desktop 1280x800) with sidebar slot switcher and entity KPI cards_*
+
+![Admin Editorial Manager Desktop](images/02_admin_editorial_desktop.png)
+*_Figure 2: Editorial Manager workspace (`/editorial`) for articles, pages, categories, authors, and batch HTML import_*
+
+![Admin Build Configuration Desktop](images/03_admin_build_config_desktop.png)
+*_Figure 3: Build Configuration (`/build-config`) with internal/external build modes, theme bundle selector, and taxonomy gates_*
+
+![Admin Home Page Editor Desktop](images/04_admin_home_editor_desktop.png)
+*_Figure 4: Home Page Editor (`/home-editor`) configuring Zone 1 top widget, Zone 1B custom HTML/article, and featured posts_*
+
+![Admin Dashboard Mobile](images/05_admin_dashboard_mobile.png)
+*_Figure 5: Admin Dashboard (Mobile Portrait 360x780) using hamburger drawer navigation and responsive two-column KPI grid_*
+
+![Public Static Portal Desktop](images/06_public_portal_desktop.png)
+*_Figure 6: Generated static portal (`index.html`, Desktop 1280x800) rendered in default dark mode with Bulletins, CTAs, and category filters_*
+
+![Public Static Portal Mobile](images/07_public_portal_mobile.png)
+*_Figure 7: Generated static portal (Mobile Portrait 360x780) with collapsed navigation drawer, stacked CTAs, and feed sort control_*
+
+![Public Editorial Feed Desktop](images/08_public_editorial_feed_desktop.png)
+*_Figure 8: Generated editorial feed (`/blog/index.html`, Desktop 1280x800) with breadcrumbs, category filter pills, and sort control_*
 
 ---
 
 ## Six-Tier Layered Architecture
 
-IntegrityCMS enforces a strict six-tier architecture verified by automated AST tests (`tests/test_phase6_hardening.py` and `tests/test_ast_code_quality.py`). No module below Tier 5 may import `flask`, allowing the entire database, rendering, and build stack to run headlessly.
+IntegrityCMS enforces a strict six-tier architecture verified by automated AST tests (`tests/test_phase6_hardening.py` and `tests/test_ast_code_quality.py`). No module below Tier 5 imports `flask` (aside from the explicit web shell helper `src/infra/inf_web_shell.py`), allowing the entire database, rendering, and build stack to run headlessly.
 
 ```mermaid
 flowchart TD
     T6["Tier 6: Entrypoints (cms_run.py, cms_cli.py, src/web/app.py)"]
-    T5["Tier 5: Web Blueprints (src/web/blueprints/bp_*.py)"]
-    T4["Tier 4: Application Services (src/services/svc_*.py)"]
-    T3["Tier 3: Domain Engines & Schemas (src/domain/dom_*.py)"]
-    T2["Tier 2: Infrastructure & Storage Gateways (src/infra/inf_*.py)"]
+    T5["Tier 5: Web Blueprints (15 CMS bp_*.py + 3 /mtv)"]
+    T4["Tier 4: Application Services (16 svc_*.py modules)"]
+    T3["Tier 3: Domain Engines & Schemas (12 dom_*.py modules)"]
+    T2["Tier 2: Infrastructure & Gateways (7 inf_*.py modules)"]
     T1["Tier 1: Bundled BEJSON 105 / MFDB v1.40 Core (src/lib/)"]
 
     T6 --> T5
@@ -137,16 +188,16 @@ flowchart TD
     T2 --> T1
 ```
 
-### Layer Responsibilities & Import Boundaries
+### Layer Responsibilities & Module Counts
 
-| Tier | Directory / Entrypoints | Responsibilities | Strict Boundary |
-| --- | --- | --- | --- |
-| **Tier 1** | `src/lib/` | Bundled BEJSON 105SF core, MFDB v1.40 engine, `ResilientPIDLock`, `scaffold_fluff_linter`, e-book & diagram helpers | Zero application imports |
-| **Tier 2** | `src/infra/` | `CMSPaths` path confinement, `DB105Gateway` CRUD/verify wrapper, `SecretVaultResolver`, Flask auth/CSRF/CSP shell helpers (`inf_web_shell.py`) | No business/build orchestration |
-| **Tier 3** | `src/domain/` | 16-entity `site_master` + 2-entity `site_registry` schemas, security sanitizers, token/theme/card/strategy renderers, SEO generators | Zero Flask imports; pure domain logic |
-| **Tier 4** | `src/services/` | Multi-site slot router, 8-stage static builder, entity CRUD, media/app pipelines, GitHub sync, Cloudflare deploy, preview server, 104 migration | Zero Flask imports; lock-guarded I/O |
-| **Tier 5** | `src/web/blueprints/` | 11 Flask blueprints exposing 62 admin routes and `/mtv` scaffold builder integration | Delegates all mutations to Tier 4 |
-| **Tier 6** | `cms_run.py`, `cms_cli.py`, `src/web/app.py` | Process bootstrap, non-loopback auth gate, app factory, CLI argument parsing and dispatch | Thin composition roots |
+| Tier | Directory / Entrypoints | Modules | Responsibilities | Strict Boundary |
+| --- | --- | ---: | --- | --- |
+| **Tier 1** | `src/lib/` | 8 vendored families | Bundled BEJSON 105SF core, MFDB v1.40 engine, `ResilientPIDLock`, `scaffold_fluff_linter`, e-book & graphics helpers | Zero application imports |
+| **Tier 2** | `src/infra/` | 7 | `CMSPaths` confinement, `DB105Gateway`, `inf_logging`, `SecretVaultResolver`, `inf_time` (UTC/Pacific), `inf_version`, `inf_web_shell` | No business/build orchestration |
+| **Tier 3** | `src/domain/` | 12 | 17-entity `site_master` + 2-entity `site_registry` schemas, security sanitizers, bulletins, projects, home/reusable widgets, strategy renderers, SEO/theme/token engines | Zero Flask imports; pure domain logic |
+| **Tier 4** | `src/services/` | 16 | Multi-site slot router, 8-stage static builder (`svc_site_builder`, `svc_build_assets`, `svc_build_feeds`), CRUD, CLI CRUD, documents, projects, media, apps, import, snapshot, GitHub, Cloudflare, preview server, lifecycle | Zero Flask imports; lock-guarded I/O |
+| **Tier 5** | `src/web/blueprints/` | 15 (+ 3 `/mtv`) | 15 CMS admin blueprints + 3 bundled `/mtv` scaffold blueprints (99 total routes including 4 app-level endpoints) | Delegates all mutations to Tier 4 |
+| **Tier 6** | `cms_run.py`, `cms_cli.py`, `src/web/app.py` | 3 | Process bootstrap, non-loopback auth gate, Flask app factory, CLI argument parsing and dispatch | Thin composition roots |
 
 ---
 
@@ -154,43 +205,44 @@ flowchart TD
 
 ```text
 .
+├── .beignore
 ├── .gitignore
 ├── .nomedia
-├── README.md                          # Architecture & operator reference
+├── README.md                          # Architecture, visual tour & operator reference
 ├── bejson_project.json                # Solid integer version & PKG# tracker + changelog
-├── cms_cli.py                         # Headless CLI (build, preview, deploy, reset, lint)
+├── cms_cli.py                         # Headless CLI (build, preview, deploy, reset, lint, pages, media, docs)
 ├── cms_run.py                         # Unified Flask Admin launcher (default 127.0.0.1:5001)
 ├── config.105a.bejson                 # Canonical BEJSON 105a runtime configuration table
-├── blueprints/                        # Declarative archetype blueprint manifests & starter schemas
-│   ├── documentation/
-│   ├── editorial/
-│   ├── portfolio/
-│   └── video_hub/
+├── requirements.txt                   # flask, markdown, Pillow
+├── blueprints/                        # Declarative archetype packs (documentation, editorial, portfolio, video_hub)
+├── images/                            # 420p aspect-ratio-scaled Playwright UI captures (8 PNG files)
 ├── resources/
+│   ├── scripts/                       # admin-shell.css, admin-shell.js, becss-site.js
 │   └── themes/
 │       └── default/
-│           ├── styles/                # framework_core_layout.css, components.css, dark.css, light.css
-│           └── templates/             # Root scaffold_*.html + skeletons/<taxonomy>/{feed,page}.html
+│           ├── styles/                # tokens.css, framework_core_layout.css, components.css, dark.css, light.css
+│           │   └── skeletons/         # 00_base_chrome.css .. 05_home_widgets.css
+│           └── templates/             # 14 root scaffold_*.html + skeletons/<taxonomy>/{feed,page}.html
 ├── src/
-│   ├── domain/                        # Tier 3: dom_schema_105, dom_security, dom_*_renderer, dom_*_engine
-│   ├── infra/                         # Tier 2: inf_paths, inf_db_105, inf_secrets, inf_web_shell
-│   ├── lib/                           # Tier 1: Bundled libraries_105 (BEJSON 105SF, MFDB v1.40, CMS)
-│   ├── services/                      # Tier 4: svc_site_registry, svc_site_builder, svc_entity_crud, ...
+│   ├── domain/                        # Tier 3: 12 dom_*.py modules
+│   ├── infra/                         # Tier 2: 7 inf_*.py modules
+│   ├── lib/                           # Tier 1: Bundled libraries_105 (8 families)
+│   ├── services/                      # Tier 4: 16 svc_*.py modules
 │   └── web/
 │       ├── app.py                     # Tier 6: Flask app factory & error handlers
-│       └── blueprints/                # Tier 5: 14 admin blueprints (bp_*.py)
+│       ├── ui_components.py           # Shared table, flash & content-negotiation helpers
+│       └── blueprints/                # Tier 5: 15 admin blueprints (bp_*.py)
 ├── storage/                           # Runtime data (auto-bootstrapped per slot)
-│   ├── site_registry/                 # MFDB v1.40 multi-site slot registry
-│   ├── internal1/                     # Default active internal slot ({data/, build/})
-│   └── internal2..5/                  # Additional internal slots
-└── tests/                             # 41 unittest modules (221 total tests)
+│   ├── exports/                       # Transient export staging
+│   └── tmp/                           # Logs & lock files
+└── tests/                             # 61 unittest modules (300 discovered test methods)
 ```
 
 ---
 
 ## Storage & MFDB v1.40 Schema Topology
 
-IntegrityCMS persists all structured data in **BEJSON 105 / MFDB v1.40** multi-file databases with UUIDv4 column-0 `record_uuid` keys, field-level UUID headers (`field_uuid`), O(1) field-map indexing, and enforced foreign-key referential integrity (`RESTRICT`, `CASCADE`, `SET_NULL`).
+IntegrityCMS persists all structured data in **BEJSON 105 / MFDB v1.40** multi-file databases with UUIDv4 column-0 `record_uuid` keys, immutable field-level UUID headers (`field_uuid`), O(1) field-map indexing, and enforced foreign-key referential integrity (`restrict`, `null`, `cascade`).
 
 ### Runtime Configuration (`config.105a.bejson`)
 
@@ -217,26 +269,27 @@ The root configuration file follows the canonical BEJSON 105a envelope:
 }
 ```
 
-### Site Master Entities (`site_master/105a.mfdb.bejson` — 16 Entities)
+### Site Master Entities (`site_master/105a.mfdb.bejson` — 17 Entities)
 
-| Entity | Fields | Primary Purpose |
-| --- | ---: | --- |
-| `SiteConfig` | 4 | Key-value site identity, theme, `base_url`, `robots_policy`, `theme_pack` |
-| `ArchetypeRegistry` | 5 | Enabled/disabled status, route prefix, and manifest path for each content taxonomy |
-| `MediaAsset` | 10 | SHA-256 deduplicated media metadata, dimensions/aspect ratio, MIME type, brand defaults |
-| `Category` | 8 | Hierarchical taxonomy categories (`cat_parent_uuid_fk`), ordering, and active status |
-| `AuthorProfile` | 5 | Author display name, bio, avatar asset FK, and serialized social links |
-| `NavLink` | 5 | Navigation links ordered by zone (`header`, `footer`, etc.) |
-| `SocialLink` | 4 | Ordered external social profile links |
-| `AdUnit` | 6 | Banner asset FK, target URL, placement zone, and active toggle |
-| `ExternalConfig` | 5 | External service settings using `ENV:<VAR>` pointer references |
-| `ProjectShowcase` | 12 | Portfolio items with era, tech stack, GitHub/demo URLs, and specification JSON |
-| `PageRecord` | 15 | Editorial articles/pages linking category, author, featured asset, project, and diagram FKs |
-| `DocumentRecord` | 10 | Documentation pages with format, TOC level/order, parent document FK, and status |
-| `SpecificationMetadata` | 6 | Version, relational ID, author, and release version attached to a `DocumentRecord` |
-| `ExternalMedia` | 10 | Video hub entries with type, HTTPS embed URL, duration, category FK, and thumbnail FK |
-| `MediaPlaylist` | 6 | Ordered playlists storing serialized lists of `ExternalMedia` UUIDs |
-| `StandaloneApp` | 7 | Uploaded HTML5 app metadata, slug, verified entry HTML file, and featured asset FK |
+| Entity | Primary Key | Fields | Primary Purpose |
+| --- | --- | ---: | --- |
+| `SiteConfig` | `sys_key` | 4 | Key-value site identity, theme, `base_url`, `robots_policy`, `theme_pack`, home layout & widget settings |
+| `ArchetypeRegistry` | `arch_id` | 5 | Enabled/disabled status, route prefix, and manifest path for each content taxonomy |
+| `MediaAsset` | `asset_uuid` | 16 | SHA-256 deduplicated assets with `asset_domain`, `asset_media_type`, `asset_role`, `asset_keep_unused`, associations, and brand defaults |
+| `Category` | `cat_uuid` | 8 | Hierarchical taxonomy categories (`cat_parent_uuid_fk`), ordering, and active toggle |
+| `AuthorProfile` | `author_uuid` | 5 | Author display name, bio, avatar asset FK, and serialized social/external links |
+| `NavLink` | `nav_uuid` | 5 | Navigation links ordered by zone (`header`, `footer`, etc.) |
+| `SocialLink` | `social_uuid` | 4 | Ordered external social profile links |
+| `AdUnit` | `ad_uuid` | 6 | Banner asset FK, target URL, placement zone, and active toggle |
+| `ExternalConfig` | `config_key` | 5 | External service settings using `ENV:<VAR>` pointer references |
+| `ProjectShowcase` | `project_uuid` | 12 | Portfolio items with era, tech stack, GitHub/demo URLs, and specification/sub-page metadata JSON |
+| `BulletinRecord` | `bulletin_uuid` | 7 | Short-form news bulletins (`<= 280` chars) with slug, title, body, status, and timestamps |
+| `PageRecord` | `page_uuid` | 16 | Editorial articles/pages linking category, author, featured asset, OG asset, project, and diagram FKs |
+| `DocumentRecord` | `doc_uuid` | 14 | Documentation entries with format, TOC level/order, parent FK, asset/URL reference, and status |
+| `SpecificationMetadata` | `spec_uuid` | 6 | Version, relational ID, author, and release version attached to a `DocumentRecord` |
+| `ExternalMedia` | `extmedia_uuid` | 10 | Video hub entries with type, HTTPS embed URL, duration, category FK, and thumbnail FK |
+| `MediaPlaylist` | `playlist_uuid` | 6 | Ordered playlists storing serialized lists of `ExternalMedia` UUIDs |
+| `StandaloneApp` | `app_uuid` | 7 | Uploaded HTML5 app metadata, slug, verified entry HTML file, and featured asset FK |
 
 ### Site Registry Entities (`site_registry/105a.mfdb.bejson` — 2 Entities)
 
@@ -247,7 +300,7 @@ The root configuration file follows the canonical BEJSON 105a envelope:
 
 ### Two-Tier Content Body Storage
 
-Large HTML and Markdown bodies for `PageRecord` and `DocumentRecord` are stored outside the tabular MFDB rows in per-slot content files (`data/content_bodies/<record_uuid>.html`), keeping MFDB entity tables compact while preserving atomic read/write round-trips through `EntityCRUDService`.
+Large HTML and Markdown bodies for `PageRecord` and `DocumentRecord` are stored outside the tabular MFDB rows in per-slot content files (`data/content_bodies/<record_uuid>.html`), keeping entity tables compact while preserving atomic read/write round-trips through `EntityCRUDService` and `DocumentService`.
 
 ---
 
@@ -255,51 +308,52 @@ Large HTML and Markdown bodies for `PageRecord` and `DocumentRecord` are stored 
 
 `SiteRegistryService` (`src/services/svc_site_registry.py`) routes all runtime operations across ten fixed slots:
 
-- **Internal Slots (`internal1`..`internal5`)**: Located under `storage/<slot_key>/{data,build}`.
-- **External Slots (`external1`..`external5`)**: Located under `<EXTERNAL_BUILD_ROOT>/<slot_key>/{data,build}` when external build mode is configured.
+- **Internal Slots (`internal1`..`internal5`)**: Stored under portable relative paths `storage/<slot_key>/{data,build}`.
+- **External Slots (`external1`..`external5`)**: Stored under `<EXTERNAL_BUILD_ROOT>/<slot_key>/{data,build}` when external build mode is configured.
 
 ```mermaid
 flowchart LR
     Boot["create_app() / cms_cli.py"] --> Reg["SiteRegistryService.bootstrap_registry()"]
     Reg --> Check{"Validate active slot & external_build_root"}
     Check -->|Valid & Writable| Active["Return Active Slot CMSPaths"]
-    Check -->|Forbidden Path / Unmounted / OSError| Rec["Fallback to internal1 + Set recovery_notice"]
+    Check -->|Forbidden / Unmounted / OSError| Rec["Fallback to internal1 + Set recovery_notice"]
     Rec --> Banner["Render Recovery Notice on /build-config"]
 ```
 
 ### Concurrency & Recovery Guarantees
 
-- **Operation Lock (`ResilientPIDLock`)**: Serializes builds, slot switches, and factory resets per slot; concurrent conflicting operations return HTTP `409 Conflict` (`OperationConflictError`).
+- **Operation Lock (`ResilientPIDLock`)**: Serializes builds, slot switches, snapshot restores, e-book builds, and factory resets per slot with self-healing stale lock detection; conflicting concurrent operations return HTTP `409 Conflict`.
 - **In-Process State Lock (`CMS_STATE_LOCK`)**: `threading.RLock()` attached to Flask `app.config` protects active slot rebinding (`CMS_PATHS`, `PREVIEW_MANAGER`, `MTV_OUTPUT_ROOT`) across request threads.
-- **Graceful Startup Recovery**: If an external build root is unmounted, read-only, or points to a disallowed system directory at boot, `bootstrap_registry()` and `resolve_startup_paths()` fall back cleanly to `internal1`, preserve `recovery_notice`, and surface a recovery banner on `/build-config`.
+- **Database Write Lock (`DB105Gateway.write_lock()`)**: Thread-local re-entrant locking guards multi-step MFDB read-modify-write sequences.
+- **Graceful Startup Recovery**: If an external build root is unmounted, read-only, or points to a disallowed system directory at boot, `resolve_startup_paths()` falls back cleanly to `internal1` and surfaces a recovery notice on `/build-config`.
 
 ---
 
 ## Deterministic 8-Stage Static Build Pipeline
 
-`StaticSiteBuilder.build()` (`src/services/svc_site_builder.py`) compiles the active slot under an exclusive `static_build` operation lock.
+`StaticSiteBuilder.build()` (`src/services/svc_site_builder.py`) compiles the active slot into an isolated staging directory under an exclusive `static_build` operation lock and atomically promotes it on success, delegating assets to `svc_build_assets.py` and secondary feeds to `svc_build_feeds.py`.
 
 ```mermaid
 flowchart LR
     S1["1. MFDB Deep Verify"] --> S2["2. Asset & Theme Materialization"]
     S2 --> S3["3. Snapshot Load"]
     S3 --> S4["4. Archetype Strategy Renderers"]
-    S4 --> S5["5. Portal Index, Categories & Feeds"]
+    S4 --> S5["5. Portal Index, Bulletins & Feeds"]
     S5 --> S6["6. Unreferenced Asset Pruning"]
     S6 --> S7["7. SEO & Syndication Emitters"]
-    S7 --> S8["8. Fluff & Unreplaced Token Lint"]
+    S7 --> S8["8. Secret Scrub & Fluff/Token Lint"]
 ```
 
-| Stage | Method | Behavior |
-| --- | --- | --- |
-| **Stage 1** | `_stage1_verify` | Runs `mfdb_core_deep_verify()` across all 16 `site_master` tables; aborts build immediately if any structural or FK error is detected. |
-| **Stage 2** | `_stage2_materialize_assets` | Cleans `build/` (unless `--incremental`), copies uploaded assets and brand defaults into `build/assets/`, compiles `style.css` via `dom_theme_engine.py`, and copies `standalone_apps/` when enabled. |
-| **Stage 3** | `_stage3_load_snapshot` | Loads an immutable in-memory snapshot of site config, enabled archetypes, categories, authors, pages, docs, projects, videos, playlists, apps, nav, social, and ad units. |
-| **Stage 4** | `_stage4_render_archetypes` | Invokes strategy renderers (`EditorialRenderer`, `DocumentRenderer`, `PortfolioRenderer`, `VideoHubRenderer`, `AppsRenderer`) with per-build template caching (`BuildContext.load_template()`). |
-| **Stage 5** | `_stage5_render_portal_and_feeds` | Emits the master portal index (`index.html`), paginated category feeds (12 items/page), author profiles, and `404.html`. |
-| **Stage 6** | `_stage6_prune_assets` | Scans emitted HTML for `assets/<filename>` references and deletes unreferenced media files from `build/assets/` (disable with `--no-prune`). |
-| **Stage 7** | `_stage7_emit_seo` | Generates `sitemap.xml`, `robots.txt`, `rss.xml`, and `feed.json` respecting disabled taxonomy gates. |
-| **Stage 8** | `_stage8_lint_outputs` | Runs `scaffold_fluff_linter.audit_template()` and `find_unreplaced_tokens()` on every emitted HTML file; returns `"ok": false` on any violation. |
+| Stage | Behavior |
+| --- | --- |
+| **Stage 1** | Runs `mfdb_core_deep_verify()` across all 17 `site_master` tables; aborts immediately on any structural or FK error. |
+| **Stage 2** | Materializes domain-separated assets (`assets/<domain>/`), favicon ICO, composed `style.css`, `_headers` CSP rules, and `standalone_apps/` (when enabled). |
+| **Stage 3** | Loads an immutable in-memory snapshot of site config, enabled archetypes, categories, authors, pages, docs, bulletins, projects, videos, playlists, apps, nav, social, and ad units. |
+| **Stage 4** | Invokes strategy renderers (`EditorialRenderer`, `DocumentRenderer`, `PortfolioRenderer`, `VideoHubRenderer`, `AppsRenderer`) with per-build template caching (`BuildContext.load_template()`). |
+| **Stage 5** | Emits the master portal index (`index.html`), `/bulletins/` archive & permalinks, paginated category feeds, author profile pages, image gallery/lightbox, and `404.html`. |
+| **Stage 6** | Scans emitted HTML for asset references and prunes unreferenced media files unless protected by domain, pin, or `asset_keep_unused` (disable with `--no-prune`). |
+| **Stage 7** | Emits `sitemap.xml`, `robots.txt`, `rss.xml`, and `feed.json` respecting disabled taxonomy gates and public `base_url` validation (never advertising loopback URLs). |
+| **Stage 8** | Scrubs accidental secret leakage across output assets and runs `scaffold_fluff_linter.audit_template()` plus `find_unreplaced_tokens()` on every emitted HTML file. |
 
 ---
 
@@ -310,46 +364,62 @@ Themes are packaged as self-contained bundles under `resources/themes/<theme_pac
 ```text
 resources/themes/default/
 ├── styles/
+│   ├── tokens.css                    # Canonical CSS custom properties (colors, spacing, type scale)
 │   ├── framework_core_layout.css     # Responsive grid, 360px mobile portrait breakpoints, .table-scroll
-│   ├── components.css                # Cards, forms, compact buttons, hamburger drawer, badges
+│   ├── components.css                # Theme-pack override layer
 │   ├── dark.css                      # Tri-Color Dark palette tokens
-│   └── light.css                     # Tri-Color Light palette tokens
+│   ├── light.css                     # Tri-Color Light palette tokens
+│   └── skeletons/
+│       ├── 00_base_chrome.css        # Base shell, topbar, drawer, footer
+│       ├── 01_layout_headers.css     # Section headers & breadcrumbs
+│       ├── 02_cards_grid.css         # Cards, grids & metadata rows
+│       ├── 03_prose_docs_tables.css  # Prose, document TOC, tables
+│       ├── 04_media_apps_ads.css     # Gallery, video hub, apps & ads
+│       └── 05_home_widgets.css       # Home widget slots, bulletins & slim post bars
 └── templates/
-    ├── scaffold_*.html               # 14 shared root templates (index, 404, author, ebook, lightbox, etc.)
+    ├── scaffold_*.html               # 14 shared root templates (index, 404, author, bulletin, ebook, etc.)
     └── skeletons/
-        ├── editorial/{feed,page}.html
+        ├── apps/{feed,page}.html
         ├── documentation/{feed,page}.html
+        ├── editorial/{feed,page}.html
         ├── portfolio/{feed,page}.html
-        ├── video_hub/{feed,page}.html
-        └── apps/{feed,page}.html
+        └── video_hub/{feed,page}.html
 ```
 
 ### Visual & Layout Invariants
 
-- **Tri-Color Palette**: High-contrast monochrome surfaces (`#FFFFFF` / `#000000` / dark canvas `#0C0C10`) paired with a single primary red accent (`#DE2626`).
-- **Zero-Curvature Geometry**: Sharp architectural edges (`border-radius: 0`) verified by `tests/test_v4_becss_mobile_overhaul.py`.
-- **Mobile Portrait Discipline**: All admin data tables are rendered via `render_scroll_table()` inside `.table-scroll` wrappers with left-aligned row action columns so primary actions remain reachable on `360x780` viewports without horizontal page overflow.
-- **Symlink Confinement**: Custom theme packs auto-discovered on `/build-config` are validated against symlink escapes before CSS composition or template loading.
+- **Tri-Color Palette**: High-contrast monochrome surfaces (`#FFFFFF` / `#000000` / dark canvas ramp `#060606`–`#161618`) paired with a single primary red accent (`#DE2626`).
+- **Zero-Curvature Geometry**: Sharp architectural edges (`border-radius: 0`) verified by automated CSS tests.
+- **Mobile Portrait Discipline**: All admin data tables use `render_scroll_table()` inside `.table-scroll` wrappers so actions remain reachable on `360x780` viewports without horizontal page overflow.
+- **Symlink Confinement**: Theme packs auto-discovered on `/build-config` are validated against symlink escapes before CSS composition or template loading.
 
 ---
 
 ## Admin Web Interface & Route Matrix
 
-`create_app()` (`src/web/app.py`) mounts 14 admin blueprints (62 routes) plus the bundled MTV scaffold builder under `/mtv` so root `/` is never shadowed.
+`create_app()` (`src/web/app.py`) exposes **99 routes** (excluding Flask `static`): 4 app-level endpoints, 15 CMS admin blueprints, and 3 bundled `/mtv` scaffold builder blueprints.
 
-| Blueprint | Module | Routes | Primary Responsibilities |
+| Group | Module | Routes | Primary Responsibilities |
 | --- | --- | ---: | --- |
+| App Core | `src/web/app.py` | 4 | `/health`, `/favicon.ico`, `/admin-assets/admin.css`, `/admin-assets/admin.js` |
 | Dashboard | `bp_dashboard.py` | 4 | `/` KPI overview, `/nav`, `/social`, `/ads` CRUD |
 | Sites & Build Config | `bp_sites.py` | 6 | `/sites`, `/sites/switch`, `/sites/rename`, `/build-config`, `/build-config/theme-pack`, `/build-config/taxonomies` |
 | Archetypes | `bp_archetypes.py` | 3 | `/blueprints`, `/blueprints/<arch_id>/toggle`, `/blueprints/custom/new` |
-| Editorial | `bp_editorial.py` | 14 | `/editorial` filters/CRUD/status/duplicate/preview/delete, `/editorial/api/md2html`, `/editorial/categories/*`, `/editorial/authors`, `/editorial/import-html` |
-| Documentation | `bp_docs.py` | 6 | `/docs-admin`, `/docs-admin/new`, `/docs-admin/edit/<record_uuid>`, `/docs-admin/delete/<record_uuid>`, `/docs-admin/batch-import`, `/docs-admin/ebook/build` |
-| Portfolio | `bp_portfolio.py` | 5 | `/projects`, `/projects/new`, `/projects/edit/<record_uuid>`, `/projects/github/sync`, `/projects/github/import` |
+| Bulletins | `bp_bulletins.py` | 4 | `/bulletins`, `/bulletins/new`, `/bulletins/edit/<record_uuid>`, `/bulletins/delete/<record_uuid>` |
+| Editorial | `bp_editorial.py` | 12 | `/editorial` CRUD/status/duplicate/preview/delete, `/editorial/api/md2html`, `/editorial/import-html`, `/editorial/authors/*` |
+| Editorial Categories | `bp_editorial_categories.py` | 4 | `/editorial/categories`, `/editorial/categories/edit/<record_uuid>`, `toggle`, `delete` |
+| Home Page Editor | `bp_home_editor.py` | 2 | `/home-editor`, `/home-editor/save` |
+| Widgets | `bp_widgets.py` | 4 | `/widgets`, `/widgets/<widget_key>`, `/widgets/<widget_key>/save`, `/widgets/slots/save` |
+| Documentation | `bp_docs.py` | 6 | `/docs-admin`, `new`, `edit/<record_uuid>`, `delete/<record_uuid>`, `batch-import`, `ebook/build` |
+| Portfolio | `bp_portfolio.py` | 12 | `/projects` CRUD, GitHub sync/import, sub-pages CRUD, per-project media upload/serve/delete |
 | Video Hub | `bp_video_hub.py` | 2 | `/videos`, `/videos/playlists` |
 | Standalone Apps | `bp_apps.py` | 3 | `/apps-admin`, `/apps-admin/upload`, `/apps-admin/delete/<app_uuid>` |
-| Media Library | `bp_media.py` | 7 | `/media`, `/media/list.json`, `/media/upload`, `/media/delete/<asset_uuid>`, `/media/replace/<theme_key>`, `/media/asset/<fname>`, `/media/thumb/<fname>` |
-| Publisher | `bp_publisher.py` | 9 | `/publish`, `/publish/build`, `/publish/log`, `/publish/theme`, `/publish/skeletons`, `/publish/preview/{start,stop,open}`, `/publish/cloudflare` |
-| System | `bp_system.py` | 8 | `/system`, `/system/config`, `/system/favicon`, `/system/export/<target>`, `/system/snapshot/download`, `/system/snapshot/restore`, `/system/reset`, `/system/reset/confirm` |
+| Media Library | `bp_media.py` | 9 | `/media`, `list.json`, `upload`, `register-url`, `toggle-keep`, `delete`, `replace/<theme_key>`, `asset/<path:fname>`, `thumb/<fname>` |
+| Publisher | `bp_publisher.py` | 10 | `/publish`, `build`, `log`, `download-zip`, `theme`, `skeletons`, `preview/{start,stop,open}`, `cloudflare` |
+| System | `bp_system.py` | 8 | `/system`, `config`, `favicon`, `export/<target>`, `snapshot/{download,restore}`, `reset`, `reset/confirm` |
+| MTV Blueprints | `blueprints_bp` (`/mtv`) | 3 | `/mtv/`, `/mtv/archetype/<archetype_id>`, `/mtv/api/instantiate` |
+| MTV Custom Builder | `custom_builder_bp` (`/mtv`) | 2 | `/mtv/custom`, `/mtv/api/custom/materialize` |
+| MTV Exporter | `exporter_bp` (`/mtv`) | 1 | `/mtv/api/export` |
 
 ---
 
@@ -363,10 +433,10 @@ python3 cms_run.py [--host HOST] [--port PORT] [--root DIR] [--debug]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--host` | `127.0.0.1` | Bind interface. Non-loopback hosts require `INTEGRITY_CMS_ADMIN_TOKEN` (exits `2` if missing). |
+| `--host` | `127.0.0.1` | Bind interface. Non-loopback hosts require `INTEGRITY_CMS_ADMIN_TOKEN` and forbid `--debug` (exits `2`). |
 | `--port` | `5001` | Listening TCP port. |
 | `--root` | `$PROJECT_ROOT` | Override project root directory. |
-| `--debug` | `false` | Enable Flask debug mode (local development only). |
+| `--debug` | `false` | Enable Flask debug mode (loopback development only). |
 
 ### Headless CLI (`cms_cli.py`)
 
@@ -374,56 +444,60 @@ python3 cms_run.py [--host HOST] [--port PORT] [--root DIR] [--debug]
 python3 cms_cli.py [--root DIR] [--site SLOT_KEY] <subcommand> [options]
 ```
 
-| Subcommand | Options | Description |
+| Subcommand | Actions / Options | Description |
 | --- | --- | --- |
 | `build` | `--incremental`, `--no-prune`, `--init` | Run the 8-stage static build on the target slot and print JSON summary. |
 | `preview` | `--host 127.0.0.1`, `--port 8000`, `--once` | Serve the slot's `build/` directory locally (`--once` starts and stops for smoke checks). |
 | `deploy` | `--project NAME`, `--token-ref ENV:CLOUDFLARE_API_TOKEN`, `--dry-run` | Deploy the slot's `build/` output to Cloudflare Pages. |
 | `reset` | `--confirm` | Execute scoped Factory Reset on the target slot (exits `2` without `--confirm`). |
 | `lint` | `--builds` | Run `scaffold_fluff_linter` against active theme templates (or slot `build/` with `--builds`). |
+| `pages` | `list`, `get`, `create`, `update`, `delete` | Headless CRUD for editorial `PageRecord` entries without Flask. |
+| `media` | `list`, `upload`, `delete`, `audit` | Headless CRUD and missing/unregistered file auditing for `MediaAsset`. |
+| `docs` | `list`, `get`, `import`, `link`, `delete` | Headless import, external URL linking, listing, and deletion for `DocumentRecord`. |
 
 ### Exit Codes
 
 | Code | Meaning |
 | ---: | --- |
 | `0` | Command succeeded with zero errors or lint violations |
-| `1` | Build failure, deployment error, migration error, or lint violations detected |
-| `2` | Safety refusal (missing `--confirm` on `reset`, or non-loopback `cms_run.py` without admin token) |
+| `1` | Build failure, deployment error, CRUD error, or lint violations detected |
+| `2` | Safety refusal (missing `--confirm` on `reset`, uninitialized `--site` without `--init`, or non-loopback `cms_run.py` without admin token / with `--debug`) |
 
 ---
 
 ## Security Hardening Controls
 
-IntegrityCMS implements defense-in-depth protections verified by `tests/test_red_team_remediation.py` and `tests/test_rta_security_hardening.py`:
+IntegrityCMS implements defense-in-depth protections verified by dedicated security test modules (`test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v483_redteam_top3_hardening.py`, and `test_v489_redteam_integrity_audit.py`):
 
-- **Non-Loopback Auth Gate**: `cms_run.py` refuses non-loopback host binding unless `INTEGRITY_CMS_ADMIN_TOKEN` is configured.
-- **CSRF & Origin Validation**: All state-changing POST routes enforce per-session CSRF tokens plus `Origin`/`Referer` scheme and host checks; verified by AST test `test_all_blueprint_post_forms_include_csrf_input`.
-- **Hardened HTTP Headers**: Sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`, and `HttpOnly; SameSite=Lax` session cookies.
-- **Sandboxed Media Serving**: Uploaded media files are restricted to a verified image allowlist (magic-byte checked via Pillow, rejecting SVG/HTML/polyglots) and served with `Content-Security-Policy: default-src 'none'; sandbox`.
-- **HTML & URL Sanitization**: `dom_security.py` strips disallowed tags/attributes via `HTMLParser`, blocks `javascript:`/`data:`/`vbscript:` URL schemes, and requires `https://` for video embeds.
-- **ZIP Bomb & Symlink Guards**: Standalone HTML5 app uploads enforce a 50 MiB upload ceiling, reject path traversal and symlinks inside archives, validate entry HTML files, and stage atomically so existing apps are preserved on failure.
-- **External Build Root Confinement**: `validate_external_build_root()` rejects relative paths, sensitive user directories (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config`), CMS-internal paths, and POSIX/Android system subtrees (`/apex`, `/bin`, `/boot`, `/dev`, `/etc`, `/lib`, `/lib64`, `/odm`, `/proc`, `/root`, `/run`, `/sbin`, `/sys`, `/system`, `/usr`, `/var`, `/vendor`) both before and after symlink resolution.
+- **Non-Loopback Auth Gate & Rate Limiting**: `cms_run.py` refuses non-loopback binding without `INTEGRITY_CMS_ADMIN_TOKEN` and refuses `--debug` on non-loopback hosts. Auth failures are throttled per Flask app via a bounded `AuthRateLimiter`.
+- **DNS-Rebinding & Host Validation**: Configures `TRUSTED_HOSTS` automatically for the bind host (and local interfaces on wildcard binds); untrusted `Host` headers return HTTP `400`.
+- **CSRF & Origin Validation**: All state-changing POST routes enforce per-session CSRF tokens plus `Origin`/`Referer` validation; verified by AST test coverage.
+- **Strict CSP & Security Headers**: Admin and generated static sites emit `Content-Security-Policy` (no `unsafe-inline` styles on admin), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` on admin responses, and `HttpOnly; SameSite=Lax` cookies.
+- **Sandboxed Media & Magic-Byte Validation**: Uploaded media files undergo magic-byte inspection (including AVIF ISO-BMFF and strict PDF extension parity), decompression-bomb caps (`Image.MAX_IMAGE_PIXELS`), atomic writes, and sandboxed serving headers.
+- **HTML, URL & Template-Token Sanitization**: `dom_security.py` strips disallowed tags/attributes, neutralizes `{{ }}` template tokens, guards against DOM clobbering, blocks `javascript:`/`data:`/`vbscript:` schemes, and enforces `http:`/`https:` allowlists.
+- **Archive & Path Confinement**: Standalone app ZIP uploads, batch document imports, and slot snapshot restores enforce streamed decompression ceilings, Zip-Slip/symlink/case-collision rejection, and `validate_external_build_root()` checks before and after symlink resolution.
+- **Opaque Error Handling & Secret Redaction**: Unhandled errors correlate via `X-Request-ID` without leaking tracebacks or filesystem paths; `inf_logging.py` rotates logs to `tmp/integrity_cms.log` with `redact_secret()`.
 
 ---
 
 ## Testing & Verification
 
-Run the complete 41-module test suite (221 tests: 220 passing, 1 optional Playwright E2E skipped when Playwright is absent) from the repository root:
+Run the complete **61-module** test suite (**300** discovered unittest methods) from the repository root:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 ```
 
-### Test Coverage Breakdown
+### Key Test Categories
 
-| Category | Modules | What Is Verified |
+| Category | Representative Modules | What Is Verified |
 | --- | --- | --- |
-| **AST & Code Quality** | `test_ast_code_quality.py`, `test_phase6_hardening.py` | Zero Flask imports below Tier 5, zero single-letter local variables, zero unused imports, zero silent broad `except` swallows, CSRF input on all POST forms, `render_scroll_table` on all tables, complexity ceilings |
-| **Core Schema & MFDB** | `test_phase1_infra_schema.py`, `test_v320_sf_and_becss.py` | MFDB v1.40 deep verification, FK `RESTRICT`/`CASCADE`/`SET_NULL`, BEJSON 105SF migration, 2-tier content bodies, secret vault pointer resolution |
-| **Templates, Themes & Builder** | `test_phase2_templates_themes.py`, `test_phase3_builder_cli.py`, `test_v4_becss_mobile_overhaul.py`, `test_ui_tables_taxonomies_browser.py` | Dual-theme CSS composition, zero-curvature BECSS compliance, 8-stage static build, asset pruning, SEO feeds, theme pack redirection, taxonomy checkbox gates, headless CLI commands |
-| **Admin UI & Multi-Site** | `test_phase4_admin_app.py`, `test_phase5_archetypes_migrate.py`, `test_step1_integritycms_admin_ui.py`, `test_step2_multisite_registry.py`, `test_v4_advanced_page_category_mgmt.py`, `test_v445_coverage_remediation.py` | Full blueprint route matrix, 5+5 slot isolation, scoped factory resets, GitHub import/sync, standalone app uploads, Cloudflare deployment branches |
-| **Security Hardening** | `test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v444_hardening_optimization.py` | RTA-01..RTA-14 & F01..F13 regressions: CSRF, CSP, XSS, ZIP bombs, symlink confinement, atomic locks, recovery mode, port bounds, template caching |
-| **Browser E2E** | `test_playwright_e2e.py` | Live Chromium verification across Desktop (`1280x800`) and Mobile Portrait (`360x780`), zero console/page errors, zero HTTP >= 400, zero horizontal overflow, interactive build-to-preview flow |
+| **AST & Code Quality** | `test_ast_code_quality.py`, `test_phase6_hardening.py`, `test_v497_code_quality_remediation.py` | Zero Flask imports below Tier 5, zero single-letter local variables, zero unused imports, CSRF on all POST forms, `render_scroll_table` on all tables, complexity ceilings |
+| **Core Schema & MFDB** | `test_phase1_infra_schema.py`, `test_v320_sf_and_becss.py`, `test_current_state_contract.py` | MFDB v1.40 deep verification, FK enforcement, BEJSON 105SF compatibility, version-ledger parity, current-state release contract |
+| **Templates, Themes & Builder** | `test_phase2_templates_themes.py`, `test_phase3_builder_cli.py`, `test_v4_becss_mobile_overhaul.py`, `test_v450_cohesion_design_remediation.py`, `test_v484_cohesion_design_and_breadcrumbs.py` | Theme CSS composition, zero-curvature BECSS compliance, 8-stage static build, asset pruning, SEO feeds, universal breadcrumbs, CLI commands |
+| **Content Archetypes & Widgets** | `test_v472_batch_html_import.py`, `test_v473_cli_crud.py`, `test_v474_document_taxonomy.py`, `test_v478_projects_taxonomy.py`, `test_v480_bulletins_widget_only_nav.py`, `test_v481_authors_taxonomy.py`, `test_v482_home_custom_html_article.py`, `test_v485_reusable_widgets_and_post_slot.py` | Editorial batch import, headless CLI CRUD, documents taxonomy & e-book build, projects multi-page hubs, bulletins widget, author profiles, reusable widgets |
+| **Security & Hardening** | `test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v489_redteam_integrity_audit.py` | CSRF, CSP, XSS, ZIP bombs, symlink confinement, atomic locks, recovery mode, secret redaction, snapshot backup/restore safety |
+| **Browser E2E** | `test_playwright_e2e.py`, `test_ui_tables_taxonomies_browser.py` | Live Chromium verification across Desktop (`1280x800`) and Mobile Portrait (`360x780`), zero console/page errors, zero HTTP >= 400, zero horizontal overflow |
 
 ---
 
@@ -431,4 +505,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 
 - **Author**: Elton Boehnen · `boehnenelton2024@gmail.com` · `boehnenelton2024.pages.dev` · `github.com/boehnenelton`
 - **License**: **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`)
-- **Tracker Metadata**: `IntegrityCMS` · Version `484` · Package `PKG151`
+- **Tracker Metadata**: `IntegrityCMS` · Version `498` · Package `PKG165`

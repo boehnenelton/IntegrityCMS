@@ -76,6 +76,9 @@ def deploy_to_cloudflare_pages(
         except subprocess.TimeoutExpired:
             LOGGER.warning("Cloudflare Pages deploy timed out after 600s project=%s", project_name.strip())
             return {"ok": False, "error": "Cloudflare Pages deploy timed out after 600s.", "command": cmd}
+        except OSError as exc:
+            LOGGER.warning("Cloudflare Pages deploy failed to launch wrangler project=%s: %s", project_name.strip(), exc)
+            return {"ok": False, "error": "Failed to execute wrangler CLI.", "command": cmd}
         safe_stdout = redact_secret(proc.stdout, token)
         safe_stderr = redact_secret(proc.stderr, token)
         if proc.returncode != 0:

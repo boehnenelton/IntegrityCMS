@@ -20,6 +20,14 @@ from flask import Blueprint, current_app, jsonify, request
 from src.domain.dom_projects import format_external_links_text, parse_external_links_text
 from src.domain.dom_home_widgets import HOME_LAYOUT_GROUP
 from src.domain.dom_security import sanitize_html, sanitize_slug, validate_template_name
+from src.infra.inf_time import (
+    effective_page_timestamp,
+    format_pacific_display_timestamp,
+    normalize_pacific_timestamp,
+    pacific_now_str,
+    pacific_sort_key,
+    validate_pacific_timestamp_input,
+)
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_import import batch_import_html_pages
@@ -198,6 +206,11 @@ def _render_page_form(
         list(PAGE_TEMPLATE_OPTIONS),
         selected_value=current_page.get("page_template_key") or "scaffold_blog_post.html",
     )
+    publish_ts_val = (
+        normalize_pacific_timestamp(effective_page_timestamp(current_page), fallback_now=False)
+        if page_record is not None
+        else pacific_now_str()
+    )
     return (
         f'<div class="card"><h2>{html.escape(heading_text)}</h2><form method="post" enctype="multipart/form-data">{csrf_input()}'
         f'<label>Title</label><input type="text" name="page_title" value="{html.escape(current_page.get("page_title") or "")}" required>'
@@ -210,6 +223,8 @@ def _render_page_form(
         '<div class="icms-row">'
         f'<div class="icms-col"><label>Category</label><select name="page_cat_uuid_fk">{category_options}</select></div>'
         f'<div class="icms-col"><label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{author_options}</select></div>'
+        f'<div class="icms-col"><label>Publish Timestamp (Pacific Time, YYYY-MM-DD HH:MM)</label>'
+        f'<input type="text" name="page_created_at" value="{html.escape(publish_ts_val)}" placeholder="YYYY-MM-DD HH:MM"></div>'
         "</div>"
         '<div class="icms-row">'
         f'<div class="icms-col"><label>Featured Asset</label><select name="page_featured_asset_fk"><option value="">None</option>{asset_options}</select></div>'
@@ -241,6 +256,7 @@ def _filter_page_records(
     category_filter: str,
     type_filter: str,
     status_filter: str,
+    project_filter: str = "",
 ) -> List[Dict[str, Any]]:
     normalized_query = search_query.strip().lower()
     matched_pages: List[Dict[str, Any]] = []
@@ -250,6 +266,8 @@ def _filter_page_records(
         if type_filter and (page_record.get("page_type") or "blog") != type_filter:
             continue
         if category_filter and (page_record.get("page_cat_uuid_fk") or "") != category_filter:
+            continue
+        if project_filter and (page_record.get("page_project_uuid_fk") or "") != project_filter:
             continue
         if normalized_query:
             searchable_blob = " ".join(
@@ -277,14 +295,15 @@ def _build_editorial_status_tabs(all_pages: List[Dict[str, Any]], status_filter:
     return "".join(tabs)
 
 
-def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_name_map: Dict[str, str]) -> str:
+def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_name_map: Dict[str, str], project_name_map: Dict[str, str] | None = None) -> str:
     table_rows: List[str] = []
     for page_record in filtered_pages:
         record_uuid = html.escape(page_record["record_uuid"])
         current_status = page_record.get("page_status") or "draft"
         toggle_label = "Set Draft" if current_status == "published" else "Publish"
         category_label = html.escape(category_name_map.get(page_record.get("page_cat_uuid_fk") or "", "Uncategorized"))
-        updated_label = html.escape(str(page_record.get("page_updated_at") or page_record.get("page_created_at") or "")[:10])
+        project_label = html.escape((project_name_map or {}).get(page_record.get("page_project_uuid_fk") or "", "-"))
+        updated_label = html.escape(format_pacific_display_timestamp(effective_page_timestamp(page_record)) or "-")
         table_rows.append(
             f"<tr><td><div class='row-actions'>"
             f"<a class='btn' href='/editorial/edit/{record_uuid}'>Edit</a>"
@@ -298,6 +317,7 @@ def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_n
             f"<td><strong>{html.escape(page_record.get('page_title') or '')}</strong><br>"
             f"<span class='icms-help'>/{html.escape(page_record.get('page_slug') or '')}</span></td>"
             f"<td>{category_label}</td>"
+            f"<td>{project_label}</td>"
             f"<td>{html.escape(page_record.get('page_type') or 'blog')}</td>"
             f"<td><span class='chip'>{html.escape(current_status)}</span></td>"
             f"<td>{updated_label}</td></tr>"
@@ -306,7 +326,7 @@ def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_n
 
 
 @bp_editorial.route("/editorial")
-def editorial_index():
+def editorial_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     all_pages = crud_service.list_records("PageRecord")
@@ -316,19 +336,34 @@ def editorial_index():
         for category_item in all_categories
     }
 
+    all_projects = crud_service.list_records("ProjectShowcase")
+    project_name_map = {
+        proj_item["record_uuid"]: (proj_item.get("project_title") or proj_item["record_uuid"])
+        for proj_item in all_projects
+    }
+
     search_query = request.args.get("q", "").strip()
     category_filter = request.args.get("category", "").strip()
+    project_filter = request.args.get("project", "").strip()
     type_filter = request.args.get("type", "").strip()
     status_filter = request.args.get("status", "").strip()
-    filtered_pages = _filter_page_records(all_pages, search_query, category_filter, type_filter, status_filter)
+    filtered_pages = sorted(
+        _filter_page_records(all_pages, search_query, category_filter, type_filter, status_filter, project_filter),
+        key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
+        reverse=True,
+    )
 
     status_tabs_html = _build_editorial_status_tabs(all_pages, status_filter)
-    rows_html = _build_editorial_table_rows(filtered_pages, category_name_map)
+    rows_html = _build_editorial_table_rows(filtered_pages, category_name_map, project_name_map)
     table_html = render_scroll_table(
-        ["Actions", "Title", "Category", "Type", "Status", "Updated"], rows_html, empty_message="No matching pages."
+        ["Actions", "Title", "Category", "Project", "Type", "Status", "Published (PT)"], rows_html, empty_message="No matching pages."
     )
 
     category_options = render_category_options(all_categories, selected_uuid=category_filter)
+    project_filter_options = render_select_options(
+        [(proj_item["record_uuid"], proj_item.get("project_title") or proj_item["record_uuid"]) for proj_item in all_projects],
+        selected_value=project_filter,
+    )
     type_options = render_select_options(
         [(type_option, type_option) for type_option in PAGE_TYPE_OPTIONS], selected_value=type_filter
     )
@@ -346,6 +381,7 @@ def editorial_index():
         '<form class="icms-row--md icms-row--end icms-mb-12" method="get" action="/editorial">'
         f'<div class="icms-col--sm"><label>Search</label><input type="text" name="q" value="{html.escape(search_query)}" placeholder="Title or slug..."></div>'
         f'<div class="icms-col--sm"><label>Category</label><select name="category"><option value="">All Categories</option>{category_options}</select></div>'
+        f'<div class="icms-col--sm"><label>Project</label><select name="project"><option value="">All Projects</option>{project_filter_options}</select></div>'
         f'<div class="icms-col--xs"><label>Type</label><select name="type"><option value="">All Types</option>{type_options}</select></div>'
         f'<div class="icms-col--xs"><label>Status</label><select name="status"><option value="">All Status</option>{status_options}</select></div>'
         '<div class="icms-row--sm icms-mb-10"><button class="btn btn-red" type="submit">Filter</button>'
@@ -363,7 +399,7 @@ def editorial_index():
 
 
 @bp_editorial.route("/editorial/new", methods=["GET", "POST"])
-def editorial_new():
+def editorial_new() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
@@ -385,6 +421,7 @@ def editorial_new():
                 featured_fk,
                 og_fk,
             )
+            publish_timestamp = validate_pacific_timestamp_input(request.form.get("page_created_at", ""))
         except ValueError as exc:
             return redirect_with_flash("/editorial/new", str(exc), "err")
         raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
@@ -406,6 +443,7 @@ def editorial_new():
                     "page_topical_links_json": "[]",
                     "page_featured_diagram_fk": request.form.get("page_featured_diagram_fk", ""),
                     "page_status": page_status,
+                    "page_created_at": publish_timestamp,
                 },
                 body_markdown=request.form.get("body_markdown", ""),
             )
@@ -425,7 +463,7 @@ def editorial_new():
 
 
 @bp_editorial.route("/editorial/edit/<record_uuid>", methods=["GET", "POST"])
-def editorial_edit(record_uuid: str):
+def editorial_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
@@ -447,28 +485,32 @@ def editorial_edit(record_uuid: str):
                 featured_fk,
                 og_fk,
             )
+            publish_timestamp = validate_pacific_timestamp_input(request.form.get("page_created_at", ""))
         except ValueError as exc:
             return redirect_with_flash(f"/editorial/edit/{record_uuid}", str(exc), "err")
         raw_slug = request.form.get("page_slug", "").strip() or sanitize_slug(page_title)
         featured_fk, og_fk = _handle_inline_page_upload(paths, record_uuid, featured_fk, og_fk)
         with crud_service.db.write_lock():
             page_slug = _ensure_unique_page_slug(crud_service, page_type, raw_slug, exclude_uuid=record_uuid)
+            update_fields: Dict[str, Any] = {
+                "page_title": page_title,
+                "page_slug": page_slug,
+                "page_type": page_type,
+                "page_cat_uuid_fk": cat_fk,
+                "page_author_uuid_fk": author_fk,
+                "page_featured_asset_fk": featured_fk,
+                "page_og_asset_fk": og_fk,
+                "page_project_uuid_fk": project_fk,
+                "page_template_key": template_key,
+                "page_status": page_status,
+                "page_excerpt": request.form.get("page_excerpt", ""),
+            }
+            if publish_timestamp:
+                update_fields["page_created_at"] = publish_timestamp
             crud_service.update_record(
                 "PageRecord",
                 record_uuid,
-                {
-                    "page_title": page_title,
-                    "page_slug": page_slug,
-                    "page_type": page_type,
-                    "page_cat_uuid_fk": cat_fk,
-                    "page_author_uuid_fk": author_fk,
-                    "page_featured_asset_fk": featured_fk,
-                    "page_og_asset_fk": og_fk,
-                    "page_project_uuid_fk": project_fk,
-                    "page_template_key": template_key,
-                    "page_status": page_status,
-                    "page_excerpt": request.form.get("page_excerpt", ""),
-                },
+                update_fields,
                 body_markdown=request.form.get("body_markdown", ""),
             )
         return redirect_with_flash("/editorial", f"Updated page: {page_title}")
@@ -486,19 +528,31 @@ def editorial_edit(record_uuid: str):
 
 
 @bp_editorial.route("/editorial/status/<record_uuid>", methods=["POST"])
-def editorial_toggle_status(record_uuid: str):
+def editorial_toggle_status(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     existing_page = crud_service.get_record("PageRecord", record_uuid)
     if existing_page:
-        next_status = "draft" if (existing_page.get("page_status") or "draft") == "published" else "published"
+        current_status = (existing_page.get("page_status") or "draft").strip().lower()
+        transition_map = {
+            "published": "draft",
+            "archived": "draft",
+            "draft": "published",
+            "review": "published",
+        }
+        next_status = transition_map.get(current_status, "draft")
         crud_service.update_record("PageRecord", record_uuid, {"page_status": next_status})
-        return redirect_with_flash("/editorial", f"Page status set to {next_status}.")
+        action_note = (
+            "Unarchived page to draft (publish explicitly after review)."
+            if current_status == "archived"
+            else f"Page status set to {next_status}."
+        )
+        return redirect_with_flash("/editorial", action_note)
     return redirect_with_flash("/editorial", "Page record not found.", "err")
 
 
 @bp_editorial.route("/editorial/duplicate/<record_uuid>", methods=["POST"])
-def editorial_duplicate(record_uuid: str):
+def editorial_duplicate(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     source_page = crud_service.get_record("PageRecord", record_uuid)
@@ -537,7 +591,7 @@ def editorial_duplicate(record_uuid: str):
 
 
 @bp_editorial.route("/editorial/preview/<record_uuid>")
-def editorial_preview(record_uuid: str):
+def editorial_preview(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     page_record = crud_service.get_record("PageRecord", record_uuid)
@@ -560,7 +614,7 @@ def editorial_preview(record_uuid: str):
 
 
 @bp_editorial.route("/editorial/delete/<record_uuid>", methods=["POST"])
-def editorial_delete(record_uuid: str):
+def editorial_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     with crud_service.db.write_lock():
@@ -575,7 +629,7 @@ def editorial_delete(record_uuid: str):
 
 
 @bp_editorial.route("/editorial/api/md2html", methods=["POST"])
-def editorial_md2html():
+def editorial_md2html() -> Any:
     request_payload = request.get_json(silent=True) or {}
     markdown_text = request_payload.get("markdown") if isinstance(request_payload, dict) else request.form.get("markdown", "")
     return jsonify({"html": sanitize_html(markdown_to_html(markdown_text or ""))})
@@ -633,7 +687,7 @@ def _render_author_form(
 
 
 @bp_editorial.route("/editorial/authors", methods=["GET", "POST"])
-def editorial_authors():
+def editorial_authors() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
@@ -692,7 +746,7 @@ def editorial_authors():
 
 
 @bp_editorial.route("/editorial/authors/edit/<record_uuid>", methods=["GET", "POST"])
-def editorial_authors_edit(record_uuid: str):
+def editorial_authors_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     rec = crud_service.get_record("AuthorProfile", record_uuid)
@@ -741,15 +795,19 @@ def editorial_authors_edit(record_uuid: str):
 
 
 @bp_editorial.route("/editorial/authors/delete/<record_uuid>", methods=["POST"])
-def editorial_authors_delete(record_uuid: str):
+def editorial_authors_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     with crud_service.db.write_lock():
         if not crud_service.get_record("AuthorProfile", record_uuid):
             return redirect_with_flash("/editorial/authors", "Author not found.", "err")
-        for page_row in crud_service.list_records("PageRecord"):
-            if page_row.get("page_author_uuid_fk") == record_uuid:
-                crud_service.update_record("PageRecord", page_row["record_uuid"], {"page_author_uuid_fk": None})
+        detach_pages = {
+            page_row["record_uuid"]: {"page_author_uuid_fk": None}
+            for page_row in crud_service.list_records("PageRecord")
+            if page_row.get("page_author_uuid_fk") == record_uuid
+        }
+        if detach_pages:
+            crud_service.db.batch_update_records("PageRecord", detach_pages)
         crud_service.delete_record("AuthorProfile", record_uuid)
     return redirect_with_flash("/editorial/authors", "Author deleted.")
 
@@ -777,7 +835,7 @@ def _render_import_results_table(report: Optional[Dict[str, Any]]) -> str:
 
 
 @bp_editorial.route("/editorial/import-html", methods=["GET", "POST"])
-def editorial_import_html():
+def editorial_import_html() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     report: Optional[Dict[str, Any]] = None

@@ -5,6 +5,8 @@ Tier 5 Blueprint: Standalone HTML5 Applications
 
 from __future__ import annotations
 
+from typing import Any
+
 import html
 from flask import Blueprint, current_app, request
 
@@ -17,7 +19,7 @@ bp_apps = Blueprint("bp_apps", __name__)
 
 
 @bp_apps.route("/apps-admin")
-def apps_index():
+def apps_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     apps = StandaloneAppsService(paths).list_apps()
     rows_html = "".join(
@@ -40,7 +42,7 @@ def apps_index():
 
 
 @bp_apps.route("/apps-admin/upload", methods=["POST"])
-def apps_upload():
+def apps_upload() -> Any:
     paths = current_app.config["CMS_PATHS"]
     uploaded_file = request.files.get("file")
     name = request.form.get("app_name", "").strip()
@@ -56,7 +58,7 @@ def apps_upload():
 
 
 @bp_apps.route("/apps-admin/delete/<app_uuid>", methods=["POST"])
-def apps_delete(app_uuid: str):
+def apps_delete(app_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     StandaloneAppsService(paths).delete_app(app_uuid)
     return redirect_with_flash("/apps-admin", "Standalone apps updated.")

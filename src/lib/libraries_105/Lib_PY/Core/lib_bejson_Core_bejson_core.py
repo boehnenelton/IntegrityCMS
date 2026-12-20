@@ -249,11 +249,17 @@ class ResilientPIDLock:
                 continue
             token = _uuid.uuid4().hex
             try:
-                self.meta_file.write_text(json.dumps({
+                _meta_payload = json.dumps({
                     "pid":       os.getpid(),
                     "timestamp": int(time.time()),
                     "token":     token,
-                }))
+                })
+                _meta_tmp = self.meta_file.with_name(f".{self.meta_file.name}.{os.getpid()}.tmp")
+                with open(_meta_tmp, "w", encoding="utf-8") as _mfh:
+                    _mfh.write(_meta_payload)
+                    _mfh.flush()
+                    os.fsync(_mfh.fileno())
+                os.replace(_meta_tmp, self.meta_file)
                 try:
                     import fcntl
                     fd = os.open(str(self.meta_file), os.O_RDONLY)
@@ -704,11 +710,43 @@ def bejson_core_serialize(doc: dict) -> dict:
     too, so a transaction left open across a crash never reaches disk."""
     return {k: v for k, v in doc.items() if not (k.startswith("_") or k.startswith("*"))}
 
+_UUID_INDEX_CACHE: dict = {}
+_UUID_INDEX_CACHE_MAX = 64
+
+def _bejson_core_invalidate_row_index(doc: dict) -> None:
+    """Drop only the lazy record_uuid -> row index without mutating doc or rehashing Fields."""
+    if isinstance(doc, dict):
+        _UUID_INDEX_CACHE.pop(id(doc), None)
+
+def _bejson_core_get_row_index(doc: dict) -> dict:
+    values = doc.get("Values", [])
+    doc_id = id(doc)
+    val_id = id(values)
+    val_len = len(values)
+    entry = _UUID_INDEX_CACHE.get(doc_id)
+    if entry is not None and entry[0] == val_id and entry[1] == val_len:
+        return entry[2]
+    new_idx = {}
+    for i, row in enumerate(values):
+        if len(row) > 0:
+            new_idx[row[0]] = i
+    if len(_UUID_INDEX_CACHE) >= _UUID_INDEX_CACHE_MAX:
+        _UUID_INDEX_CACHE.pop(next(iter(_UUID_INDEX_CACHE)))
+    _UUID_INDEX_CACHE[doc_id] = (val_id, val_len, new_idx)
+    return new_idx
+
 def _bejson_core_find_row_by_uuid(doc: dict, record_uuid: str) -> Optional[int]:
-    uuid_col = 0
-    for i, row in enumerate(doc.get("Values", [])):
-        if len(row) > uuid_col and row[uuid_col] == record_uuid:
-            return i
+    values = doc.get("Values", [])
+    idx = _bejson_core_get_row_index(doc)
+    pos = idx.get(record_uuid)
+    if pos is not None and 0 <= pos < len(values) and len(values[pos]) > 0 and values[pos][0] == record_uuid:
+        return pos
+    # Fallback rebuild if rows were mutated directly outside Core helpers
+    _bejson_core_invalidate_row_index(doc)
+    idx = _bejson_core_get_row_index(doc)
+    pos = idx.get(record_uuid)
+    if pos is not None and 0 <= pos < len(values) and len(values[pos]) > 0 and values[pos][0] == record_uuid:
+        return pos
     return None
 
 # --- \u00a72.1 Hybrid Index Resolver ------------------------------------------
@@ -808,7 +846,8 @@ def bejson_core_write_cell(
         healed = True
 
     doc["Values"][row][abs_col] = new_value
-    _bejson_core_invalidate_cache(doc)  # deferred instead if inside a transaction -- see \u00a72.4
+    if doc.get("_bejson_txn_active"):
+        doc["_bejson_txn_dirty"] = True
 
     return {
         "row": row, "col": abs_col, "healed": healed,
@@ -886,8 +925,16 @@ def bejson_core_add_record_105(doc: dict, values: list) -> str:
     record_uuid = str(_uuid.uuid4())
     row = [record_uuid] + list(values)
 
-    doc.setdefault("Values", []).append(row)
-    _bejson_core_invalidate_cache(doc)
+    values_list = doc.setdefault("Values", [])
+    values_list.append(row)
+    if doc.get("_bejson_txn_active"):
+        doc["_bejson_txn_dirty"] = True
+    entry = _UUID_INDEX_CACHE.get(id(doc))
+    if entry is not None and entry[0] == id(values_list) and entry[1] == len(values_list) - 1:
+        entry[2][record_uuid] = len(values_list) - 1
+        _UUID_INDEX_CACHE[id(doc)] = (entry[0], len(values_list), entry[2])
+    else:
+        _bejson_core_invalidate_row_index(doc)
     return record_uuid
 
 # --- \u00a72.5 Additional Core Mutators (remove_field / delete_record) -------
@@ -943,8 +990,9 @@ def bejson_core_delete_record(doc: dict, record_uuid: str) -> None:
                                code=E_RECORD_NOT_FOUND)
 
     del doc["Values"][row]
-    _bejson_core_invalidate_cache(doc)  # Values change doesn't touch Fields hash,
-                                         # but row-lookup caches (if any) must drop too
+    if doc.get("_bejson_txn_active"):
+        doc["_bejson_txn_dirty"] = True
+    _bejson_core_invalidate_row_index(doc)
 
 # --- \u00a72.6 Read-Only Integrity Verification -------------------------------
 

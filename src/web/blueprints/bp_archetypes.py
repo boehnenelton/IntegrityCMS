@@ -5,6 +5,8 @@ Integrates Lib_PY/IntegrityCMS (bejson_cms_list_archetypes) & Lib_PY/Taxonomies.
 
 from __future__ import annotations
 
+from typing import Any
+
 import html
 from flask import Blueprint, current_app, request
 
@@ -22,7 +24,7 @@ bp_archetypes = Blueprint("bp_archetypes", __name__)
 
 
 @bp_archetypes.route("/blueprints")
-def blueprints_index():
+def blueprints_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     installed = crud.list_records("ArchetypeRegistry")
@@ -45,7 +47,7 @@ def blueprints_index():
 
 
 @bp_archetypes.route("/blueprints/<arch_id>/toggle", methods=["POST"])
-def blueprints_toggle(arch_id: str):
+def blueprints_toggle(arch_id: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     for row in crud.list_records("ArchetypeRegistry"):
@@ -56,7 +58,7 @@ def blueprints_toggle(arch_id: str):
 
 
 @bp_archetypes.route("/blueprints/custom/new", methods=["GET", "POST"])
-def blueprints_custom_new():
+def blueprints_custom_new() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":

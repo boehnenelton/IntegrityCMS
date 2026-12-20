@@ -38,7 +38,9 @@ def write_build_hash_digest(
         rel_posix = file_path.relative_to(staging_dir).as_posix()
         hasher.update(rel_posix.encode("utf-8"))
         hasher.update(b"\0")
-        hasher.update(file_path.read_bytes())
+        with file_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(65536), b""):
+                hasher.update(chunk)
         hasher.update(b"\0")
     digest_hex = hasher.hexdigest()
     (staging_dir / ".build_hash.sha256").write_text(f"{digest_hex}\n", encoding="utf-8")
@@ -70,6 +72,7 @@ def copy_storage_assets_and_favicon(
     out_root: Path,
     out_assets: Path,
     assets: List[Dict[str, Any]],
+    active_project_slugs: Set[str] | None = None,
 ) -> None:
     """Copy non-thumbnail storage assets, default branding backdrops, and favicon."""
     if paths.assets_dir.exists():
@@ -99,6 +102,31 @@ def copy_storage_assets_and_favicon(
                 shutil.copy2(fav_src, out_root / "favicon.ico")
                 break
 
+    copy_project_media_subdirs(paths, out_root, active_project_slugs=active_project_slugs)
+
+
+def copy_project_media_subdirs(
+    paths: CMSPaths,
+    out_root: Path,
+    active_project_slugs: Set[str] | None = None,
+) -> None:
+    """Copy isolated per-project media subdirs for active projects into build/projects/<slug>/media/."""
+    projects_src = paths.projects_media_dir
+    if not projects_src.exists():
+        return
+    out_projects = out_root / "projects"
+    for media_file in projects_src.rglob("*"):
+        if not media_file.is_file() or media_file.is_symlink():
+            continue
+        rel_path = media_file.relative_to(projects_src)
+        if any(part.startswith(".") for part in rel_path.parts):
+            continue
+        if active_project_slugs is not None and (not rel_path.parts or rel_path.parts[0] not in active_project_slugs):
+            continue
+        dest_file = out_projects / rel_path
+        dest_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(media_file, dest_file)
+
 
 def materialize_theme_and_assets(
     paths: CMSPaths,
@@ -110,6 +138,7 @@ def materialize_theme_and_assets(
     apps_enabled: bool = True,
     target_dir: Path | None = None,
     assets: List[Dict[str, Any]] | None = None,
+    active_project_slugs: Set[str] | None = None,
 ) -> None:
     """Execute Stage 2: copy storage assets, standalone apps, composed CSS, and site JS."""
     out_root = target_dir or paths.builds_dir
@@ -119,7 +148,7 @@ def materialize_theme_and_assets(
     out_root.mkdir(parents=True, exist_ok=True)
     out_assets.mkdir(parents=True, exist_ok=True)
 
-    copy_storage_assets_and_favicon(paths, out_root, out_assets, assets or [])
+    copy_storage_assets_and_favicon(paths, out_root, out_assets, assets or [], active_project_slugs=active_project_slugs)
 
     if apps_enabled and paths.standalone_apps_dir.exists():
         dst_apps = out_root / "standalone_apps"

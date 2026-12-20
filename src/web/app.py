@@ -57,6 +57,7 @@ from src.web.blueprints.bp_publisher import bp_publisher
 from src.web.blueprints.bp_sites import bp_sites
 from src.web.blueprints.bp_system import bp_system
 from src.web.blueprints.bp_video_hub import bp_video_hub
+from src.web.blueprints.bp_widgets import bp_widgets
 from src.web.ui_components import wants_html_response
 
 
@@ -129,6 +130,9 @@ def create_app(paths: Optional[CMSPaths] = None, bind_host: Optional[str] = None
     @app.before_request
     def _assign_request_id():
         g.request_id = secrets.token_hex(8)
+        with app.config["CMS_STATE_LOCK"]:
+            g.cms_paths = app.config["CMS_PATHS"]
+            g.preview_manager = app.config.get("PREVIEW_MANAGER")
 
     @app.after_request
     def _attach_request_id(response: Response):
@@ -239,6 +243,7 @@ def _register_blueprints(app: Flask) -> None:
         bp_editorial,
         bp_editorial_categories,
         bp_home_editor,
+        bp_widgets,
         bp_docs,
         bp_portfolio,
         bp_video_hub,

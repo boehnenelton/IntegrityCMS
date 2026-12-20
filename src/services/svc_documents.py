@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from src.domain.dom_security import safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.domain.dom_security import format_byte_size, safe_int, sanitize_html, sanitize_slug, sanitize_url
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_import import derive_title_from_filename, extract_html_document
@@ -47,14 +47,9 @@ _ASSET_FK_TABLES = (
 )
 
 
-def format_file_size(num_bytes: int) -> str:
-    """Format byte count as a compact human-readable string."""
-    size = max(0, int(num_bytes or 0))
-    if size < 1024:
-        return f"{size} B"
-    if size < 1024 * 1024:
-        return f"{size / 1024:.1f} KB"
-    return f"{size / (1024 * 1024):.1f} MB"
+def format_file_size(size_bytes: int) -> str:
+    """Format a byte count using the shared domain byte-size formatter."""
+    return format_byte_size(size_bytes)
 
 
 def detect_document_format(filename: str, raw_bytes: bytes = b"") -> str:
@@ -255,10 +250,8 @@ def upsert_specification_metadata(
 
 def _is_asset_referenced_anywhere(crud: EntityCRUDService, asset_uuid: str) -> bool:
     for entity_name, fk_fields in _ASSET_FK_TABLES:
-        for row in crud.list_records(entity_name):
-            for fk_field in fk_fields:
-                if row.get(fk_field) == asset_uuid:
-                    return True
+        if any(row.get(fk_field) == asset_uuid for row in crud.list_records(entity_name) for fk_field in fk_fields):
+            return True
     return False
 
 

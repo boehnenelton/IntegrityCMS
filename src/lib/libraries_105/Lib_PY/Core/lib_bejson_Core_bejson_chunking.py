@@ -211,7 +211,8 @@ def bejson_core_chunking_bump_package_version(prior_doc: Optional[Dict[str, Any]
 def bejson_core_chunking_create_chunked_105a(target_dir: str, version: str = "latest",
                                              extensions: Optional[List[str]] = None,
                                              exclude_dirs: Optional[List[str]] = None,
-                                             package_version: Optional[str] = None) -> Dict[str, Any]:
+                                             package_version: Optional[str] = None,
+    max_file_bytes: Optional[int] = None) -> Dict[str, Any]:
     """
     Generates a BEJSON 104a document matching the Chunked-105a schema:
     one flat record per file (File_Name/File_Extension/File_Content/File_Version/
@@ -248,14 +249,17 @@ def bejson_core_chunking_create_chunked_105a(target_dir: str, version: str = "la
             f_path = Path(root) / file
             if f_path.suffix.lower() in exts:
                 try:
+                    if max_file_bytes is not None and f_path.stat().st_size > max_file_bytes:
+                        logging.warning(f"[Chunking] Skipping {f_path} exceeding max_file_bytes={max_file_bytes}")
+                        continue
                     rel_path = f_path.relative_to(target_path)
                     is_bin = bejson_core_chunking_is_binary(f_path)
+                    file_hash = _calculate_chunk_hash(str(f_path))
                     raw_bytes = f_path.read_bytes()
                     if is_bin:
                         content = base64.b64encode(raw_bytes).decode("ascii")
                     else:
                         content = raw_bytes.decode("utf-8")
-                    file_hash = bejson_core_chunking_hash_file_bytes(raw_bytes)
 
                     values.append([
                         str(uuid.uuid4()),  # record_uuid
@@ -351,8 +355,20 @@ def _set_chunk_doc_headers(chunk_doc_path: str, is_mounted: bool, mount_path: st
         doc.pop("_bejson_field_map_fp", None)
         doc.pop("Is_Mounted", None)  # migrate any doc still on the old key
         doc["Mount_Path"] = mount_path
-        with open(chunk_doc_path, "w", encoding="utf-8") as f:
-            json.dump(doc, f, indent=2)
+        _tmp_hdr = f"{chunk_doc_path}.{os.getpid()}.tmp"
+        try:
+            with open(_tmp_hdr, "w", encoding="utf-8") as f:
+                json.dump(doc, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(_tmp_hdr, chunk_doc_path)
+        except Exception:
+            if os.path.exists(_tmp_hdr):
+                try:
+                    os.unlink(_tmp_hdr)
+                except OSError:
+                    pass
+            raise
     except Exception as e:
         logging.warning(f"[MFDB140] Could not update chunk doc headers: {e}")
 
@@ -387,7 +403,20 @@ class MFDB140Archive:
         lock_file = target_p / LOCK_FILE_140
         manifest_path = target_p / "105a.mfdb.bejson"
         current_hash = _calculate_chunk_hash(str(chunk_p))
+        import threading as _threading
+        from lib_bejson_Core_bejson_core import ResilientPIDLock
+        mount_guard = str(target_p.resolve()) + ".mfdb140_mount_guard"
+        os.makedirs(os.path.dirname(mount_guard) or ".", exist_ok=True)
+        with ResilientPIDLock(mount_guard, timeout_seconds=10):
+            return MFDB140Archive._mount_locked(
+                chunk_p, target_p, target_dir, lock_file, manifest_path, current_hash, sticky, force, _threading.get_ident()
+            )
 
+    @staticmethod
+    def _mount_locked(
+        chunk_p: Path, target_p: Path, target_dir: str, lock_file: Path,
+        manifest_path: Path, current_hash: str, sticky: bool, force: bool, thread_id: int,
+    ) -> str:
         # ── Sticky reuse ───────────────────────────────────────────────────────
         if sticky and lock_file.exists() and manifest_path.exists():
             try:
@@ -432,13 +461,18 @@ class MFDB140Archive:
         # ── Write session lock ─────────────────────────────────────────────────
         lock_data = {
             "pid": os.getpid(),
+            "thread_id": thread_id,
             "mounted_at": datetime.now(timezone.utc).isoformat(),
             "original_hash": current_hash,
             "chunk_doc_path": str(chunk_p),
             "workspace_dir": str(target_p.absolute()),
         }
-        with open(lock_file, "w") as f:
+        _tmp_lock = f"{lock_file}.{os.getpid()}.tmp"
+        with open(_tmp_lock, "w", encoding="utf-8") as f:
             json.dump(lock_data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(_tmp_lock, lock_file)
 
         # ── Activate headers in chunk doc ──────────────────────────────────────
         _set_chunk_doc_headers(str(chunk_p), True, str(target_p.absolute()))
@@ -498,8 +532,12 @@ class MFDB140Archive:
         # ── Update lock hash; keep Is_Mounted=True until explicit unmount ──────
         new_hash = _calculate_chunk_hash(dest_path)
         lock_data["original_hash"] = new_hash
-        with open(lock_file, "w") as f:
+        _tmp_lock = f"{lock_file}.{os.getpid()}.tmp"
+        with open(_tmp_lock, "w", encoding="utf-8") as f:
             json.dump(lock_data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(_tmp_lock, lock_file)
 
         _set_chunk_doc_headers(dest_path, True, str(mount_p.absolute()))
         return dest_path

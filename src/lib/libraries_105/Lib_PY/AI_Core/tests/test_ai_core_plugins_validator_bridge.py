@@ -118,7 +118,8 @@ class PluginRegistryTests(unittest.TestCase):
             reg = _registry(tmp)
             self.assertEqual(default_extensions_directory(), _EXT_DIR.resolve())
             found = reg.discover_plugins()
-            self.assertEqual(sorted(found), ["post_cognitive_commit", "post_think_stripper", "pre_cognitive_hydrate", "pre_whitespace_normalizer", "render_plain_text"])
+            self.assertEqual(sorted(found), ["post_cognitive_commit", "post_think_stripper", "pre_cognitive_hydrate", "pre_pulsator_inbox",
+            "pre_whitespace_normalizer", "render_plain_text"])
             reg.set_enabled(True)
             self.assertEqual(reg.run_stage("post", {"text": "<think>x</think>\nhi"})["text"], "hi")
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+import hashlib
+import os
 from pathlib import Path
 from typing import Optional, Union
 
@@ -187,10 +189,6 @@ class CMSPaths:
         return self.storage_dir / self.site_key / "data"
 
     @property
-    def mfdb_root(self) -> Path:
-        return self.active_data_dir
-
-    @property
     def site_master_dir(self) -> Path:
         return self.active_data_dir / "site_master"
 
@@ -215,8 +213,31 @@ class CMSPaths:
         return self.assets_dir / "_thumbs"
 
     @property
+    def branding_assets_dir(self) -> Path:
+        return self.assets_dir / "branding"
+
+    def asset_domain_dir(self, domain: str) -> Path:
+        cleaned = re.sub(r"[^a-z0-9_-]+", "_", str(domain or "").strip().lower()).strip("_")
+        if not cleaned:
+            raise ValueError("Asset domain is required for confined asset directory.")
+        return self.resolve_confined(cleaned, self.assets_dir)
+
+    @property
     def standalone_apps_dir(self) -> Path:
         return self.active_data_dir / "standalone_apps"
+
+    @property
+    def projects_media_dir(self) -> Path:
+        return self.active_data_dir / "projects"
+
+    def project_dir(self, project_slug: str) -> Path:
+        cleaned = re.sub(r"[^a-z0-9-]+", "-", str(project_slug or "").strip().lower()).strip("-")
+        if not cleaned:
+            raise ValueError("Project slug is required for isolated project directory.")
+        return self.resolve_confined(cleaned, self.projects_media_dir)
+
+    def project_media_dir(self, project_slug: str) -> Path:
+        return self.resolve_confined("media", self.project_dir(project_slug))
 
     @property
     def builds_dir(self) -> Path:
@@ -229,8 +250,16 @@ class CMSPaths:
         return self.builds_dir / "assets"
 
     @property
+    def ebook_compiled_dir(self) -> Path:
+        return self.builds_dir / "ebook_compiled"
+
+    @property
     def tmp_dir(self) -> Path:
         return self.active_data_dir / "tmp"
+
+    @property
+    def ebook_stage_dir(self) -> Path:
+        return self.tmp_dir / "ebook_md_stage"
 
     @property
     def db_lock_path(self) -> Path:
@@ -257,6 +286,7 @@ class CMSPaths:
             self.assets_dir,
             self.thumbs_dir,
             self.standalone_apps_dir,
+            self.projects_media_dir,
             self.builds_dir,
             self.tmp_dir,
         ):
@@ -265,3 +295,17 @@ class CMSPaths:
     def resolve_confined(self, user_supplied_path: Union[str, Path], confinement_root: Union[str, Path]) -> Path:
         """Delegate path traversal prevention directly to Lib_PY/IntegrityCMS."""
         return Path(bejson_cms_resolve_confined_path(str(user_supplied_path), str(confinement_root)))
+
+
+ZIP_SPOOL_MAX_BYTES = 8 * 1024 * 1024
+
+
+def write_bytes_atomic(target_path: Path, raw_bytes: bytes) -> None:
+    """Write bytes to a sibling .part file and atomically promote via os.replace."""
+    partial_path = target_path.with_name(f".{target_path.name}.{hashlib.sha1(os.urandom(8)).hexdigest()[:8]}.part")
+    try:
+        partial_path.write_bytes(raw_bytes)
+        os.replace(partial_path, target_path)
+    except Exception:
+        partial_path.unlink(missing_ok=True)
+        raise

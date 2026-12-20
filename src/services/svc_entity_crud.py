@@ -6,12 +6,20 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
-from src.infra.inf_time import utc_now_iso
+from src.infra.inf_time import normalize_pacific_timestamp, pacific_now_str, utc_now_iso
 from typing import Any, Dict, List, Optional
 
 import markdown
 
-from src.domain.dom_security import is_allowed_site_config_key, sanitize_html, sanitize_slug, validate_template_name
+from src.domain.dom_security import (
+    VALID_BULLETIN_STATUSES,
+    VALID_DOC_STATUSES,
+    VALID_PAGE_STATUSES,
+    is_allowed_site_config_key,
+    sanitize_html,
+    sanitize_slug,
+    validate_template_name,
+)
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
 
@@ -78,6 +86,18 @@ def _normalize_payload(fields: Dict[str, Any]) -> Dict[str, Any]:
             payload[field_key] = sanitize_slug(payload[field_key])
     if payload.get("page_template_key"):
         payload["page_template_key"] = validate_template_name(str(payload["page_template_key"]))
+    status_rules = (
+        ("page_status", VALID_PAGE_STATUSES),
+        ("doc_status", VALID_DOC_STATUSES),
+        ("bulletin_status", VALID_BULLETIN_STATUSES),
+    )
+    for field_name, allowed_set in status_rules:
+        if field_name in payload and payload[field_name] is not None:
+            norm_status = str(payload[field_name]).strip().lower()
+            if norm_status and norm_status not in allowed_set:
+                raise ValueError(f"Invalid {field_name}: {payload[field_name]!r}")
+            if norm_status:
+                payload[field_name] = norm_status
     return payload
 
 
@@ -108,8 +128,6 @@ class EntityCRUDService:
         payload = _normalize_payload(fields)
 
         for ts_key in (
-            "page_created_at",
-            "page_updated_at",
             "doc_created_at",
             "project_created_at",
             "extmedia_created_at",
@@ -122,9 +140,16 @@ class EntityCRUDService:
                 payload[ts_key] = now_iso
 
         if entity_name == "PageRecord":
-            if not payload.get("page_created_at"):
-                payload["page_created_at"] = now_iso
-            if not payload.get("page_updated_at"):
+            if not payload.get("page_status"):
+                payload["page_status"] = "draft"
+            payload["page_created_at"] = normalize_pacific_timestamp(
+                payload.get("page_created_at"), fallback_now=True
+            )
+            if payload.get("page_updated_at"):
+                payload["page_updated_at"] = normalize_pacific_timestamp(
+                    payload.get("page_updated_at"), fallback_now=True
+                )
+            else:
                 payload["page_updated_at"] = payload["page_created_at"]
 
         with self.db.write_lock():
@@ -159,18 +184,24 @@ class EntityCRUDService:
     ) -> Dict[str, Any]:
         payload = _normalize_payload(updates)
         if entity_name == "PageRecord":
-            payload["page_updated_at"] = utc_now_iso()
+            if "page_created_at" in payload:
+                normalized_created = normalize_pacific_timestamp(payload.get("page_created_at"), fallback_now=False)
+                if normalized_created:
+                    payload["page_created_at"] = normalized_created
+                else:
+                    payload.pop("page_created_at", None)
+            payload["page_updated_at"] = pacific_now_str()
         with self.db.write_lock():
             if entity_name == "PageRecord" and "page_cat_uuid_fk" in payload and not payload["page_cat_uuid_fk"]:
                 default_cat = self.ensure_default_editorial_category()
                 payload["page_cat_uuid_fk"] = default_cat["record_uuid"]
-            if payload:
-                self.db.update_record(entity_name, record_uuid, payload)
-
             if body_markdown is not None or body_html is not None:
                 md_val = body_markdown or ""
                 html_val = sanitize_html(body_html) if body_html is not None else markdown_to_html(md_val)
                 self.db.write_content_body(record_uuid, md_val, html_val)
+
+            if payload:
+                self.db.update_record(entity_name, record_uuid, payload)
 
             return self.db.get_record_by_uuid(entity_name, record_uuid) or {"record_uuid": record_uuid}
 

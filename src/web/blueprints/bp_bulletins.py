@@ -13,11 +13,11 @@ from flask import Blueprint, current_app, request
 
 from src.domain.dom_bulletins import BULLETIN_MAX_LEN, normalize_bulletin_body
 from src.domain.dom_card_renderer import format_pacific_date
-from src.domain.dom_security import sanitize_slug
+from src.domain.dom_security import safe_int, sanitize_slug
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
-from src.web.ui_components import redirect_with_flash, render_select_options
+from src.web.ui_components import paginate_items, redirect_with_flash, render_pagination_bar, render_select_options
 
 bp_bulletins = Blueprint("bp_bulletins", __name__)
 
@@ -76,7 +76,7 @@ def _render_bulletin_form(
 
 
 @bp_bulletins.route("/bulletins")
-def bulletins_index():
+def bulletins_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     records = crud.list_records("BulletinRecord")
@@ -91,8 +91,13 @@ def bulletins_index():
         + _render_bulletin_form("/bulletins/new", "Publish Bulletin")
         + "</div>"
     )
+    page_records, page_num, total_pages, total_items = paginate_items(
+        records,
+        page=safe_int(request.args.get("page"), 1),
+        per_page=safe_int(request.args.get("per_page"), 50),
+    )
     table_rows: List[str] = []
-    for item in records:
+    for item in page_records:
         rec_uuid = html.escape(item["record_uuid"], quote=True)
         title = html.escape(item.get("bulletin_title") or "")
         body = html.escape(item.get("bulletin_body") or "")
@@ -117,6 +122,7 @@ def bulletins_index():
             "".join(table_rows),
             empty_message="No bulletins yet.",
         )
+        + render_pagination_bar("/bulletins", page_num, total_pages, total_items)
         + "</div>"
     )
     return render_admin_shell(
@@ -130,14 +136,14 @@ def bulletins_index():
 
 
 @bp_bulletins.route("/bulletins/new", methods=["POST"])
-def bulletins_new():
+def bulletins_new() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     title = (request.form.get("bulletin_title") or "").strip()[:120]
     body = normalize_bulletin_body(request.form.get("bulletin_body") or "")
     status = (request.form.get("bulletin_status") or "published").strip().lower()
     if status not in BULLETIN_STATUS_OPTIONS:
-        status = "published"
+        return redirect_with_flash("/bulletins", f"Invalid bulletin status: {status!r}.", level="err")
     if not title or not body:
         return redirect_with_flash("/bulletins", "Bulletin title and text are required.", level="err")
     slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title)
@@ -154,7 +160,7 @@ def bulletins_new():
 
 
 @bp_bulletins.route("/bulletins/edit/<record_uuid>", methods=["GET", "POST"])
-def bulletins_edit(record_uuid: str):
+def bulletins_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     record = crud.get_record("BulletinRecord", record_uuid)
@@ -166,7 +172,7 @@ def bulletins_edit(record_uuid: str):
         body = normalize_bulletin_body(request.form.get("bulletin_body") or "")
         status = (request.form.get("bulletin_status") or "published").strip().lower()
         if status not in BULLETIN_STATUS_OPTIONS:
-            status = "published"
+            return redirect_with_flash(f"/bulletins/edit/{record_uuid}", f"Invalid bulletin status: {status!r}.", level="err")
         if not title or not body:
             return redirect_with_flash(f"/bulletins/edit/{record_uuid}", "Title and text are required.", level="err")
         slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title, exclude_uuid=record_uuid)
@@ -199,7 +205,7 @@ def bulletins_edit(record_uuid: str):
 
 
 @bp_bulletins.route("/bulletins/delete/<record_uuid>", methods=["POST"])
-def bulletins_delete(record_uuid: str):
+def bulletins_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     crud.delete_record("BulletinRecord", record_uuid)

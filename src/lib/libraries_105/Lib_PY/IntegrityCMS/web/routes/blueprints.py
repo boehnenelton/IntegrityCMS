@@ -8,7 +8,6 @@ Author Credit:  Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.
 RELATIONAL_ID:  6ae4684a-2731-416b-99cf-3b46aaf03ade
 """
 
-import os
 import sys
 import logging
 from pathlib import Path

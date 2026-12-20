@@ -1,6 +1,6 @@
 # IntegrityCMS Pending Features Checklist
 
-Authoritative checklist of remaining approved features, held items, and open architectural/security decisions for IntegrityCMS (V484 / PKG151+). All implementations must obey `AGENTS.md` (Tier 1-6 boundaries, pure BEJSON 105 / MFDB v1.40, zero inline `style="..."`, CSS custom properties, flat seamless zero-halo-border UI standard, and the active taxonomy scope (`editorial`, `documents`, and `projects` open)).
+Authoritative checklist of remaining approved features, held items, and open architectural/security decisions for IntegrityCMS (V498 / PKG165+). All implementations must obey `AGENTS.md` (Tier 1-6 boundaries, pure BEJSON 105 / MFDB v1.40, zero inline `style="..."`, CSS custom properties, flat seamless zero-halo-border UI standard, and the active taxonomy scope (`editorial`, `documents`, and `projects` open)).
 
 ## Completed in Current Wave (V470-V473 / PKG137-PKG140)
 - [x] **#5 - One-Click Per-Slot MFDB Snapshot Backup & Validated Restore (`R-12`)**
@@ -13,9 +13,9 @@ Authoritative checklist of remaining approved features, held items, and open arc
   - Implemented Tier 4 `src/services/svc_cli_crud.py` and `cms_cli.py pages` (`list`, `get`, `create`, `update`, `delete`) + `cms_cli.py media` (`list`, `upload`, `delete`, `audit`) running completely without Flask.
 
 ## Approved Ready Queue (Implement One at a Time)
-- [ ] **#14 - External Media & YouTube URL Registration (`M-08`)**
-  - Target: `src/services/svc_media.py`, `src/web/blueprints/bp_media.py`
-  - Scope: Register external media URLs and YouTube embeds alongside local domain-scoped assets with uniform metadata.
+- [x] **#14 - External Media & YouTube URL Registration (`M-08`, COMPLETED & HARDENED in V491 / PKG158)**
+  - Target: `src/services/svc_media.py`, `src/web/blueprints/bp_media.py`, `src/domain/dom_card_renderer.py`, `src/domain/dom_strategy_renderers.py`, `src/services/svc_build_feeds.py`
+  - Scope: Registered external media URLs and privacy-enhanced YouTube embeds (`youtube-nocookie.com/embed/<id>`) alongside local domain-scoped assets with SSRF/scheme validation, SHA-256 deduplication, optional Video Hub sync, and clean static build rendering.
 - [ ] **#15 - Root-Whitelisted Inline Asset File Picker (`B-09` / `R-17`)**
   - Target: `src/web/blueprints/bp_media.py`, `resources/scripts/admin-shell.js`
   - Scope: Reusable modal file picker constrained to explicit whitelisted roots, secret-directory denylist, and pruned thumbnail cache.

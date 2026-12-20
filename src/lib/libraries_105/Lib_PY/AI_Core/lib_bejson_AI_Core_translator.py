@@ -20,7 +20,7 @@ import logging
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 _CURRENT_MODULE_DIR = Path(__file__).resolve().parent
 if str(_CURRENT_MODULE_DIR) not in sys.path:
@@ -298,11 +298,11 @@ class AITranslator:
         previous_interaction_id_token = standardized_request_payload_dict.get("previous_interaction_id")
         if previous_interaction_id_token:
             outbound_payload_dict["previous_interaction_id"] = str(previous_interaction_id_token).strip()
-        else:
-            # System instruction is sent on Turn 1 only; chained turns retain it server-side
-            system_instruction_text = str(standardized_request_payload_dict.get("system_instruction", "") or "").strip()
-            if system_instruction_text:
-                outbound_payload_dict["system_instruction"] = system_instruction_text
+
+        # Top-level system_instruction is interaction-scoped on /v1beta/interactions and must be sent on every turn
+        system_instruction_text = str(standardized_request_payload_dict.get("system_instruction", "") or "").strip()
+        if system_instruction_text:
+            outbound_payload_dict["system_instruction"] = system_instruction_text
 
         # Wire tool definitions (flat Interactions format; never include google_search by default)
         wire_tool_definitions_list = standardized_request_payload_dict.get("tools")

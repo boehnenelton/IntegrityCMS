@@ -364,6 +364,8 @@ def _docs_delete(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namesp
         return 1, {"ok": False, "error": f"Document not found: {args.identifier}"}
     old_asset_fk = record.get("doc_asset_fk")
     crud.delete_record("DocumentRecord", record["record_uuid"])
+    from src.services.svc_projects import ProjectService
+    ProjectService(paths).detach_deleted_document(record["record_uuid"])
     cleanup_unused_doc_asset(paths, crud, old_asset_fk)
     return 0, {"ok": True, "deleted_uuid": record["record_uuid"], "doc_slug": record.get("doc_slug")}
 

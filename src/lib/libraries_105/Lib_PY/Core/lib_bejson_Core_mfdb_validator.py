@@ -355,6 +355,7 @@ def mfdb_validator_check_referential_integrity(manifest_path: str) -> list:
             errors.append({"code": "E_MFDB_ENTITY_NOT_FOUND", "entity": name,
                             "detail": f"could not load entity file: {e}"})
 
+    _target_uuid_cache: dict = {}
     for entity_name, edoc in entity_docs.items():
         if edoc.get("Format_Version") not in ("105", "105a"):
             continue  # legacy entity: no FK schema possible, nothing to check
@@ -364,7 +365,7 @@ def mfdb_validator_check_referential_integrity(manifest_path: str) -> list:
             continue
 
         uuid_col = 0
-        field_names = [f["name"] for f in edoc.get("Fields", [])]
+        field_index_by_name = {f["name"]: i for i, f in enumerate(edoc.get("Fields", []))}
 
         for fk_field in fk_fields:
             target = fk_field["fk_target_entity"]
@@ -395,13 +396,14 @@ def mfdb_validator_check_referential_integrity(manifest_path: str) -> list:
                 })
                 continue
 
-            target_uuid_col = 0
-            target_uuids = {row[target_uuid_col] for row in target_doc.get("Values", [])
-                             if len(row) > target_uuid_col}
+            if target not in _target_uuid_cache:
+                _target_uuid_cache[target] = {
+                    row[0] for row in target_doc.get("Values", []) if len(row) > 0
+                }
+            target_uuids = _target_uuid_cache[target]
 
-            try:
-                col = field_names.index(fk_field["name"])
-            except ValueError:
+            col = field_index_by_name.get(fk_field["name"])
+            if col is None:
                 continue
             # 105db: Fields[0] is Record_Type_Parent at row col 0; Fields[i>=1] at i+1.
             if False:

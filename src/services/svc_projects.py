@@ -1,43 +1,70 @@
 """
-Tier 4 Service: ProjectShowcase Hub, Sub-Pages, Labeled External Links & Linked Posts.
+Tier 4 Service: ProjectShowcase Hub, Sub-Pages, Isolated Per-Project Media Subdirs & Optional Bindings.
 Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.domain.dom_projects import (
+    MAX_BODY_CHARS,
     MAX_SUB_PAGES,
     MAX_TITLE_LEN,
+    PROJECT_IMAGE_SLOT_KEYS,
+    PROJECT_MEDIA_SLOT_KEYS,
+    RESERVED_PROJECT_SLUGS,
     RESERVED_SUB_SLUGS,
     normalize_external_links,
+    normalize_project_bindings,
     normalize_sub_pages,
     parse_project_meta,
     serialize_project_meta,
 )
-from src.domain.dom_security import safe_int, sanitize_slug, sanitize_url
-from src.infra.inf_paths import CMSPaths
+from src.domain.dom_security import safe_int, sanitize_filename_stem, sanitize_slug, sanitize_url
+from src.infra.inf_paths import CMSPaths, write_bytes_atomic
 from src.services.svc_entity_crud import EntityCRUDService
+from src.services.svc_media import (
+    ALLOWED_RASTER_EXTENSIONS,
+    _validate_media_upload,
+    normalize_external_media_url,
+)
 
 _ALLOWED_HERO_MEDIA_TYPES = frozenset({"image", "gif"})
+_ALLOWED_README_EXTENSIONS = frozenset({".md", ".txt", ".markdown"})
 _MAX_SUBTITLE_LEN = 500
 _MAX_ERA_LEN = 32
 _MAX_STACK_LEN = 300
 _MAX_SLUG_LEN = 120
 
 
+def _clean_project_media_filename(original_name: str, slot_key: str) -> str:
+    raw_base = Path(original_name or "file.bin").name
+    stem = sanitize_filename_stem(Path(raw_base).stem, fallback="asset")
+    ext = Path(raw_base).suffix.lower()
+    prefix = f"{slot_key}__"
+    if stem.startswith(prefix):
+        return f"{stem[:80]}{ext}"
+    return f"{prefix}{stem[:64]}{ext}"
+
+
 class ProjectService:
-    """High-level manager for ProjectShowcase hubs, sub-pages, and resource links."""
+    """High-level manager for ProjectShowcase hubs, isolated media subdirs, sub-pages, and bindings."""
 
     def __init__(self, paths: CMSPaths) -> None:
         self.paths = paths
         self.crud = EntityCRUDService(paths)
 
-    def _validate_fks(self, cat_uuid_fk: Optional[str], featured_asset_fk: Optional[str]) -> None:
-        if cat_uuid_fk:
-            if not self.crud.get_record("Category", cat_uuid_fk):
-                raise ValueError("Selected category does not exist.")
+    def _validate_fks(
+        self,
+        cat_uuid_fk: Optional[str],
+        featured_asset_fk: Optional[str],
+        doc_uuid_fk: Optional[str] = None,
+    ) -> None:
+        if cat_uuid_fk and not self.crud.get_record("Category", cat_uuid_fk):
+            raise ValueError("Selected category does not exist.")
         if featured_asset_fk:
             asset = self.crud.get_record("MediaAsset", featured_asset_fk)
             if not asset:
@@ -45,9 +72,13 @@ class ProjectService:
             media_type = str(asset.get("asset_media_type") or "").lower()
             if media_type and media_type not in _ALLOWED_HERO_MEDIA_TYPES:
                 raise ValueError("Featured project asset must be an image or GIF.")
+        if doc_uuid_fk and not self.crud.get_record("DocumentRecord", doc_uuid_fk):
+            raise ValueError("Selected documentation record does not exist.")
 
     def _unique_project_slug(self, candidate: str, exclude_uuid: Optional[str] = None) -> str:
         base = sanitize_slug(str(candidate or "")[:_MAX_SLUG_LEN], fallback="project")
+        if base in RESERVED_PROJECT_SLUGS:
+            base = f"project-{base}"
         existing = {
             sanitize_slug(row.get("project_slug"), fallback="")
             for row in self.crud.list_records("ProjectShowcase")
@@ -72,6 +103,32 @@ class ProjectService:
             suffix += 1
         return f"{base}-{suffix}"
 
+    @staticmethod
+    def _prepare_bindings(raw_bindings: Optional[Dict[str, Any]], github_url: str) -> Dict[str, str]:
+        merged = dict(raw_bindings or {})
+        raw_video = str(merged.get("project_video_url") or "").strip()
+        if raw_video:
+            canonical_video, _, _, _ = normalize_external_media_url(raw_video)
+            merged["project_video_url"] = canonical_video
+        if github_url and not str(merged.get("project_repo") or "").strip():
+            merged["project_repo"] = github_url
+        return normalize_project_bindings(merged)
+
+    @classmethod
+    def _merge_bindings(
+        cls,
+        existing_bindings: Optional[Dict[str, Any]],
+        incoming_bindings: Optional[Dict[str, Any]],
+        github_url: str,
+    ) -> Dict[str, str]:
+        merged = dict(existing_bindings or {})
+        if incoming_bindings is not None:
+            for b_key, b_val in incoming_bindings.items():
+                if b_key in PROJECT_MEDIA_SLOT_KEYS and not str(b_val or "").strip():
+                    continue
+                merged[b_key] = b_val
+        return cls._prepare_bindings(merged, github_url)
+
     def create_project(
         self,
         title: str,
@@ -85,18 +142,24 @@ class ProjectService:
         demo_url: str = "",
         overview_md: str = "",
         external_links: Optional[List[Dict[str, str]]] = None,
+        bindings: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
             raise ValueError("Project title is required.")
+        prepared_bindings = self._prepare_bindings(bindings, github_url)
+        resolved_github = sanitize_url(
+            github_url or prepared_bindings.get("project_repo", ""), allow_relative=False, default=""
+        )
         with self.crud.db.write_lock():
-            self._validate_fks(cat_uuid_fk, featured_asset_fk)
+            self._validate_fks(cat_uuid_fk, featured_asset_fk, prepared_bindings.get("project_doc_uuid_fk"))
             final_slug = self._unique_project_slug(slug or clean_title)
             meta_json = serialize_project_meta(
                 {
                     "overview_md": overview_md,
                     "external_links": normalize_external_links(external_links or []),
                     "sub_pages": [],
+                    "bindings": prepared_bindings,
                     "stats": {},
                 }
             )
@@ -110,11 +173,31 @@ class ProjectService:
                     "project_tech_stack": str(tech_stack or "").strip()[:_MAX_STACK_LEN],
                     "project_cat_uuid_fk": cat_uuid_fk or None,
                     "project_featured_asset_fk": featured_asset_fk or None,
-                    "project_github_url": sanitize_url(github_url, allow_relative=False, default=""),
+                    "project_github_url": resolved_github,
                     "project_demo_url": sanitize_url(demo_url, allow_relative=False, default=""),
                     "project_spec_meta_json": meta_json,
                 },
             )
+
+    def _relocate_project_media_dir(self, old_slug: str, new_slug: str) -> None:
+        if not old_slug or not new_slug or old_slug == new_slug:
+            return
+        old_dir = self.paths.project_dir(old_slug)
+        new_dir = self.paths.project_dir(new_slug)
+        if not old_dir.exists() or old_dir.is_symlink():
+            return
+        if not new_dir.exists():
+            new_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(old_dir), str(new_dir))
+            return
+        old_media = old_dir / "media"
+        new_media = new_dir / "media"
+        if old_media.exists() and not old_media.is_symlink():
+            new_media.mkdir(parents=True, exist_ok=True)
+            for src_file in sorted(old_media.iterdir()):
+                if src_file.is_file() and not src_file.is_symlink():
+                    shutil.move(str(src_file), str(new_media / src_file.name))
+        shutil.rmtree(old_dir, ignore_errors=True)
 
     def update_project(
         self,
@@ -130,6 +213,7 @@ class ProjectService:
         demo_url: str = "",
         overview_md: str = "",
         external_links: Optional[List[Dict[str, str]]] = None,
+        bindings: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
@@ -138,16 +222,23 @@ class ProjectService:
             existing = self.crud.get_record("ProjectShowcase", project_uuid)
             if not existing:
                 return None
-            self._validate_fks(cat_uuid_fk, featured_asset_fk)
             meta = parse_project_meta(existing.get("project_spec_meta_json") or "")
+            prepared_bindings = self._merge_bindings(meta.get("bindings"), bindings, github_url)
+            resolved_github = sanitize_url(
+                github_url or prepared_bindings.get("project_repo", ""), allow_relative=False, default=""
+            )
+            self._validate_fks(cat_uuid_fk, featured_asset_fk, prepared_bindings.get("project_doc_uuid_fk"))
             meta["overview_md"] = overview_md
+            meta["bindings"] = prepared_bindings
             if external_links is not None:
                 meta["external_links"] = normalize_external_links(external_links)
+            old_slug = sanitize_slug(existing.get("project_slug"), fallback="")
             final_slug = (
                 self._unique_project_slug(slug, exclude_uuid=project_uuid)
                 if str(slug or "").strip()
                 else existing.get("project_slug") or self._unique_project_slug(clean_title, exclude_uuid=project_uuid)
             )
+            self._relocate_project_media_dir(old_slug, final_slug)
             return self.crud.update_record(
                 "ProjectShowcase",
                 project_uuid,
@@ -159,22 +250,186 @@ class ProjectService:
                     "project_tech_stack": str(tech_stack or "").strip()[:_MAX_STACK_LEN],
                     "project_cat_uuid_fk": cat_uuid_fk or None,
                     "project_featured_asset_fk": featured_asset_fk or None,
-                    "project_github_url": sanitize_url(github_url, allow_relative=False, default=""),
+                    "project_github_url": resolved_github,
                     "project_demo_url": sanitize_url(demo_url, allow_relative=False, default=""),
                     "project_spec_meta_json": serialize_project_meta(meta),
                 },
             )
 
     def delete_project(self, project_uuid: str) -> bool:
-        """Delete a project and atomically detach any editorial pages linked to it."""
+        """Delete a project, detach linked editorial pages, and remove its isolated media subdir."""
         with self.crud.db.write_lock():
             existing = self.crud.get_record("ProjectShowcase", project_uuid)
             if not existing:
                 return False
-            for page_row in self.crud.list_records("PageRecord"):
-                if page_row.get("page_project_uuid_fk") == project_uuid:
-                    self.crud.update_record("PageRecord", page_row["record_uuid"], {"page_project_uuid_fk": None})
-            return self.crud.delete_record("ProjectShowcase", project_uuid)
+            proj_slug = sanitize_slug(existing.get("project_slug"), fallback="")
+            page_detach_batch = {
+                page_row["record_uuid"]: {"page_project_uuid_fk": None}
+                for page_row in self.crud.list_records("PageRecord")
+                if page_row.get("page_project_uuid_fk") == project_uuid
+            }
+            if page_detach_batch:
+                self.crud.db.batch_update_records("PageRecord", page_detach_batch)
+            deleted = self.crud.delete_record("ProjectShowcase", project_uuid)
+            if deleted and proj_slug:
+                proj_dir = self.paths.project_dir(proj_slug)
+                if proj_dir.exists() and not proj_dir.is_symlink():
+                    shutil.rmtree(proj_dir, ignore_errors=True)
+            return deleted
+
+    def detach_deleted_document(self, doc_uuid: str) -> int:
+        """Clear project_doc_uuid_fk on any ProjectShowcase referencing a deleted DocumentRecord."""
+        if not doc_uuid:
+            return 0
+        with self.crud.db.write_lock():
+            proj_updates: Dict[str, Dict[str, Any]] = {}
+            for proj in self.crud.list_records("ProjectShowcase"):
+                meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+                bindings = dict(meta.get("bindings") or {})
+                if bindings.get("project_doc_uuid_fk") != doc_uuid:
+                    continue
+                bindings.pop("project_doc_uuid_fk", None)
+                meta["bindings"] = normalize_project_bindings(bindings)
+                proj_updates[proj["record_uuid"]] = {"project_spec_meta_json": serialize_project_meta(meta)}
+            if proj_updates:
+                self.crud.db.batch_update_records("ProjectShowcase", proj_updates)
+        return len(proj_updates)
+
+    # ------------------------------------------------------------------
+    # Isolated Per-Project Media Subdirectory Management (NOT Media Library)
+    # ------------------------------------------------------------------
+    def list_project_media(self, project_uuid: str) -> List[Dict[str, Any]]:
+        """List files stored in this project's isolated media subdir (never touching MediaAsset)."""
+        proj = self.crud.get_record("ProjectShowcase", project_uuid)
+        if not proj:
+            return []
+        proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+        media_dir = self.paths.project_media_dir(proj_slug)
+        if not media_dir.exists():
+            return []
+        meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+        bindings = meta.get("bindings") or {}
+        slot_by_file: Dict[str, List[str]] = {}
+        for slot_key in PROJECT_MEDIA_SLOT_KEYS:
+            bound_name = bindings.get(slot_key)
+            if bound_name:
+                slot_by_file.setdefault(bound_name, []).append(slot_key)
+
+        items: List[Dict[str, Any]] = []
+        for file_path in sorted(media_dir.iterdir()):
+            if not file_path.is_file() or file_path.is_symlink() or file_path.name.startswith("."):
+                continue
+            ext = file_path.suffix.lower()
+            kind = "image" if ext in ALLOWED_RASTER_EXTENSIONS else ("readme" if ext in _ALLOWED_README_EXTENSIONS else "file")
+            items.append(
+                {
+                    "filename": file_path.name,
+                    "size": file_path.stat().st_size,
+                    "kind": kind,
+                    "slots": slot_by_file.get(file_path.name, []),
+                    "project_slug": proj_slug,
+                }
+            )
+        return items
+
+    def upload_project_media(
+        self,
+        project_uuid: str,
+        slot_key: str,
+        original_name: str,
+        raw_bytes: bytes,
+    ) -> Dict[str, Any]:
+        """Validate and store a project media file inside projects/<slug>/media/ and bind it to slot_key."""
+        clean_slot = str(slot_key or "").strip().lower()
+        if clean_slot not in PROJECT_MEDIA_SLOT_KEYS:
+            raise ValueError(f"Unsupported project media slot: {slot_key!r}")
+        if not raw_bytes:
+            raise ValueError("Uploaded file is empty.")
+
+        safe_name = _clean_project_media_filename(original_name, clean_slot)
+        ext = Path(safe_name).suffix.lower()
+        readme_text = ""
+        if clean_slot in PROJECT_IMAGE_SLOT_KEYS:
+            if ext not in ALLOWED_RASTER_EXTENSIONS:
+                raise ValueError(f"Project image slot '{clean_slot}' requires a raster image ({', '.join(sorted(ALLOWED_RASTER_EXTENSIONS))}).")
+            _validate_media_upload(safe_name, raw_bytes)
+        else:
+            if ext not in _ALLOWED_README_EXTENSIONS:
+                raise ValueError("Project README file must be a .md or .txt file.")
+            if len(raw_bytes) > MAX_BODY_CHARS:
+                raise ValueError("Project README file exceeds 512 KB ceiling.")
+            try:
+                readme_text = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError("Project README file must be valid UTF-8 text.") from exc
+
+        with self.crud.db.write_lock():
+            proj = self.crud.get_record("ProjectShowcase", project_uuid)
+            if not proj:
+                raise ValueError("Project not found.")
+            proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+            media_dir = self.paths.project_media_dir(proj_slug)
+            media_dir.mkdir(parents=True, exist_ok=True)
+
+            target_path = self.paths.resolve_confined(safe_name, media_dir)
+            prev_bytes = target_path.read_bytes() if target_path.is_file() else None
+            write_bytes_atomic(target_path, raw_bytes)
+
+            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            bindings = dict(meta.get("bindings") or {})
+            bindings[clean_slot] = safe_name
+            if clean_slot == "project_readme_file" and readme_text.strip():
+                bindings["project_readme_md"] = readme_text
+            meta["bindings"] = normalize_project_bindings(bindings)
+            try:
+                self.crud.update_record(
+                    "ProjectShowcase",
+                    project_uuid,
+                    {"project_spec_meta_json": serialize_project_meta(meta)},
+                )
+            except Exception:
+                if prev_bytes is not None:
+                    target_path.write_bytes(prev_bytes)
+                else:
+                    target_path.unlink(missing_ok=True)
+                raise
+            return {
+                "filename": safe_name,
+                "slot": clean_slot,
+                "project_slug": proj_slug,
+                "size": len(raw_bytes),
+            }
+
+    def delete_project_media(self, project_uuid: str, filename: str) -> bool:
+        """Delete a confined file from projects/<slug>/media/ and unbind any slots pointing to it."""
+        clean_name = Path(str(filename or "").strip()).name
+        if not clean_name:
+            return False
+        with self.crud.db.write_lock():
+            proj = self.crud.get_record("ProjectShowcase", project_uuid)
+            if not proj:
+                return False
+            proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+            media_dir = self.paths.project_media_dir(proj_slug)
+            target_path = self.paths.resolve_confined(clean_name, media_dir)
+            existed = target_path.exists()
+            target_path.unlink(missing_ok=True)
+
+            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            bindings = dict(meta.get("bindings") or {})
+            changed = False
+            for slot_key in PROJECT_MEDIA_SLOT_KEYS:
+                if bindings.get(slot_key) == clean_name:
+                    bindings.pop(slot_key, None)
+                    changed = True
+            if changed:
+                meta["bindings"] = normalize_project_bindings(bindings)
+                self.crud.update_record(
+                    "ProjectShowcase",
+                    project_uuid,
+                    {"project_spec_meta_json": serialize_project_meta(meta)},
+                )
+            return existed or changed
 
     def list_sub_pages(self, project_uuid: str) -> List[Dict[str, Any]]:
         proj = self.crud.get_record("ProjectShowcase", project_uuid)

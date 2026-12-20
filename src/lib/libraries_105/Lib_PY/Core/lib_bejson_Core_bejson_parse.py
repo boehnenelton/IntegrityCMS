@@ -148,8 +148,9 @@ def save_files(proj, files, cfg):
     if not os.path.isdir(base_dir):
         try:
             os.makedirs(base_dir, exist_ok=True)
-        except Exception as e:
-            return {"success": False, "message": "Cannot create output dir: " + str(e)}
+        except Exception:
+            logging.exception("[Parse] Cannot create output dir: %r", base_dir)
+            return {"success": False, "message": "Cannot create output directory; see server logs for details."}
 
     overwrite = cfg.get("overwrite_enabled", False)
 
@@ -208,12 +209,22 @@ def save_files(proj, files, cfg):
         report_path = os.path.join(target, "_REPORT.txt")
         _atomic_write_text(report_path, report_text)
 
-        # Build zip
+        # Build zip atomically via sibling temp file
         zip_path = os.path.join(target, proj + "_update.zip")
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for f in files:
-                zf.writestr(f["name"], f["content"])
-            zf.writestr("_REPORT.txt", report_text)
+        tmp_zip = f"{zip_path}.{os.getpid()}.tmp"
+        try:
+            with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for f in files:
+                    zf.writestr(f["name"], f["content"])
+                zf.writestr("_REPORT.txt", report_text)
+            os.replace(tmp_zip, zip_path)
+        except Exception:
+            if os.path.exists(tmp_zip):
+                try:
+                    os.unlink(tmp_zip)
+                except OSError:
+                    pass
+            raise
 
         return {
             "success":    True,
@@ -222,5 +233,6 @@ def save_files(proj, files, cfg):
             "file_count": len(files),
         }
 
-    except Exception as e:
-        return {"success": False, "message": str(e)}
+    except Exception:
+        logging.exception("[Parse] save_files failed for project=%r", proj)
+        return {"success": False, "message": "Failed to save project files; see server logs for details."}

@@ -9,9 +9,8 @@ from __future__ import annotations
 import html
 import json
 from typing import Any, Dict, List, Tuple
-from urllib.parse import quote
 
-from flask import Blueprint, current_app, redirect, request
+from flask import Blueprint, current_app, request
 
 from src.domain.dom_home_widgets import (
     HOME_CUSTOM_SECTION_MODES,
@@ -26,6 +25,7 @@ from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_builder import StaticSiteBuilder
+from src.web.ui_components import redirect_with_flash
 
 bp_home_editor = Blueprint("bp_home_editor", __name__)
 
@@ -159,7 +159,7 @@ def _extract_slot_params(prefix: str, widget_type: str) -> Dict[str, str]:
 
 
 @bp_home_editor.route("/home-editor")
-def home_editor_index():
+def home_editor_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     layout_cfg = parse_home_layout_config(crud.get_site_config_map())
@@ -224,8 +224,13 @@ def home_editor_index():
 
     custom_section_card = _render_custom_section_card(layout_cfg, editorial_pages)
 
+    widgets_notice = (
+        '<div class="card"><p class="muted">Looking for reusable post &amp; page widgets (such as the wide thin social bar below posts)? '
+        'Configure them once and assign slots in <a href="/widgets">Widgets</a>.</p></div>'
+    )
     body = (
-        '<form method="post" action="/home-editor/save">'
+        widgets_notice
+        + '<form method="post" action="/home-editor/save">'
         + csrf_input()
         + top_card
         + custom_section_card
@@ -247,7 +252,7 @@ def home_editor_index():
 
 
 @bp_home_editor.route("/home-editor/save", methods=["POST"])
-def home_editor_save():
+def home_editor_save() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
 
@@ -269,7 +274,7 @@ def home_editor_save():
         custom_mode = "disabled"
     article_page_uuid = request.form.get("home_article_page_uuid", "").strip()
     if article_page_uuid and not crud.get_record("PageRecord", article_page_uuid):
-        return redirect("/home-editor?msg=" + quote("Selected homepage article does not exist.") + "&level=err")
+        return redirect_with_flash("/home-editor", "Selected homepage article does not exist.", "err")
     custom_html_val = request.form.get("home_custom_html", "")[:MAX_HOME_CUSTOM_HTML_LEN]
     custom_heading_val = request.form.get("home_custom_section_heading", "").strip()
 
@@ -301,5 +306,5 @@ def home_editor_save():
         build_res = StaticSiteBuilder(paths).build(clean=True, prune_unused_assets=True)
         status_note = "Saved home layout and rebuilt static site." if build_res.get("ok") else "Saved layout, but build reported lint issues."
         level = "info" if build_res.get("ok") else "err"
-        return redirect(f"/home-editor?msg={quote(status_note)}&level={level}")
-    return redirect("/home-editor?msg=" + quote("Saved Home Page layout."))
+        return redirect_with_flash("/home-editor", status_note, level)
+    return redirect_with_flash("/home-editor", "Saved Home Page layout.")

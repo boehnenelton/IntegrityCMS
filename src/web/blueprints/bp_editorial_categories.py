@@ -217,7 +217,7 @@ def _build_category_table_rows(
 
 
 @bp_editorial_categories.route("/editorial/categories", methods=["GET", "POST"])
-def editorial_categories():
+def editorial_categories() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
@@ -266,7 +266,7 @@ def editorial_categories():
 
 
 @bp_editorial_categories.route("/editorial/categories/edit/<record_uuid>", methods=["GET", "POST"])
-def editorial_categories_edit(record_uuid: str):
+def editorial_categories_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     all_categories = crud_service.list_records("Category")
@@ -328,7 +328,7 @@ def editorial_categories_edit(record_uuid: str):
 
 
 @bp_editorial_categories.route("/editorial/categories/toggle/<record_uuid>", methods=["POST"])
-def editorial_categories_toggle(record_uuid: str):
+def editorial_categories_toggle(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     existing_category = crud_service.get_record("Category", record_uuid)
@@ -343,7 +343,7 @@ def editorial_categories_toggle(record_uuid: str):
 
 
 @bp_editorial_categories.route("/editorial/categories/delete/<record_uuid>", methods=["POST"])
-def editorial_categories_delete(record_uuid: str):
+def editorial_categories_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     target_category = crud_service.get_record("Category", record_uuid)
@@ -364,18 +364,22 @@ def editorial_categories_delete(record_uuid: str):
                     "err",
                 )
     default_category = crud_service.ensure_default_editorial_category()
-    reassigned_count = 0
-    for page_item in crud_service.list_records("PageRecord"):
-        if page_item.get("page_cat_uuid_fk") == record_uuid:
-            crud_service.update_record(
-                "PageRecord",
-                page_item["record_uuid"],
-                {"page_cat_uuid_fk": default_category["record_uuid"]},
-            )
-            reassigned_count += 1
-    for child_category in crud_service.list_records("Category"):
-        if child_category.get("cat_parent_uuid_fk") == record_uuid:
-            crud_service.update_record("Category", child_category["record_uuid"], {"cat_parent_uuid_fk": None})
+    with crud_service.db.write_lock():
+        page_reassign = {
+            page_item["record_uuid"]: {"page_cat_uuid_fk": default_category["record_uuid"]}
+            for page_item in crud_service.list_records("PageRecord")
+            if page_item.get("page_cat_uuid_fk") == record_uuid
+        }
+        reassigned_count = (
+            crud_service.db.batch_update_records("PageRecord", page_reassign) if page_reassign else 0
+        )
+        child_detach = {
+            child_category["record_uuid"]: {"cat_parent_uuid_fk": None}
+            for child_category in crud_service.list_records("Category")
+            if child_category.get("cat_parent_uuid_fk") == record_uuid
+        }
+        if child_detach:
+            crud_service.db.batch_update_records("Category", child_detach)
     try:
         crud_service.delete_record("Category", record_uuid)
     except Exception as delete_error:

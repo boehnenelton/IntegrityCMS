@@ -4,6 +4,8 @@ Tier 5 Blueprint: Dashboard, Navigation, Social Links & Ad Units (/, /nav, /soci
 
 from __future__ import annotations
 
+from typing import Any
+
 import html
 from flask import Blueprint, current_app, redirect, request
 
@@ -29,7 +31,7 @@ _ENTITY_META = {
 
 
 @bp_dashboard.route("/")
-def dashboard_index():
+def dashboard_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     summary = get_dashboard_summary(paths)
     counts = summary["counts"]
@@ -101,7 +103,7 @@ def _render_chrome_subnav(active_path: str) -> str:
 
 
 @bp_dashboard.route("/nav", methods=["GET", "POST"])
-def nav_manager():
+def nav_manager() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
@@ -147,7 +149,7 @@ def nav_manager():
 
 
 @bp_dashboard.route("/social", methods=["GET", "POST"])
-def social_manager():
+def social_manager() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
@@ -184,7 +186,7 @@ def social_manager():
 
 
 @bp_dashboard.route("/ads", methods=["GET", "POST"])
-def ads_manager():
+def ads_manager() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":

@@ -35,7 +35,7 @@ from lib_bejson_Core_bejson_core import (
 )
 from lib_bejson_Core_bejson_validator import validate_bejson
 
-from src.infra.inf_db_105 import DB105Gateway
+from src.infra.inf_db_105 import DB105Gateway, clear_db_caches
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_time import utc_now_iso, utc_stamp_compact
 from src.infra.inf_version import get_project_version
@@ -61,7 +61,7 @@ CHUNKED_105_FIELD_SPECS: List[Tuple[str, str]] = [
     ("Is_Mounted", "boolean"),
 ]
 
-_ALLOWED_SLOT_ROOTS = frozenset({"site_master", "content_bodies", "assets", "standalone_apps"})
+_ALLOWED_SLOT_ROOTS = frozenset({"site_master", "content_bodies", "assets", "standalone_apps", "projects"})
 _MAX_SNAPSHOT_FILES = 5000
 _MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024  # 128 MiB uncompressed ceiling
 
@@ -72,6 +72,7 @@ def _slot_dir_pairs(paths: CMSPaths) -> List[Tuple[str, Path]]:
         ("content_bodies", paths.content_bodies_dir),
         ("assets", paths.assets_dir),
         ("standalone_apps", paths.standalone_apps_dir),
+        ("projects", paths.projects_media_dir),
     ]
 
 
@@ -417,6 +418,7 @@ def restore_slot_snapshot(
                 if paths.builds_dir.exists():
                     shutil.rmtree(paths.builds_dir)
                 _swap_staged_into_live(paths, stage_dir, moved, backup_root)
+            clear_db_caches(paths.manifest_path)
             _prune_reset_backups(backups_dir)
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)

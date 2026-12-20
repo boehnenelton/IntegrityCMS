@@ -97,6 +97,14 @@ ALLOWED_SERVICE_SITE_CONFIG_KEYS = (
             "taxonomy_editorial_enabled",
             "taxonomy_portfolio_enabled",
             "taxonomy_video_hub_enabled",
+            "widget_cfg_slim_cta_bar",
+            "widget_cfg_slim_custom_html",
+            "widget_cfg_slim_links_bar",
+            "widget_cfg_social_strip",
+            "widget_slot_page_below_enabled",
+            "widget_slot_page_below_widget",
+            "widget_slot_post_below_enabled",
+            "widget_slot_post_below_widget",
         }
     )
 )
@@ -398,3 +406,32 @@ def sanitize_theme_pack(theme_pack: Optional[str]) -> str:
 def escape_user_text(raw: Any, quote: bool = True) -> str:
     """HTML-escape user-origin text and neutralize template double-brace delimiters."""
     return html.escape("" if raw is None else str(raw), quote=quote).replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
+
+
+def sanitize_filename_stem(raw: Any, fallback: str = "asset", max_len: int = 80) -> str:
+    """Sanitize a filename stem to portable ASCII [A-Za-z0-9._-] without leading/trailing dots."""
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", str(raw or "").strip()).strip("._-")
+    if not cleaned:
+        return fallback
+    return cleaned[:max_len]
+
+
+VALID_PAGE_STATUSES = frozenset({"published", "draft", "review", "archived"})
+VALID_DOC_STATUSES = frozenset({"published", "draft", "review", "archived"})
+VALID_BULLETIN_STATUSES = frozenset({"published", "draft"})
+
+
+def is_published_status(value: Any, default: str = "draft") -> bool:
+    """Return True only when a record status resolves to 'published' (defaults unset values to 'draft')."""
+    normalized = str(value or "").strip().lower() or default
+    return normalized == "published"
+
+
+def format_byte_size(size_bytes: int) -> str:
+    """Format a non-negative byte count into human-readable B / KB / MB text."""
+    size = max(0, safe_int(size_bytes, 0))
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"

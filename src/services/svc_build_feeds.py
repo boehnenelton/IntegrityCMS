@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, List, Tuple
 
-from src.domain.dom_card_renderer import format_pacific_date, render_feed_card
-from src.domain.dom_security import escape_user_text, safe_int, sanitize_slug, sanitize_url
+from src.domain.dom_card_renderer import render_feed_card
+from src.infra.inf_time import effective_page_timestamp, pacific_sort_key
+from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_url
 from src.domain.dom_strategy_renderers import BuildContext, TAXONOMY_SKELETONS
 from src.domain.dom_token_engine import render_template
 
@@ -33,9 +34,9 @@ def build_category_page_cards(
             page_item
             for page_item in page_records
             if page_item.get("page_cat_uuid_fk") == category_uuid_value
-            and (page_item.get("page_status") or "published") == "published"
+            and is_published_status(page_item.get("page_status"))
         ],
-        key=lambda page_item: format_pacific_date(page_item.get("page_updated_at") or page_item.get("page_created_at"))[1],
+        key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
         reverse=True,
     )
     for page_record in sorted_cat_pages:
@@ -51,7 +52,7 @@ def build_category_page_cards(
                 theme_name=active_theme,
                 rel_prefix=rel_prefix,
                 author_name=build_ctx.author_name(page_record.get("page_author_uuid_fk")),
-                timestamp_iso=page_record.get("page_updated_at") or page_record.get("page_created_at") or "",
+                timestamp_iso=effective_page_timestamp(page_record),
             )
         )
     return category_cards
@@ -345,7 +346,7 @@ def _render_single_author_profile(
         if page_record.get("page_author_uuid_fk") == author["record_uuid"]
     ]
     authored_pages.sort(
-        key=lambda row: str(row.get("page_updated_at") or row.get("page_created_at") or ""),
+        key=lambda row: pacific_sort_key(effective_page_timestamp(row)),
         reverse=True,
     )
     author_cards = []
@@ -361,7 +362,7 @@ def _render_single_author_profile(
                 theme_name=active_theme,
                 rel_prefix="../../",
                 author_name=author_name,
-                timestamp_iso=page_record.get("page_updated_at") or page_record.get("page_created_at") or "",
+                timestamp_iso=effective_page_timestamp(page_record),
             )
         )
     cards_html = (
@@ -393,7 +394,7 @@ def render_author_profiles(snapshot: Dict[str, Any]) -> Dict[str, str]:
     published_pages = [
         page_record
         for page_record in snapshot["pages"]
-        if (page_record.get("page_status") or "published") == "published"
+        if is_published_status(page_record.get("page_status"))
     ]
     outputs: Dict[str, str] = {}
     for author in snapshot["authors"]:
@@ -423,12 +424,19 @@ def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
         )
         for asset in gallery_assets
     ]
-    lb_items = [
-        f'<figure class="becss-card"><img src="../../assets/{escape_user_text(asset["asset_filename"], quote=True)}" '
-        f'alt="{escape_user_text(asset.get("asset_caption") or asset["asset_filename"])}">'
-        f'<figcaption class="becss-card__body">{escape_user_text(asset.get("asset_caption") or asset["asset_filename"])}</figcaption></figure>'
-        for asset in gallery_assets
-    ]
+    lb_items = []
+    for asset in gallery_assets:
+        raw_fname = str(asset["asset_filename"])
+        lb_src = (
+            sanitize_url(raw_fname, allow_relative=False, default="")
+            if raw_fname.lower().startswith(("https://", "http://"))
+            else f"../../assets/{raw_fname}"
+        )
+        cap_text = escape_user_text(asset.get("asset_caption") or raw_fname)
+        lb_items.append(
+            f'<figure class="becss-card"><img src="{escape_user_text(lb_src, quote=True)}" '
+            f'alt="{cap_text}"><figcaption class="becss-card__body">{cap_text}</figcaption></figure>'
+        )
 
     outputs: Dict[str, str] = {}
     gal_tokens = build_ctx.base_tokens("../", "Image Gallery")

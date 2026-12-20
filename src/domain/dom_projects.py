@@ -1,24 +1,68 @@
 """
-Tier 2 Domain: ProjectShowcase Structured Metadata, Sub-Pages & External Links.
+Tier 2 Domain: ProjectShowcase Structured Metadata, Optional Bindings, Sub-Pages & External Links.
 Pure domain normalization and sanitized Markdown rendering (zero Flask, zero filesystem I/O).
 """
 
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any, Dict, List
+from urllib.parse import urlparse
 
 import markdown
 
-from src.domain.dom_security import safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.domain.dom_routes import editorial_page_route
+from src.domain.dom_security import escape_user_text, safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.infra.inf_time import effective_page_timestamp, format_pacific_date, format_pacific_display_date, pacific_sort_key
 
 MAX_EXTERNAL_LINKS = 40
 MAX_SUB_PAGES = 30
 MAX_LABEL_LEN = 120
 MAX_TITLE_LEN = 160
-MAX_BODY_CHARS = 524_288  # 512 KB text ceiling per overview / sub-page
-RESERVED_SUB_SLUGS = frozenset({"index", "overview", "posts", "resources"})
-RESERVED_META_KEYS = frozenset({"overview_md", "external_links", "sub_pages"})
+MAX_PATH_LEN = 300
+MAX_VERSION_LEN = 64
+MAX_BODY_CHARS = 524_288  # 512 KB text ceiling per overview / sub-page / README
+RESERVED_PROJECT_SLUGS = frozenset({"index", "media", "new", "edit", "delete", "github"})
+RESERVED_SUB_SLUGS = frozenset({"index", "overview", "posts", "resources", "readme", "media"})
+RESERVED_META_KEYS = frozenset({"overview_md", "external_links", "sub_pages", "bindings"})
+
+PROJECT_IMAGE_MEDIA_SLOTS = (
+    ("project_banner", "Project Banner"),
+    ("project_icon", "Project Icon"),
+    ("project_logo", "Project Logo"),
+    ("project_page_header", "Project Page Header"),
+    ("project_sep_image", "Project Separator Image"),
+)
+PROJECT_TEXT_MEDIA_SLOTS = (
+    ("project_readme_file", "Project README File (.md / .txt)"),
+)
+PROJECT_MEDIA_SLOTS = PROJECT_IMAGE_MEDIA_SLOTS + PROJECT_TEXT_MEDIA_SLOTS
+PROJECT_MEDIA_SLOT_KEYS = frozenset(slot_key for slot_key, _ in PROJECT_MEDIA_SLOTS)
+PROJECT_IMAGE_SLOT_KEYS = frozenset(slot_key for slot_key, _ in PROJECT_IMAGE_MEDIA_SLOTS)
+
+PROJECT_URL_BINDING_KEYS = frozenset(
+    {
+        "project_link",
+        "project_page_link",
+        "project_repo",
+        "project_video_url",
+        "project_documentation_url",
+    }
+)
+PROJECT_TEXT_BINDING_KEYS = frozenset(
+    {
+        "project_path",
+        "project_version",
+        "project_doc_uuid_fk",
+        "project_readme_md",
+    }
+)
+ALL_PROJECT_BINDING_KEYS = PROJECT_MEDIA_SLOT_KEYS | PROJECT_URL_BINDING_KEYS | PROJECT_TEXT_BINDING_KEYS
+
+_SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def render_project_markdown(md_text: str) -> str:
@@ -28,6 +72,51 @@ def render_project_markdown(md_text: str) -> str:
         return ""
     raw_html = markdown.markdown(clipped, extensions=["fenced_code", "tables"])
     return sanitize_html(raw_html)
+
+
+def _sanitize_project_media_filename(raw_name: Any) -> str:
+    candidate = Path(str(raw_name or "").strip()).name
+    if not candidate or "/" in candidate or "\\" in candidate or ".." in candidate:
+        return ""
+    return candidate if _SAFE_MEDIA_NAME_RE.match(candidate) else ""
+
+
+def normalize_project_bindings(raw_bindings: Any) -> Dict[str, str]:
+    """Normalize all optional per-project media, link, version, path, video, README, and doc bindings."""
+    if not isinstance(raw_bindings, dict):
+        return {}
+    cleaned: Dict[str, str] = {}
+    for slot_key in PROJECT_MEDIA_SLOT_KEYS:
+        val = _sanitize_project_media_filename(raw_bindings.get(slot_key))
+        if val:
+            cleaned[slot_key] = val
+
+    for url_key in PROJECT_URL_BINDING_KEYS:
+        raw_val = str(raw_bindings.get(url_key) or "").strip()
+        if not raw_val:
+            continue
+        allow_rel = url_key == "project_page_link"
+        safe_val = sanitize_url(raw_val, allow_relative=allow_rel, default="")
+        if safe_val:
+            cleaned[url_key] = safe_val
+
+    raw_path = _CONTROL_CHARS_RE.sub("", str(raw_bindings.get("project_path") or "")).strip()[:MAX_PATH_LEN]
+    if raw_path:
+        cleaned["project_path"] = raw_path
+
+    raw_version = _CONTROL_CHARS_RE.sub("", str(raw_bindings.get("project_version") or "")).strip()[:MAX_VERSION_LEN]
+    if raw_version:
+        cleaned["project_version"] = raw_version
+
+    raw_doc_fk = _CONTROL_CHARS_RE.sub("", str(raw_bindings.get("project_doc_uuid_fk") or "")).strip()[:80]
+    if raw_doc_fk:
+        cleaned["project_doc_uuid_fk"] = raw_doc_fk
+
+    raw_readme = str(raw_bindings.get("project_readme_md") or "")[:MAX_BODY_CHARS]
+    if raw_readme.strip():
+        cleaned["project_readme_md"] = raw_readme
+
+    return cleaned
 
 
 def normalize_external_links(raw_links: Any) -> List[Dict[str, str]]:
@@ -138,6 +227,7 @@ def parse_project_meta(meta_json: str) -> Dict[str, Any]:
         "overview_md": str(raw.get("overview_md") or "")[:MAX_BODY_CHARS],
         "external_links": normalize_external_links(raw.get("external_links")),
         "sub_pages": normalize_sub_pages(raw.get("sub_pages")),
+        "bindings": normalize_project_bindings(raw.get("bindings")),
         "stats": stats,
     }
 
@@ -165,6 +255,10 @@ def serialize_project_meta(meta: Dict[str, Any]) -> str:
     if sub_pages:
         payload["sub_pages"] = sub_pages
 
+    bindings = normalize_project_bindings(meta.get("bindings"))
+    if bindings:
+        payload["bindings"] = bindings
+
     return json.dumps(payload)
 
 
@@ -179,3 +273,166 @@ def merge_github_stats_into_meta(existing_meta_json: str, github_stats: Dict[str
             merged_stats[str(key)] = val
     parsed["stats"] = merged_stats
     return serialize_project_meta(parsed)
+
+_GH_OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+_GH_REPO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+
+
+def parse_github_owner_repo(gh_url: str) -> str:
+    """Extract validated 'owner/repo' from an https://github.com/owner/repo URL, or ''."""
+    parsed = urlparse(str(gh_url or "").strip())
+    if parsed.scheme.lower() != "https" or parsed.netloc.lower() not in ("github.com", "www.github.com"):
+        return ""
+    parts = [segment for segment in parsed.path.strip("/").split("/") if segment]
+    if len(parts) < 2:
+        return ""
+    owner, repo = parts[0], parts[1].removesuffix(".git")
+    if owner in (".", "..") or repo in (".", ".."):
+        return ""
+    if not _GH_OWNER_RE.match(owner) or not _GH_REPO_NAME_RE.match(repo):
+        return ""
+    return f"{owner}/{repo}"
+
+
+def render_project_bulletin_feed(
+    linked_pages: List[Dict[str, Any]],
+    build_ctx: Any,
+    *,
+    rel_prefix: str = "",
+    heading: str = "Project Bulletins",
+    limit: int = 10,
+    slot_id: str = "project_bulletins",
+    archive_href: str = "",
+    archive_label: str = "All Posts",
+) -> str:
+    """Render project-bound editorial posts in a compact scrollable bulletin feed."""
+    safe_heading = escape_user_text((heading or "Project Bulletins").strip())
+    safe_slot = escape_user_text(slot_id, quote=True)
+    capped = max(1, min(20, safe_int(limit, 10)))
+    ordered = sorted(
+        linked_pages,
+        key=lambda item: pacific_sort_key(effective_page_timestamp(item)),
+        reverse=True,
+    )[:capped]
+
+    rows: List[str] = []
+    for page_item in ordered:
+        cat_slug = build_ctx.category_slug(page_item.get("page_cat_uuid_fk"))
+        cat_name = build_ctx.category_name(page_item.get("page_cat_uuid_fk"))
+        page_slug = sanitize_slug(page_item.get("page_slug"), fallback=sanitize_slug(page_item["record_uuid"]))
+        item_href = escape_user_text(
+            editorial_page_route(page_item.get("page_type") or "blog", cat_slug, page_slug, rel_prefix=rel_prefix),
+            quote=True,
+        )
+        title = escape_user_text(page_item.get("page_title") or "Untitled Post")
+        excerpt = escape_user_text((page_item.get("page_excerpt") or "").strip())
+        raw_ts = effective_page_timestamp(page_item)
+        date_iso = format_pacific_date(raw_ts)[0]
+        date_disp = format_pacific_display_date(raw_ts)
+        date_html = (
+            f'<time class="becss-compact-list__date" datetime="{date_iso}" title="{date_iso} PT">'
+            f'{escape_user_text(date_disp)}</time>'
+            if date_disp
+            else '<span class="becss-compact-list__date"></span>'
+        )
+        cat_tag = f'<span class="becss-badge">{escape_user_text(cat_name)}</span> ' if cat_name else ""
+        excerpt_html = f'<p class="becss-bulletin-row__text">{excerpt}</p>' if excerpt else ""
+        rows.append(
+            '<details class="becss-bulletin-row">'
+            '<summary class="becss-bulletin-row__head">'
+            f'<span class="becss-bulletin-row__title">{cat_tag}{title}</span>'
+            f'{date_html}'
+            '</summary>'
+            '<div class="becss-bulletin-row__body">'
+            f'{excerpt_html}'
+            f'<a class="becss-inline-link" href="{item_href}">Read post &rarr;</a>'
+            '</div>'
+            '</details>'
+        )
+
+    if rows:
+        list_body = f'<div class="becss-bulletin-box__scroll" role="region" aria-label="{safe_heading}">{"".join(rows)}</div>'
+    else:
+        list_body = '<div class="becss-bulletin-box__empty">No project-bound posts published yet.</div>'
+
+    archive_html = (
+        f'<a class="becss-bulletin-box__archive" href="{escape_user_text(archive_href, quote=True)}">{escape_user_text(archive_label)} &rarr;</a>'
+        if archive_href
+        else ""
+    )
+    return (
+        f'<section class="becss-home-zone--bulletin becss-project-bulletins" data-home-slot="{safe_slot}" aria-label="{safe_heading}">'
+        '<div class="becss-bulletin-box">'
+        '<div class="becss-bulletin-box__bar">'
+        f'<h2 class="becss-bulletin-box__heading">{safe_heading}</h2>'
+        f'{archive_html}'
+        '</div>'
+        f'{list_body}'
+        '</div>'
+        '</section>'
+    )
+
+
+def render_github_repo_widget(
+    repo_url: str,
+    stats: Dict[str, Any] | None = None,
+    *,
+    heading: str = "",
+) -> str:
+    """Render a compact GitHub repository widget from a bound GitHub URL and optional synced stats."""
+    owner_repo = parse_github_owner_repo(repo_url)
+    if not owner_repo:
+        return ""
+    meta = stats if isinstance(stats, dict) else {}
+    base_url = f"https://github.com/{owner_repo}"
+    esc_base = escape_user_text(base_url, quote=True)
+    esc_repo = escape_user_text(owner_repo)
+    title_text = escape_user_text(heading.strip() or owner_repo)
+
+    badges: List[str] = []
+    if str(meta.get("language") or "").strip():
+        badges.append(f'<span class="becss-pill">{escape_user_text(str(meta["language"]).strip())}</span>')
+    if str(meta.get("license") or "").strip():
+        badges.append(f'<span class="becss-pill">{escape_user_text(str(meta["license"]).strip())}</span>')
+
+    desc_text = str(meta.get("description") or "").strip()
+    desc_html = f'<p class="becss-gh-widget__desc">{escape_user_text(desc_text)}</p>' if desc_text else ""
+
+    stat_items: List[str] = []
+    for label, key in (
+        ("Stars", "stars"),
+        ("Forks", "forks"),
+        ("Issues", "open_issues"),
+        ("Branch", "default_branch"),
+        ("Updated", "pushed_at"),
+    ):
+        val = meta.get(key)
+        if val is not None and str(val).strip() != "":
+            stat_items.append(
+                f'<span class="becss-gh-widget__stat"><strong>{label}:</strong> {escape_user_text(str(val).strip())}</span>'
+            )
+    stats_html = f'<div class="becss-gh-widget__stats">{"".join(stat_items)}</div>' if stat_items else ""
+
+    raw_topics = str(meta.get("topics") or "").strip()
+    topic_pills = "".join(
+        f'<span class="becss-badge">{escape_user_text(tok.strip())}</span>'
+        for tok in raw_topics.split(",")
+        if tok.strip()
+    )
+    topics_html = f'<div class="becss-gh-widget__topics">{topic_pills}</div>' if topic_pills else ""
+
+    return (
+        '<section class="becss-gh-widget" aria-label="GitHub Repository">'
+        '<div class="becss-gh-widget__head">'
+        '<span class="becss-badge">GitHub</span>'
+        f'<a class="becss-gh-widget__repo" href="{esc_base}" target="_blank" rel="noopener noreferrer">{title_text}</a>'
+        f'<div class="becss-gh-widget__badges">{"".join(badges)}</div>'
+        '</div>'
+        f'{desc_html}{stats_html}{topics_html}'
+        '<div class="becss-gh-widget__links">'
+        f'<a class="becss-project-link-pill" href="{esc_base}" target="_blank" rel="noopener noreferrer">Repo ({esc_repo})</a>'
+        f'<a class="becss-project-link-pill" href="{esc_base}/issues" target="_blank" rel="noopener noreferrer">Issues</a>'
+        f'<a class="becss-project-link-pill" href="{esc_base}/releases" target="_blank" rel="noopener noreferrer">Releases</a>'
+        '</div>'
+        '</section>'
+    )

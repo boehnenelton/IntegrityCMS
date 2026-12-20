@@ -64,6 +64,7 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
         "Assets & Site",
         (
             ("/home-editor", "Home Page Editor"),
+            ("/widgets", "Widgets"),
             ("/media", "Media Library"),
             ("/nav", "Navigation & Ads"),
             ("/system", "System & Reset"),

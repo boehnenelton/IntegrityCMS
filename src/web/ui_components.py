@@ -7,7 +7,7 @@ Zero inline style attributes permitted.
 from __future__ import annotations
 
 import html
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 from urllib.parse import urlencode
 
 from flask import redirect, request
@@ -21,7 +21,7 @@ def wants_html_response() -> bool:
     return "text/html" in accept_hdr and not request.is_json
 
 
-def redirect_with_flash(target_url: str, message_text: str, flash_level: str = "info"):
+def redirect_with_flash(target_url: str, message_text: str, flash_level: str = "info") -> Any:
     """Redirect to target_url with URL-encoded flash query parameters."""
     query_string = urlencode({"msg": message_text, "level": flash_level})
     sep = "&" if "?" in target_url else "?"
@@ -56,7 +56,35 @@ def render_inline_post_button(
     )
 
 
-def render_card(heading_text: str, body_html: str) -> str:
-    """Wrap body HTML in a standard Admin card container."""
-    heading_html = f"<h2>{html.escape(heading_text)}</h2>" if heading_text else ""
-    return f'<div class="card">{heading_html}{body_html}</div>'
+def paginate_items(items: Sequence[Any], page: int = 1, per_page: int = 50) -> tuple[list[Any], int, int, int]:
+    """Slice a sequence into a 1-indexed page; returns (page_items, safe_page, total_pages, total_items)."""
+    total_items = len(items)
+    safe_per_page = max(1, min(200, int(per_page or 50)))
+    total_pages = max(1, (total_items + safe_per_page - 1) // safe_per_page)
+    safe_page = max(1, min(total_pages, int(page or 1)))
+    start = (safe_page - 1) * safe_per_page
+    return list(items[start : start + safe_per_page]), safe_page, total_pages, total_items
+
+
+def render_pagination_bar(base_url: str, page: int, total_pages: int, total_items: int) -> str:
+    """Render a compact BECSS pagination bar when total_pages > 1."""
+    if total_pages <= 1:
+        return ""
+    sep = "&" if "?" in base_url else "?"
+    prev_html = (
+        f'<a class="btn" href="{html.escape(base_url, quote=True)}{sep}page={page - 1}">&larr; Prev</a>'
+        if page > 1
+        else '<span class="btn icms-cursor-default">Prev</span>'
+    )
+    next_html = (
+        f'<a class="btn" href="{html.escape(base_url, quote=True)}{sep}page={page + 1}">Next &rarr;</a>'
+        if page < total_pages
+        else '<span class="btn icms-cursor-default">Next</span>'
+    )
+    return (
+        '<div class="icms-row icms-mt-12">'
+        f"{prev_html}"
+        f'<span class="badge">Page {page} / {total_pages} ({total_items} total)</span>'
+        f"{next_html}"
+        "</div>"
+    )

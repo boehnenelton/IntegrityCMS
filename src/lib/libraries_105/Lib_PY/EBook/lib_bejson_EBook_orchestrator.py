@@ -14,10 +14,14 @@ License:         PolyForm-Noncommercial-1.0.0
 
 from datetime import datetime, timezone
 import logging
-import os
 from pathlib import Path
 import shutil
-from typing import Any, Dict, List, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
 try:
     from .lib_bejson_EBook_bejson_errors import (

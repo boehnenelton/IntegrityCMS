@@ -31,7 +31,13 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Tuple,
+)
 
 _HERE = Path(__file__).resolve().parent
 for _fam in ('Core', 'Taxonomies', 'Tax_Scaffolds', 'Canvas', 'Graphics'):
@@ -40,19 +46,11 @@ for _fam in ('Core', 'Taxonomies', 'Tax_Scaffolds', 'Canvas', 'Graphics'):
         sys.path.insert(0, _p)
 
 from lib_bejson_Graphics_graphics_schemas import (
-    GRAPHIC_CANVAS_CONFIG_FIELDS,
-    GRAPHIC_ROW_FRAME_FIELDS,
     build_field_map_105,
-    create_graphic_stage_config_105a,
     create_row_per_frame_animation_105a,
     validate_graphic_105a_doc,
 )
-from lib_bejson_Graphics_graphics_canvas_templates import (
-    generate_blank_slate_html,
-    get_template_html,
-    instantiate_stage_file,
-    list_registered_templates,
-)
+from lib_bejson_Graphics_graphics_canvas_templates import instantiate_stage_file, list_registered_templates
 
 logger = logging.getLogger("lib_bejson_Graphics_graphics_core")
 VERSION = "1.1.0"
@@ -624,16 +622,16 @@ async def render_still_frame(
         stage_elem = await page.query_selector(stage_selector)
         target = stage_elem if stage_elem else page
 
-        await target.screenshot(path=str(out_file))
+        file_bytes = await target.screenshot()
         await browser.close()
 
+    await asyncio.to_thread(out_file.write_bytes, file_bytes)
     if stage_file.exists():
         try:
             stage_file.unlink()
         except OSError:
             pass
 
-    file_bytes = out_file.read_bytes()
     sha256 = hashlib.sha256(file_bytes).hexdigest()
     logger.info(f"Rendered still frame: {out_file} ({len(file_bytes)} bytes, sha: {sha256[:8]})")
 
@@ -686,8 +684,8 @@ async def render_row_per_frame_animation(
         elif isinstance(raw_ov, str):
             try:
                 text_overlays = json.loads(raw_ov)
-            except Exception:
-                pass
+            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                logger.warning("Malformed Text_Overlays JSON ignored: %s", exc)
     elif "Text_Overlays" in animation_doc:
         raw_ov = animation_doc["Text_Overlays"]
         text_overlays = raw_ov if isinstance(raw_ov, list) else json.loads(raw_ov)
@@ -763,17 +761,15 @@ async def render_row_per_frame_animation(
                 if raw_fdata:
                     try:
                         frame_ctx.update(json.loads(raw_fdata))
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                        logger.warning("Malformed frame_data JSON ignored: %s", exc)
                 await page.evaluate(f"window.setTextOverlays({json.dumps(text_overlays)}, {json.dumps(frame_ctx)})")
                 await page.wait_for_timeout(40)
 
-            # 4. Capture frame screenshot
-            await target.screenshot(path=str(frame_file))
-
-            # 5. Hash and record
-            f_bytes = frame_file.read_bytes()
+            # 4. Capture frame screenshot in memory and write off-thread
+            f_bytes = await target.screenshot()
             f_hash = hashlib.sha256(f_bytes).hexdigest()
+            await asyncio.to_thread(frame_file.write_bytes, f_bytes)
 
             row[fmap["is_rendered"]] = True
             row[fmap["checksum_sha256"]] = f_hash
@@ -915,7 +911,7 @@ def compile_frames_to_gif(
                 str(out_file)
             ]
             try:
-                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
                 if res.returncode == 0 and out_file.exists():
                     logger.info(f"Compiled GIF via ffmpeg: {out_file} ({out_file.stat().st_size} bytes)")
                     if remove_frame_source:
@@ -1091,7 +1087,12 @@ def compile_frames_to_webm(
             str(out_file)
         ]
 
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+    except subprocess.TimeoutExpired as exc:
+        if out_file.exists():
+            out_file.unlink(missing_ok=True)
+        raise RuntimeError(f"ffmpeg WebM compilation timed out after 300s") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg WebM compilation failed: {res.stderr}")
 
@@ -1198,7 +1199,12 @@ def compile_frames_to_mp4(
             str(out_file)
         ]
 
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+    except subprocess.TimeoutExpired as exc:
+        if out_file.exists():
+            out_file.unlink(missing_ok=True)
+        raise RuntimeError(f"ffmpeg MP4 compilation timed out after 300s") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg MP4 compilation failed: {res.stderr}")
 
@@ -1276,13 +1282,13 @@ async def async_compile_presentation_slides_to_video(
                     if png_alt.exists():
                         png_path = png_alt
                     elif not svg_content and candidate.exists():
-                        svg_content = candidate.read_text(encoding="utf-8")
+                        svg_content = await asyncio.to_thread(candidate.read_text, encoding="utf-8")
 
             if png_path is None:
                 png_path = base_dir / f"slide_{idx:04d}.png"
                 html = f"<!DOCTYPE html><html><head><style>html,body{{margin:0;padding:0;width:{w}px;height:{h}px;background:#000000;overflow:hidden;}}svg{{width:100%;height:100%;display:block;}}</style></head><body>{svg_content}</body></html>"
                 tmp_html = base_dir / f"_tmp_render_{idx:04d}.html"
-                tmp_html.write_text(html, encoding="utf-8")
+                await asyncio.to_thread(tmp_html.write_text, html, encoding="utf-8")
                 await page.goto(f"file://{tmp_html.resolve()}")
                 buf = await page.screenshot()
                 tmp_html.unlink()

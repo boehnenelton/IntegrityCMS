@@ -14,8 +14,6 @@ License:         PolyForm-Noncommercial-1.0.0
 
 from datetime import datetime, timezone
 import html as html_escape_module
-from pathlib import Path
-import re
 from typing import Any, Dict, List, Optional
 
 try:

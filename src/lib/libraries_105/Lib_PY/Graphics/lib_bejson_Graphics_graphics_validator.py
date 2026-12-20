@@ -30,11 +30,7 @@ for _fam in ('Core', 'Standards', 'Taxonomies', 'Canvas', 'Graphics'):
         sys.path.insert(0, _p)
 
 # Core Family validator imports (The foundational barrier of entry)
-from lib_bejson_Core_bejson_validator import (
-    validate_bejson,
-    ValidationResult,
-    BEJSONValidationError
-)
+from lib_bejson_Core_bejson_validator import validate_bejson, ValidationResult
 from lib_bejson_Core_bejson_core import bejson_core_get_field_map
 
 # Core MFDB validator import
@@ -56,10 +52,9 @@ from lib_bejson_Graphics_graphics_errors import (
     E_GRAPHICS_INVALID_SVG_MARKUP,
     E_GRAPHICS_PALETTE_VIOLATION,
     E_GRAPHICS_STAGE_CONFIG_INVALID,
-    E_GRAPHICS_TEMPLATE_NOT_FOUND,
     E_GRAPHICS_BARRIER_OF_ENTRY_FAILED,
     GraphicsValidationError,
-    ERROR_NAMES
+    ERROR_NAMES,
 )
 
 logger = logging.getLogger("lib_bejson_Graphics_graphics_validator")

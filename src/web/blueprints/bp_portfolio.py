@@ -1,21 +1,24 @@
 """
-Tier 5 Blueprint: Projects Taxonomy Hub, Sub-Pages, Labeled External Links & GitHub Sync
-(/projects, /projects/new, /projects/edit/<uuid>, /projects/delete/<uuid>,
- /projects/<uuid>/pages/new, /projects/<uuid>/pages/<sub_slug>/edit,
- /projects/<uuid>/pages/<sub_slug>/delete, /projects/github/sync, /projects/github/import).
+Tier 5 Blueprint: Project Manager Combo-Box Workspace, Isolated Per-Project Media Subdirs,
+Optional Bindings, Sub-Pages, Labeled External Links & GitHub Sync.
 """
 
 from __future__ import annotations
 
 import html
-from typing import Any, Dict, List
-from flask import Blueprint, current_app, jsonify, request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
+
+from flask import Blueprint, abort, current_app, jsonify, request, send_file
 
 from src.domain.dom_projects import (
+    PROJECT_MEDIA_SLOTS,
     format_external_links_text,
     parse_external_links_text,
     parse_project_meta,
 )
+from src.domain.dom_security import sanitize_slug
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_github import GitHubPortfolioService
@@ -35,61 +38,214 @@ def _select_options(items: List[Dict[str, Any]], label_key: str, selected_uuid: 
     return "".join(opts)
 
 
+def _extract_bindings_from_form(form_data: Any) -> Dict[str, str]:
+    return {
+        "project_link": form_data.get("project_link", ""),
+        "project_page_link": form_data.get("project_page_link", ""),
+        "project_repo": form_data.get("project_repo", "") or form_data.get("project_github_url", ""),
+        "project_path": form_data.get("project_path", ""),
+        "project_version": form_data.get("project_version", ""),
+        "project_video_url": form_data.get("project_video_url", ""),
+        "project_documentation_url": form_data.get("project_documentation_url", ""),
+        "project_doc_uuid_fk": form_data.get("project_doc_uuid_fk", ""),
+        "project_readme_md": form_data.get("project_readme_md", ""),
+    }
+
+
+def _manager_url(project_uuid: str = "", sub_slug: str = "") -> str:
+    params: Dict[str, str] = {}
+    if project_uuid:
+        params["project_uuid"] = project_uuid
+    if sub_slug:
+        params["sub_slug"] = sub_slug
+    return f"/projects?{urlencode(params)}" if params else "/projects"
+
+
+def _render_project_selector_card(projects: List[Dict[str, Any]], selected_uuid: str) -> str:
+    options = ['<option value="">-- New Project --</option>']
+    for proj in projects:
+        rec_uuid = proj["record_uuid"]
+        sel = " selected" if rec_uuid == selected_uuid else ""
+        title = str(proj.get("project_title") or rec_uuid)
+        slug = str(proj.get("project_slug") or "")
+        label = f"{title} ({slug})" if slug else title
+        options.append(f'<option value="{html.escape(rec_uuid)}"{sel}>{html.escape(label)}</option>')
+    return (
+        '<div class="card"><h2>Project Manager</h2>'
+        '<form class="icms-inline-form" method="get" action="/projects">'
+        '<label for="project_manager_select">Load Project</label>'
+        f'<select id="project_manager_select" name="project_uuid">{"".join(options)}</select>'
+        '<button class="btn btn-red" type="submit">Load Project</button>'
+        ' <a class="btn" href="/projects/new">New Project</a></form>'
+        '<form class="icms-inline-form--spaced" method="post" action="/projects/github/import">'
+        + csrf_input()
+        + '<input class="icms-input-inline" type="text" name="username" placeholder="GitHub username">'
+        '<button class="btn" type="submit">Import GitHub Repos</button></form></div>'
+    )
+
+
+def _render_optional_bindings_fields(
+    rec: Dict[str, Any],
+    bindings: Dict[str, str],
+    documents: List[Dict[str, Any]],
+) -> str:
+    doc_opts = _select_options(documents, "doc_title", bindings.get("project_doc_uuid_fk") or "", "-- None --")
+    repo_val = bindings.get("project_repo") or rec.get("project_github_url") or ""
+    return (
+        "<fieldset><legend>Optional Project Bindings</legend>"
+        f'<label>Project Link</label><input type="url" name="project_link" value="{html.escape(bindings.get("project_link") or "")}" placeholder="https://example.com">'
+        f'<label>Project Page Link</label><input type="text" name="project_page_link" value="{html.escape(bindings.get("project_page_link") or "")}" placeholder="https://... or /projects/...">'
+        f'<label>Project Repo</label><input type="url" name="project_repo" value="{html.escape(repo_val)}" placeholder="https://github.com/owner/repo">'
+        f'<label>Project Path</label><input type="text" name="project_path" value="{html.escape(bindings.get("project_path") or "")}" placeholder="/path/to/project or repo/subdir">'
+        f'<label>Project Version</label><input type="text" name="project_version" value="{html.escape(bindings.get("project_version") or "")}" placeholder="v1.0.0">'
+        f'<label>Project Video URL (YouTube or Embed)</label><input type="url" name="project_video_url" value="{html.escape(bindings.get("project_video_url") or "")}" placeholder="https://www.youtube.com/watch?v=...">'
+        f'<label>Project Documentation URL</label><input type="url" name="project_documentation_url" value="{html.escape(bindings.get("project_documentation_url") or "")}" placeholder="https://docs.example.com">'
+        f'<label>Project CMS Documentation</label><select name="project_doc_uuid_fk">{doc_opts}</select>'
+        f'<label>Project README (Markdown)</label><textarea name="project_readme_md" rows="5" placeholder="# Project README...">{html.escape(bindings.get("project_readme_md") or "")}</textarea>'
+        "</fieldset>"
+    )
+
+
 def _render_project_form(
     rec: Dict[str, Any],
     categories: List[Dict[str, Any]],
-    assets: List[Dict[str, Any]],
+    documents: List[Dict[str, Any]],
     submit_label: str,
+    action_url: str = "",
 ) -> str:
     meta = parse_project_meta(rec.get("project_spec_meta_json") or "")
+    bindings = meta.get("bindings") or {}
     cat_opts = _select_options(categories, "cat_name", rec.get("project_cat_uuid_fk") or "", "-- None --")
-    image_assets = [asset for asset in assets if str(asset.get("asset_media_type") or "").lower() in {"", "image", "gif"}]
-    asset_opts = _select_options(image_assets, "asset_filename", rec.get("project_featured_asset_fk") or "", "-- None --")
     links_text = format_external_links_text(meta["external_links"])
+    action_attr = f' action="{html.escape(action_url)}"' if action_url else ""
+    bindings_html = _render_optional_bindings_fields(rec, bindings, documents)
     return (
-        '<form method="post">' + csrf_input()
+        f'<form method="post"{action_attr}>' + csrf_input()
         + f'<label>Title</label><input type="text" name="project_title" value="{html.escape(rec.get("project_title") or "")}" required>'
         + f'<label>Slug</label><input type="text" name="project_slug" value="{html.escape(rec.get("project_slug") or "")}">'
         + f'<label>Subtitle / Summary</label><input type="text" name="project_sub" value="{html.escape(rec.get("project_sub") or "")}">'
         + f'<label>Era</label><input type="text" name="project_era" value="{html.escape(rec.get("project_era") or "105")}">'
         + f'<label>Tech Stack (CSV)</label><input type="text" name="project_tech_stack" value="{html.escape(rec.get("project_tech_stack") or "")}">'
         + f'<label>Category</label><select name="project_cat_uuid_fk">{cat_opts}</select>'
-        + f'<label>Featured Image</label><select name="project_featured_asset_fk">{asset_opts}</select>'
-        + f'<label>GitHub URL</label><input type="url" name="project_github_url" value="{html.escape(rec.get("project_github_url") or "")}">'
+        + f'<label>GitHub URL (Legacy / Sync)</label><input type="url" name="project_github_url" value="{html.escape(rec.get("project_github_url") or "")}">'
         + f'<label>Demo URL</label><input type="url" name="project_demo_url" value="{html.escape(rec.get("project_demo_url") or "")}">'
+        + bindings_html
         + f'<label>Overview Content (Markdown)</label><textarea name="overview_md" rows="6">{html.escape(meta["overview_md"])}</textarea>'
         + '<label>Labeled External Resource Links (one per line: Label | https://example.com)</label>'
-        + f'<textarea name="external_links_text" rows="5" placeholder="Documentation | https://example.com/docs">{html.escape(links_text)}</textarea>'
+        + f'<textarea name="external_links_text" rows="4" placeholder="Documentation | https://example.com/docs">{html.escape(links_text)}</textarea>'
         + f'<button class="btn btn-red" type="submit">{html.escape(submit_label)}</button></form>'
     )
 
 
-def _render_subpages_card(record_uuid: str, sub_pages: List[Dict[str, Any]]) -> str:
+def _render_project_media_card(
+    rec: Dict[str, Any],
+    media_items: List[Dict[str, Any]],
+) -> str:
+    record_uuid = rec["record_uuid"]
     safe_uuid = html.escape(record_uuid)
+    proj_slug = sanitize_slug(rec.get("project_slug"), fallback=sanitize_slug(record_uuid))
+    slot_opts = "".join(
+        f'<option value="{html.escape(slot_key)}">{html.escape(slot_label)}</option>'
+        for slot_key, slot_label in PROJECT_MEDIA_SLOTS
+    )
     rows: List[str] = []
-    for sub_item in sub_pages:
-        safe_slug = html.escape(sub_item["slug"])
+    for item in media_items:
+        fname = item["filename"]
+        safe_fname = html.escape(fname)
+        slots_label = ", ".join(item.get("slots") or []) or "unbound"
+        preview_href = f"/projects/media/{html.escape(proj_slug)}/{safe_fname}"
         rows.append(
             "<tr>"
             f"<td><div class='row-actions'>"
+            f"<a class='btn' href='{preview_href}' target='_blank' rel='noopener noreferrer'>View</a>"
+            f"<form method='post' action='/projects/{safe_uuid}/media/delete/{safe_fname}'>{csrf_input()}"
+            f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
+            f"</div></td>"
+            f"<td>{safe_fname}</td>"
+            f"<td>{html.escape(slots_label)}</td>"
+            f"<td>{html.escape(str(item.get('kind') or 'file'))}</td>"
+            f"<td>{item.get('size', 0)} B</td>"
+            "</tr>"
+        )
+    table_html = render_scroll_table(
+        ["Actions", "Filename", "Bound Slot(s)", "Kind", "Size"],
+        "".join(rows),
+        empty_message="No project media uploaded yet. Files are stored in this project's isolated media subdirectory.",
+    )
+    return (
+        f'<div class="card"><h2>Project Media Subdirectory (<code>projects/{html.escape(proj_slug)}/media/</code>)</h2>'
+        '<p>Stored per project outside the shared Media Library. Bind optional banner, icon, logo, header, separator, or README file.</p>'
+        f'<form method="post" action="/projects/{safe_uuid}/media/upload" enctype="multipart/form-data">{csrf_input()}'
+        f'<label>Media Slot</label><select name="slot_key">{slot_opts}</select>'
+        '<label>File</label><input type="file" name="file" required>'
+        '<button class="btn btn-red" type="submit">Upload Project Media</button></form>'
+        f"{table_html}</div>"
+    )
+
+
+def _render_subpages_card(
+    record_uuid: str,
+    project_slug: str,
+    sub_pages: List[Dict[str, Any]],
+    selected_sub_slug: str = "",
+) -> str:
+    safe_uuid = html.escape(record_uuid)
+    sub_opts = ['<option value="">-- New Sub-Page --</option>']
+    active_sub: Optional[Dict[str, Any]] = None
+    rows: List[str] = []
+    for sub_item in sub_pages:
+        raw_slug = sub_item["slug"]
+        safe_slug = html.escape(raw_slug)
+        sel = " selected" if raw_slug == selected_sub_slug else ""
+        if raw_slug == selected_sub_slug:
+            active_sub = sub_item
+        sub_opts.append(f'<option value="{safe_slug}"{sel}>{html.escape(sub_item["title"])} ({safe_slug})</option>')
+        rows.append(
+            "<tr>"
+            f"<td><div class='row-actions'>"
+            f"<a class='btn' href='{html.escape(_manager_url(record_uuid, raw_slug))}'>Load</a>"
             f"<a class='btn' href='/projects/{safe_uuid}/pages/{safe_slug}/edit'>Edit</a>"
             f"<form method='post' action='/projects/{safe_uuid}/pages/{safe_slug}/delete'>{csrf_input()}"
             f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
             f"</div></td>"
             f"<td>{sub_item['order']}</td>"
             f"<td>{html.escape(sub_item['title'])}</td>"
-            f"<td>{safe_slug}</td>"
+            f"<td><code>/projects/{html.escape(project_slug)}/{safe_slug}.html</code></td>"
             "</tr>"
         )
     table_html = render_scroll_table(
-        ["Actions", "Order", "Title", "Slug"],
+        ["Actions", "Order", "Title", "Page URL"],
         "".join(rows),
-        empty_message="No sub-pages yet. Add sub-pages to populate the top project tab switcher.",
+        empty_message="No sub-pages yet. Use the selector below to add a sub-page.",
+    )
+    form_action = (
+        f"/projects/{safe_uuid}/pages/{html.escape(active_sub['slug'])}/edit"
+        if active_sub
+        else f"/projects/{safe_uuid}/pages/new"
+    )
+    btn_label = "Save Sub-Page" if active_sub else "Add Sub-Page"
+    sub_title_val = active_sub["title"] if active_sub else ""
+    sub_slug_val = active_sub["slug"] if active_sub else ""
+    sub_order_val = active_sub["order"] if active_sub else len(sub_pages) + 1
+    sub_body_val = active_sub["body_md"] if active_sub else ""
+    selector_html = (
+        '<form class="icms-inline-form" method="get" action="/projects">'
+        f'<input type="hidden" name="project_uuid" value="{safe_uuid}">'
+        '<label for="subpage_manager_select">Load Sub-Page</label>'
+        f'<select id="subpage_manager_select" name="sub_slug">{"".join(sub_opts)}</select>'
+        '<button class="btn" type="submit">Load Sub-Page</button></form>'
+    )
+    editor_html = (
+        f'<form method="post" action="{form_action}">{csrf_input()}'
+        f'<label>Sub-Page Title</label><input type="text" name="sub_title" value="{html.escape(sub_title_val)}" required>'
+        f'<label>Slug (optional)</label><input type="text" name="sub_slug" value="{html.escape(sub_slug_val)}">'
+        f'<label>Tab Order</label><input type="number" name="sub_order" value="{sub_order_val}" min="0" max="9999">'
+        f'<label>Content (Markdown)</label><textarea name="sub_body_md" rows="6">{html.escape(sub_body_val)}</textarea>'
+        f'<button class="btn btn-red" type="submit">{btn_label}</button></form>'
     )
     return (
-        '<div class="card"><h2>Project Sub-Pages (Top Tab Switcher)</h2>'
-        f'<p><a class="btn btn-red" href="/projects/{safe_uuid}/pages/new">Add Sub-Page</a></p>'
-        f'{table_html}</div>'
+        '<div class="card"><h2>Project Sub-Pages (Combo-Box Editor)</h2>'
+        f"{selector_html}{editor_html}{table_html}</div>"
     )
 
 
@@ -116,11 +272,89 @@ def _render_linked_posts_card(linked_posts: List[Dict[str, Any]]) -> str:
     )
 
 
+def _render_projects_overview_table(
+    projects: List[Dict[str, Any]],
+    cats_by_uuid: Dict[str, str],
+    posts_count_by_proj: Dict[str, int],
+) -> str:
+    rows_html_parts: List[str] = []
+    for project_record in projects:
+        rec_uuid = project_record["record_uuid"]
+        safe_uuid = html.escape(rec_uuid)
+        meta = parse_project_meta(project_record.get("project_spec_meta_json") or "")
+        cat_label = cats_by_uuid.get(project_record.get("project_cat_uuid_fk") or "", "")
+        version_label = (meta.get("bindings") or {}).get("project_version") or ""
+        rows_html_parts.append(
+            f"<tr><td><div class='row-actions'>"
+            f"<a class='btn' href='{html.escape(_manager_url(rec_uuid))}'>Load</a>"
+            f"<a class='btn' href='/projects/edit/{safe_uuid}'>Edit</a>"
+            f"<form method='post' action='/projects/delete/{safe_uuid}'>{csrf_input()}"
+            f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
+            f"</div></td>"
+            f"<td>{html.escape(project_record.get('project_title') or '')}</td>"
+            f"<td>{html.escape(version_label)}</td>"
+            f"<td>{html.escape(cat_label)}</td>"
+            f"<td>{len(meta['sub_pages'])}</td>"
+            f"<td>{len(meta['external_links'])}</td>"
+            f"<td>{posts_count_by_proj.get(rec_uuid, 0)}</td></tr>"
+        )
+    return (
+        '<div class="card"><h2>All Projects</h2>'
+        + render_scroll_table(
+            ["Actions", "Title", "Version", "Category", "Sub-Pages", "Links", "Posts"],
+            "".join(rows_html_parts),
+            empty_message="No projects yet.",
+        )
+        + "</div>"
+    )
+
+
+def _render_loaded_project_workspace(
+    paths: Any,
+    crud: EntityCRUDService,
+    svc: ProjectService,
+    rec: Dict[str, Any],
+    selected_sub_slug: str = "",
+) -> str:
+    record_uuid = rec["record_uuid"]
+    meta = parse_project_meta(rec.get("project_spec_meta_json") or "")
+    form_html = _render_project_form(
+        rec,
+        crud.list_records("Category"),
+        crud.list_records("DocumentRecord"),
+        "Update Project",
+        action_url=f"/projects/edit/{record_uuid}",
+    )
+    gh_sync_html = (
+        f'<form class="icms-inline-form--spaced" method="post" action="/projects/github/sync">{csrf_input()}'
+        f'<input type="hidden" name="project_uuid" value="{html.escape(record_uuid)}">'
+        '<button class="btn" type="submit">Sync GitHub Stats</button></form>'
+        if rec.get("project_github_url")
+        else ""
+    )
+    delete_html = (
+        f'<form class="icms-inline-form--spaced" method="post" action="/projects/delete/{html.escape(record_uuid)}">{csrf_input()}'
+        '<button class="btn btn-danger" type="submit">Delete Project</button></form>'
+    )
+    return (
+        f'<div class="card"><h2>Edit Project: {html.escape(rec.get("project_title") or "")}</h2>'
+        f"{form_html}{gh_sync_html}{delete_html}</div>"
+        + _render_project_media_card(rec, svc.list_project_media(record_uuid))
+        + _render_subpages_card(record_uuid, sanitize_slug(rec.get("project_slug"), fallback=sanitize_slug(record_uuid)), meta["sub_pages"], selected_sub_slug=selected_sub_slug)
+        + _render_linked_posts_card(svc.list_linked_posts(record_uuid))
+    )
+
+
 @bp_portfolio.route("/projects")
-def projects_index():
+def projects_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
+    svc = ProjectService(paths)
     projects = crud.list_records("ProjectShowcase")
+    selected_uuid = request.args.get("project_uuid", "").strip()
+    selected_sub_slug = request.args.get("sub_slug", "").strip()
+    selected_rec = crud.get_record("ProjectShowcase", selected_uuid) if selected_uuid else None
+
     cats_by_uuid = {cat["record_uuid"]: cat.get("cat_name") or "" for cat in crud.list_records("Category")}
     posts_count_by_proj: Dict[str, int] = {}
     for page_row in crud.list_records("PageRecord"):
@@ -128,44 +362,39 @@ def projects_index():
         if proj_fk:
             posts_count_by_proj[proj_fk] = posts_count_by_proj.get(proj_fk, 0) + 1
 
-    rows_html_parts: List[str] = []
-    for project_record in projects:
-        rec_uuid = project_record["record_uuid"]
-        safe_uuid = html.escape(rec_uuid)
-        meta = parse_project_meta(project_record.get("project_spec_meta_json") or "")
-        cat_label = cats_by_uuid.get(project_record.get("project_cat_uuid_fk") or "", "")
-        rows_html_parts.append(
-            f"<tr><td><div class='row-actions'>"
-            f"<a class='btn' href='/projects/edit/{safe_uuid}'>Edit</a>"
-            f"<form method='post' action='/projects/delete/{safe_uuid}'>{csrf_input()}"
-            f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
-            f"</div></td>"
-            f"<td>{html.escape(project_record.get('project_title') or '')}</td>"
-            f"<td>{html.escape(cat_label)}</td>"
-            f"<td>{len(meta['sub_pages'])}</td>"
-            f"<td>{len(meta['external_links'])}</td>"
-            f"<td>{posts_count_by_proj.get(rec_uuid, 0)}</td>"
-            f"<td>{html.escape(project_record.get('project_tech_stack') or '')}</td></tr>"
+    body_parts = [_render_project_selector_card(projects, selected_rec["record_uuid"] if selected_rec else "")]
+    if selected_rec:
+        body_parts.append(
+            _render_loaded_project_workspace(paths, crud, svc, selected_rec, selected_sub_slug=selected_sub_slug)
         )
-    body = (
-        '<div class="card"><a class="btn btn-red" href="/projects/new">New Project</a>'
-        '<form class="icms-inline-form--spaced" method="post" action="/projects/github/import">' + csrf_input() + ''
-        '<input class="icms-input-inline" type="text" name="username" placeholder="GitHub username">'
-        '<button class="btn" type="submit">Import GitHub Repos</button></form></div>'
-        f'<div class="card">{render_scroll_table(["Actions", "Title", "Category", "Sub-Pages", "Links", "Posts", "Stack"], "".join(rows_html_parts), empty_message="No projects yet.")}</div>'
-    )
+    else:
+        create_form = _render_project_form(
+            {},
+            crud.list_records("Category"),
+            crud.list_records("DocumentRecord"),
+            "Create Project",
+            action_url="/projects/new",
+        )
+        body_parts.append(f'<div class="card"><h2>New Project</h2>{create_form}</div>')
+    body_parts.append(_render_projects_overview_table(projects, cats_by_uuid, posts_count_by_proj))
+
+    flash_msg = request.args.get("msg", "")
+    flash_level = request.args.get("level", "info")
+    if selected_uuid and selected_rec is None and not flash_msg:
+        flash_msg = "Selected project was not found."
+        flash_level = "err"
     return render_admin_shell(
-        "Projects",
-        body,
+        "Project Manager",
+        "".join(body_parts),
         get_dashboard_summary(paths),
         breadcrumb="Dashboard / Projects",
-        flash_msg=request.args.get("msg", ""),
-        flash_level=request.args.get("level", "info"),
+        flash_msg=flash_msg,
+        flash_level=flash_level,
     )
 
 
 @bp_portfolio.route("/projects/new", methods=["GET", "POST"])
-def projects_new():
+def projects_new() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
@@ -183,13 +412,19 @@ def projects_new():
                 demo_url=request.form.get("project_demo_url", ""),
                 overview_md=request.form.get("overview_md", ""),
                 external_links=parse_external_links_text(request.form.get("external_links_text", "")),
+                bindings=_extract_bindings_from_form(request.form),
             )
-            return redirect_with_flash(f"/projects/edit/{created['record_uuid']}", "Project created.")
+            return redirect_with_flash(_manager_url(created["record_uuid"]), "Project created.")
         except ValueError as exc:
             return redirect_with_flash("/projects/new", str(exc), "err")
 
-    form_html = _render_project_form({}, crud.list_records("Category"), crud.list_records("MediaAsset"), "Create Project")
-    body = f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
+    form_html = _render_project_form(
+        {},
+        crud.list_records("Category"),
+        crud.list_records("DocumentRecord"),
+        "Create Project",
+    )
+    body = _render_project_selector_card(crud.list_records("ProjectShowcase"), "") + f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
     return render_admin_shell(
         "New Project",
         body,
@@ -201,7 +436,7 @@ def projects_new():
 
 
 @bp_portfolio.route("/projects/edit/<record_uuid>", methods=["GET", "POST"])
-def projects_edit(record_uuid: str):
+def projects_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
@@ -224,24 +459,16 @@ def projects_edit(record_uuid: str):
                 demo_url=request.form.get("project_demo_url", ""),
                 overview_md=request.form.get("overview_md", ""),
                 external_links=parse_external_links_text(request.form.get("external_links_text", "")),
+                bindings=_extract_bindings_from_form(request.form),
             )
-            return redirect_with_flash(f"/projects/edit/{record_uuid}", "Project updated.")
+            return redirect_with_flash(_manager_url(record_uuid), "Project updated.")
         except ValueError as exc:
-            return redirect_with_flash(f"/projects/edit/{record_uuid}", str(exc), "err")
+            return redirect_with_flash(_manager_url(record_uuid), str(exc), "err")
 
-    meta = parse_project_meta(rec.get("project_spec_meta_json") or "")
-    form_html = _render_project_form(rec, crud.list_records("Category"), crud.list_records("MediaAsset"), "Update Project")
-    gh_sync_html = (
-        f'<form class="icms-inline-form--spaced" method="post" action="/projects/github/sync">{csrf_input()}'
-        f'<input type="hidden" name="project_uuid" value="{html.escape(record_uuid)}">'
-        '<button class="btn" type="submit">Sync GitHub Stats</button></form>'
-        if rec.get("project_github_url")
-        else ""
-    )
-    body = (
-        f'<div class="card"><h2>Edit Project Hub</h2>{form_html}{gh_sync_html}</div>'
-        + _render_subpages_card(record_uuid, meta["sub_pages"])
-        + _render_linked_posts_card(svc.list_linked_posts(record_uuid))
+    projects = crud.list_records("ProjectShowcase")
+    selected_sub = request.args.get("sub_slug", "").strip()
+    body = _render_project_selector_card(projects, record_uuid) + _render_loaded_project_workspace(
+        paths, crud, svc, rec, selected_sub_slug=selected_sub
     )
     return render_admin_shell(
         "Edit Project",
@@ -254,7 +481,7 @@ def projects_edit(record_uuid: str):
 
 
 @bp_portfolio.route("/projects/delete/<record_uuid>", methods=["POST"])
-def projects_delete(record_uuid: str):
+def projects_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     deleted = ProjectService(paths).delete_project(record_uuid)
     if not deleted:
@@ -262,8 +489,63 @@ def projects_delete(record_uuid: str):
     return redirect_with_flash("/projects", "Project deleted.")
 
 
+@bp_portfolio.route("/projects/<record_uuid>/media/upload", methods=["POST"])
+def projects_media_upload(record_uuid: str) -> Any:
+    paths = current_app.config["CMS_PATHS"]
+    svc = ProjectService(paths)
+    slot_key = request.form.get("slot_key", "").strip()
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return redirect_with_flash(_manager_url(record_uuid), "Please select a file to upload.", "err")
+    try:
+        res = svc.upload_project_media(
+            project_uuid=record_uuid,
+            slot_key=slot_key,
+            original_name=uploaded.filename,
+            raw_bytes=uploaded.read(),
+        )
+        return redirect_with_flash(
+            _manager_url(record_uuid),
+            f"Uploaded {res['filename']} to {res['slot']}.",
+        )
+    except ValueError as exc:
+        return redirect_with_flash(_manager_url(record_uuid), str(exc), "err")
+
+
+@bp_portfolio.route("/projects/<record_uuid>/media/delete/<filename>", methods=["POST"])
+def projects_media_delete(record_uuid: str, filename: str) -> Any:
+    paths = current_app.config["CMS_PATHS"]
+    deleted = ProjectService(paths).delete_project_media(record_uuid, filename)
+    if not deleted:
+        return redirect_with_flash(_manager_url(record_uuid), "Project media file not found.", "err")
+    return redirect_with_flash(_manager_url(record_uuid), "Project media deleted.")
+
+
+@bp_portfolio.route("/projects/media/<project_slug>/<filename>")
+def projects_media_serve(project_slug: str, filename: str) -> Any:
+    paths = current_app.config["CMS_PATHS"]
+    clean_slug = sanitize_slug(project_slug, fallback="")
+    clean_name = Path(str(filename or "")).name
+    if not clean_slug or not clean_name or clean_name != filename:
+        abort(404)
+    try:
+        media_dir = paths.project_media_dir(clean_slug)
+        target = paths.resolve_confined(clean_name, media_dir)
+    except ValueError:
+        abort(404)
+    if not target.is_file() or target.is_symlink():
+        abort(404)
+    ext = target.suffix.lower()
+    mime_override = "text/plain; charset=utf-8" if ext in {".md", ".txt", ".markdown"} else None
+    resp = send_file(target, mimetype=mime_override)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Content-Security-Policy"] = "sandbox"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @bp_portfolio.route("/projects/<record_uuid>/pages/new", methods=["GET", "POST"])
-def projects_subpage_new(record_uuid: str):
+def projects_subpage_new(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
@@ -273,14 +555,14 @@ def projects_subpage_new(record_uuid: str):
 
     if request.method == "POST":
         try:
-            svc.upsert_sub_page(
+            saved = svc.upsert_sub_page(
                 project_uuid=record_uuid,
                 title=request.form.get("sub_title", ""),
                 sub_slug=request.form.get("sub_slug", ""),
                 order=request.form.get("sub_order"),
                 body_md=request.form.get("sub_body_md", ""),
             )
-            return redirect_with_flash(f"/projects/edit/{record_uuid}", "Sub-page added.")
+            return redirect_with_flash(_manager_url(record_uuid, saved["slug"]), "Sub-page added.")
         except ValueError as exc:
             return redirect_with_flash(f"/projects/{record_uuid}/pages/new", str(exc), "err")
 
@@ -292,7 +574,7 @@ def projects_subpage_new(record_uuid: str):
         + '<label>Tab Order</label><input type="number" name="sub_order" value="1" min="0" max="9999">'
         + '<label>Content (Markdown)</label><textarea name="sub_body_md" rows="10"></textarea>'
         + '<button class="btn btn-red" type="submit">Add Sub-Page</button>'
-        + f' <a class="btn" href="/projects/edit/{html.escape(record_uuid)}">Back to Project</a></form></div>'
+        + f' <a class="btn" href="{html.escape(_manager_url(record_uuid))}">Back to Project</a></form></div>'
     )
     return render_admin_shell(
         "Add Project Sub-Page",
@@ -305,7 +587,7 @@ def projects_subpage_new(record_uuid: str):
 
 
 @bp_portfolio.route("/projects/<record_uuid>/pages/<sub_slug>/edit", methods=["GET", "POST"])
-def projects_subpage_edit(record_uuid: str, sub_slug: str):
+def projects_subpage_edit(record_uuid: str, sub_slug: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
@@ -314,11 +596,11 @@ def projects_subpage_edit(record_uuid: str, sub_slug: str):
         return redirect_with_flash("/projects", "Project not found.", "err")
     sub_page = svc.get_sub_page(record_uuid, sub_slug)
     if not sub_page:
-        return redirect_with_flash(f"/projects/edit/{record_uuid}", "Sub-page not found.", "err")
+        return redirect_with_flash(_manager_url(record_uuid), "Sub-page not found.", "err")
 
     if request.method == "POST":
         try:
-            svc.upsert_sub_page(
+            saved = svc.upsert_sub_page(
                 project_uuid=record_uuid,
                 title=request.form.get("sub_title", ""),
                 sub_slug=request.form.get("sub_slug", ""),
@@ -326,7 +608,7 @@ def projects_subpage_edit(record_uuid: str, sub_slug: str):
                 body_md=request.form.get("sub_body_md", ""),
                 original_slug=sub_page["slug"],
             )
-            return redirect_with_flash(f"/projects/edit/{record_uuid}", "Sub-page updated.")
+            return redirect_with_flash(_manager_url(record_uuid, saved["slug"]), "Sub-page updated.")
         except ValueError as exc:
             return redirect_with_flash(f"/projects/{record_uuid}/pages/{sub_page['slug']}/edit", str(exc), "err")
 
@@ -338,7 +620,7 @@ def projects_subpage_edit(record_uuid: str, sub_slug: str):
         + f'<label>Tab Order</label><input type="number" name="sub_order" value="{sub_page["order"]}" min="0" max="9999">'
         + f'<label>Content (Markdown)</label><textarea name="sub_body_md" rows="10">{html.escape(sub_page["body_md"])}</textarea>'
         + '<button class="btn btn-red" type="submit">Save Sub-Page</button>'
-        + f' <a class="btn" href="/projects/edit/{html.escape(record_uuid)}">Back to Project</a></form></div>'
+        + f' <a class="btn" href="{html.escape(_manager_url(record_uuid))}">Back to Project</a></form></div>'
     )
     return render_admin_shell(
         "Edit Project Sub-Page",
@@ -351,21 +633,21 @@ def projects_subpage_edit(record_uuid: str, sub_slug: str):
 
 
 @bp_portfolio.route("/projects/<record_uuid>/pages/<sub_slug>/delete", methods=["POST"])
-def projects_subpage_delete(record_uuid: str, sub_slug: str):
+def projects_subpage_delete(record_uuid: str, sub_slug: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     deleted = ProjectService(paths).delete_sub_page(record_uuid, sub_slug)
     if not deleted:
-        return redirect_with_flash(f"/projects/edit/{record_uuid}", "Sub-page not found.", "err")
-    return redirect_with_flash(f"/projects/edit/{record_uuid}", "Sub-page deleted.")
+        return redirect_with_flash(_manager_url(record_uuid), "Sub-page not found.", "err")
+    return redirect_with_flash(_manager_url(record_uuid), "Sub-page deleted.")
 
 
 @bp_portfolio.route("/projects/github/sync", methods=["POST"])
-def projects_github_sync():
+def projects_github_sync() -> Any:
     paths = current_app.config["CMS_PATHS"]
     proj_uuid = request.form.get("project_uuid", "").strip()
     res = GitHubPortfolioService(paths).sync_project_stats(proj_uuid)
     if wants_html_response():
-        target = f"/projects/edit/{proj_uuid}" if proj_uuid else "/projects"
+        target = _manager_url(proj_uuid) if proj_uuid else "/projects"
         if res.get("ok"):
             return redirect_with_flash(target, "GitHub stats synced.")
         return redirect_with_flash(target, str(res.get("error") or "GitHub sync failed."), "err")
@@ -373,7 +655,7 @@ def projects_github_sync():
 
 
 @bp_portfolio.route("/projects/github/import", methods=["POST"])
-def projects_github_import():
+def projects_github_import() -> Any:
     paths = current_app.config["CMS_PATHS"]
     username = request.form.get("username", "").strip()
     if not username:

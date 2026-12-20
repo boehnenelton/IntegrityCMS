@@ -7,6 +7,8 @@ plus checkbox-gated Taxonomy Build Inclusions (excluding a taxonomy skips it at 
 
 from __future__ import annotations
 
+from typing import Any
+
 from src.domain.dom_security import sanitize_theme_pack
 
 import html
@@ -124,7 +126,7 @@ def _render_taxonomy_gates_card(current_paths) -> str:
 
 
 @bp_sites.route("/sites")
-def sites_index():
+def sites_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     registry = _get_registry()
     registry_config = registry.get_config()
@@ -184,7 +186,7 @@ def sites_index():
 
 
 @bp_sites.route("/sites/switch", methods=["POST"])
-def sites_switch():
+def sites_switch() -> Any:
     registry = _get_registry()
     slot_key = request.form.get("slot_key", "").strip()
     next_url = _safe_next_url(request.form.get("next", "/sites"), fallback="/sites")
@@ -203,7 +205,7 @@ def sites_switch():
 
 
 @bp_sites.route("/sites/rename", methods=["POST"])
-def sites_rename():
+def sites_rename() -> Any:
     registry = _get_registry()
     slot_key = request.form.get("slot_key", "").strip()
     slot_label = request.form.get("slot_label", "").strip()
@@ -243,7 +245,7 @@ def _render_theme_pack_card(paths) -> str:
     )
 
 @bp_sites.route("/build-config/theme-pack", methods=["POST"])
-def build_config_theme_pack():
+def build_config_theme_pack() -> Any:
     requested = sanitize_theme_pack(request.form.get("theme_pack", "default"))
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
@@ -254,16 +256,18 @@ def build_config_theme_pack():
 
 
 @bp_sites.route("/build-config/taxonomies", methods=["POST"])
-def build_config_taxonomies():
+def build_config_taxonomies() -> Any:
     enabled_set = set(request.form.getlist("enabled_taxonomies"))
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         crud = EntityCRUDService(paths)
-        for arch in crud.list_records("ArchetypeRegistry"):
-            arch_id = str(arch.get("arch_id") or "")
-            should_enable = arch_id in enabled_set
-            if bool(arch.get("arch_enabled", True)) != should_enable:
-                crud.update_record("ArchetypeRegistry", arch["record_uuid"], {"arch_enabled": should_enable})
+        arch_updates = {
+            arch["record_uuid"]: {"arch_enabled": str(arch.get("arch_id") or "") in enabled_set}
+            for arch in crud.list_records("ArchetypeRegistry")
+            if bool(arch.get("arch_enabled", True)) != (str(arch.get("arch_id") or "") in enabled_set)
+        }
+        if arch_updates:
+            crud.db.batch_update_records("ArchetypeRegistry", arch_updates)
     return redirect_with_flash("/build-config", f"Updated taxonomy build gates ({len(enabled_set)} enabled).")
 
 
@@ -293,7 +297,7 @@ def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
 
 
 @bp_sites.route("/build-config", methods=["GET", "POST"])
-def build_config():
+def build_config() -> Any:
     registry = _get_registry()
     current_paths = current_app.config["CMS_PATHS"]
 

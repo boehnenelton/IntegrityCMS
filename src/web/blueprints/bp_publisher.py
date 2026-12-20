@@ -6,6 +6,8 @@ Tier 5 Blueprint: Unified Publisher & Deploy Control Center
 
 from __future__ import annotations
 
+from typing import Any
+
 import html
 import tempfile
 import zipfile
@@ -13,6 +15,7 @@ from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
 from src.domain.dom_security import ALLOWED_SKELETON_SLOT_KEYS, validate_template_name
 from src.domain.dom_theme_engine import normalize_theme
+from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.web.ui_components import redirect_with_flash
 from src.services.svc_cloudflare import deploy_to_cloudflare_pages
@@ -40,7 +43,7 @@ def _read_bounded_build_log(log_path) -> str:
 
 
 @bp_publisher.route("/publish")
-def publish_index():
+def publish_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     crud = EntityCRUDService(paths)
@@ -94,7 +97,7 @@ def publish_index():
 
 
 @bp_publisher.route("/publish/build", methods=["POST"])
-def publish_build():
+def publish_build() -> Any:
     paths = current_app.config["CMS_PATHS"]
     clean = request.form.get("mode", "clean") != "incremental"
     prune = request.form.get("prune", "true") != "false"
@@ -105,14 +108,14 @@ def publish_build():
 
 
 @bp_publisher.route("/publish/log")
-def publish_log():
+def publish_log() -> Any:
     paths = current_app.config["CMS_PATHS"]
     text = _read_bounded_build_log(paths.build_log_path)
     return jsonify({"log": text.splitlines()})
 
 
 @bp_publisher.route("/publish/theme", methods=["POST"])
-def publish_theme():
+def publish_theme() -> Any:
     paths = current_app.config["CMS_PATHS"]
     theme = normalize_theme(request.form.get("active_theme", "dark"))
     EntityCRUDService(paths).set_site_config("active_theme", theme, group="theme")
@@ -120,7 +123,7 @@ def publish_theme():
 
 
 @bp_publisher.route("/publish/skeletons", methods=["POST"])
-def publish_skeletons():
+def publish_skeletons() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     for key in ("home_slot", "article_slot", "category_slot", "projects_slot", "bulletin_enabled", "bulletin_mode", "bulletin_title", "bulletin_body"):
@@ -133,7 +136,7 @@ def publish_skeletons():
 
 
 @bp_publisher.route("/publish/preview/start", methods=["POST"])
-def publish_preview_start():
+def publish_preview_start() -> Any:
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.start()
     ok = bool(info.get("ok", True))
@@ -145,7 +148,7 @@ def publish_preview_start():
 
 
 @bp_publisher.route("/publish/preview/stop", methods=["POST"])
-def publish_preview_stop():
+def publish_preview_stop() -> Any:
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.stop()
     if request.accept_mimetypes.best == "application/json":
@@ -154,7 +157,7 @@ def publish_preview_stop():
 
 
 @bp_publisher.route("/publish/preview/open", methods=["POST"])
-def publish_preview_open():
+def publish_preview_open() -> Any:
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.open_in_browser()
     ok = bool(info.get("ok", True))
@@ -166,7 +169,7 @@ def publish_preview_open():
 
 
 @bp_publisher.route("/publish/cloudflare", methods=["POST"])
-def publish_cloudflare():
+def publish_cloudflare() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     site_config = crud.get_site_config_map()
@@ -188,12 +191,12 @@ def _populate_site_zip(builds_dir, buffer) -> None:
 
 
 @bp_publisher.route("/publish/download-zip")
-def publish_download_zip():
+def publish_download_zip() -> Any:
     paths = current_app.config["CMS_PATHS"]
     with acquire_operation_lock(paths, "site_zip_export"):
         if not paths.builds_dir.exists():
             return redirect_with_flash("/publish", "No static build available yet.", "err")
-        buffer = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # spills to disk: bounded RAM on phones
+        buffer = tempfile.SpooledTemporaryFile(max_size=ZIP_SPOOL_MAX_BYTES)
         try:
             _populate_site_zip(paths.builds_dir, buffer)
         except Exception:

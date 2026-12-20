@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import os
+import secrets
 import shutil
 import stat
 import tempfile
@@ -162,13 +163,24 @@ class StandaloneAppsService:
                     raise
 
     def delete_app(self, app_uuid: str) -> bool:
-        app_record = self.crud.get_record("StandaloneApp", app_uuid)
-        if not app_record:
-            return False
-        app_slug = app_record.get("app_slug")
-        self.crud.delete_record("StandaloneApp", app_uuid)
-        if app_slug:
-            app_dir = self.paths.resolve_confined(app_slug, self.paths.standalone_apps_dir)
-            if app_dir.exists():
-                shutil.rmtree(app_dir)
-        return True
+        with self.crud.db.write_lock():
+            app_record = self.crud.get_record("StandaloneApp", app_uuid)
+            if not app_record:
+                return False
+            app_slug = app_record.get("app_slug")
+            app_dir: Optional[Path] = None
+            stashed_dir: Optional[Path] = None
+            if app_slug:
+                app_dir = self.paths.resolve_confined(app_slug, self.paths.standalone_apps_dir)
+                if app_dir.exists():
+                    stashed_dir = app_dir.parent / f".deleting_{app_slug}_{secrets.token_hex(4)}"
+                    app_dir.rename(stashed_dir)
+            try:
+                self.crud.delete_record("StandaloneApp", app_uuid)
+            except BaseException:
+                if stashed_dir is not None and stashed_dir.exists() and app_dir is not None and not app_dir.exists():
+                    stashed_dir.rename(app_dir)
+                raise
+            if stashed_dir is not None and stashed_dir.exists():
+                shutil.rmtree(stashed_dir, ignore_errors=True)
+            return True

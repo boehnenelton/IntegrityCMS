@@ -31,15 +31,15 @@ Execute and harden **one feature at a time**, running the full test suite, stati
   - [x] Add dedicated custom HTML editor section and/or homepage article selector in Home Editor (`bp_home_editor.py`) and render cleanly on the main page (`index.html`) with strict HTML sanitization.
   - [x] Harden and verify with unit tests (`tests/test_v482_home_custom_html_article.py`).
 
-- [ ] **[F5] Wide Vertically Thin Widget Slot Below Posts + Reusable Widget Settings**
-  - [ ] Add a wide, vertically thin widget slot below blog posts (for social media / reusable widgets).
-  - [ ] Add a dedicated backend Dashboard Widget Settings section to configure each widget once and assign configured widgets to page slots.
-  - [ ] Harden and verify with unit tests.
+- [x] **[F5] Wide Vertically Thin Widget Slot Below Posts + Reusable Widget Settings (COMPLETED & HARDENED in V485 / PKG152)**
+  - [x] Added wide, vertically thin `{{ POST_BELOW_WIDGET }}` slot below blog posts and static content pages (`scaffold_blog_post.html`, `skeletons/editorial/page.html`, `scaffold_content_page.html`, `.becss-slim-widget` in `05_home_widgets.css`).
+  - [x] Added dedicated backend Dashboard Widget Settings section (`/widgets`, `/widgets/<widget_key>`, `/widgets/slots/save` via `bp_widgets.py` + `dom_widgets.py`) to configure each reusable widget once (`social_strip`, `slim_cta_bar`, `slim_links_bar`, `slim_custom_html`) and assign configured widgets to page slots (`post_below`, `page_below`).
+  - [x] Hardened and verified with unit tests (`tests/test_v485_reusable_widgets_and_post_slot.py`), plus Termux/Python 3.14 test fixes (ephemeral preview port + closed mocked `HTTPError`).
 
-- [ ] **[F6] IntegrityCMS Timestamp Standards Library (`YYYY-MM-DD HH:MM` Pacific Standard Time) + Editable Publish Timestamps**
-  - [ ] Build canonical timestamp library (`src/infra/inf_time.py` / domain helper) formatting and normalizing timestamps to `YYYY-MM-DD HH:MM` Pacific (`America/Los_Angeles`).
-  - [ ] Auto-generate on post creation, allow editing in the post editor, display on feeds, and dictate feed sort order.
-  - [ ] Harden and verify with unit tests (DST/PST handling, invalid input fallback, deterministic sort order).
+- [x] **[F6] IntegrityCMS Timestamp Standards Library (`YYYY-MM-DD HH:MM` Pacific Standard Time) + Editable Publish Timestamps (COMPLETED & HARDENED in V486 / PKG153)**
+  - [x] Built canonical Pacific Time standards library (`src/infra/inf_time.py`) normalizing, validating, and formatting timestamps to `YYYY-MM-DD HH:MM` Pacific (`America/Los_Angeles`) with automatic DST (PDT/PST) handling and epoch sort keys.
+  - [x] Auto-generated canonical Pacific publish timestamps on post creation, added editable `page_created_at` input with validation in `bp_editorial.py`, preserved publish timestamps across body edits, displayed `YYYY-MM-DD HH:MM PT` in admin table and post bylines, and enforced deterministic publish-timestamp feed ordering across Home, Blog, Category, Author, Project, and RSS feeds.
+  - [x] Hardened and verified with dedicated unit and integration tests (`tests/test_v486_timestamp_standards.py`).
 
 - [x] **[F7] Universal Breadcrumbs Across All Page & Post Templates (COMPLETED & HARDENED in V484 / PKG151)**
   - [x] Ensure all 22 non-root/non-partial public templates render `<nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>` with valid hierarchical links.

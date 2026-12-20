@@ -7,29 +7,36 @@ from __future__ import annotations
 
 import hashlib
 import io
+import ipaddress
 import json
 import mimetypes
 import os
-import tempfile
 import re
+import tempfile
 import warnings
-from src.infra.inf_time import utc_now_iso
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
+
+from src.domain.dom_security import sanitize_filename_stem, sanitize_slug, sanitize_url
+from src.infra.inf_time import utc_now_iso
 
 from PIL import Image, UnidentifiedImageError
 
 from src.infra.inf_db_105 import DB105Gateway
-from src.infra.inf_paths import CMSPaths
+from src.infra.inf_paths import CMSPaths, write_bytes_atomic
 from src.services.svc_entity_crud import EntityCRUDService
 
 THUMB_MAX_SIZE = (360, 240)
 THUMB_QUALITY = 80
 Image.MAX_IMAGE_PIXELS = 25_000_000
 
-MEDIA_DOMAINS = ("branding", "seo", "site", "content", "theme", "download")
-RETAINED_DOMAINS = frozenset({"branding", "seo", "site", "theme", "download"})
-MEDIA_TYPES = ("image", "gif", "video", "audio", "font", "document", "diagram", "archive")
+MEDIA_DOMAINS = ("branding", "seo", "site", "content", "theme", "download", "external")
+RETAINED_DOMAINS = frozenset({"branding", "seo", "site", "theme", "download", "external"})
+MEDIA_TYPES = ("image", "gif", "video", "audio", "font", "document", "diagram", "archive", "youtube", "embed")
+_EXTERNAL_BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain", "0.0.0.0", "127.0.0.1", "::1"})
+_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"})
 MEDIA_ROLES = (
     "unassigned",
     "logo",
@@ -80,10 +87,86 @@ def normalize_media_role(raw_role: str) -> str:
     return candidate
 
 
+def is_external_media_url(value: Optional[str]) -> bool:
+    """Return True when value is an http(s) external media URL rather than a local relative path."""
+    cleaned = str(value or "").strip().lower()
+    return cleaned.startswith("https://") or cleaned.startswith("http://")
+
+
+def _is_disallowed_external_host(hostname: str) -> bool:
+    host = (hostname or "").strip().lower().strip("[]")
+    if not host or host in _EXTERNAL_BLOCKED_HOSTS or host.endswith(".local"):
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        return bool(ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_unspecified)
+    except ValueError:
+        return False
+
+
+def extract_youtube_video_id(raw_url: str) -> Optional[str]:
+    """Extract and strictly validate an 11-character YouTube video ID from common YouTube URL forms."""
+    parsed = urlparse((raw_url or "").strip())
+    host = (parsed.hostname or "").strip().lower()
+    if host not in _YOUTUBE_HOSTS:
+        return None
+    path_parts = [part for part in parsed.path.split("/") if part]
+    candidate = ""
+    if host in ("youtu.be", "www.youtu.be"):
+        candidate = path_parts[0] if path_parts else ""
+    elif path_parts and path_parts[0] == "watch":
+        candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+    elif len(path_parts) >= 2 and path_parts[0] in ("embed", "shorts", "live", "v"):
+        candidate = path_parts[1]
+    candidate = candidate.strip()
+    return candidate if _YOUTUBE_ID_RE.match(candidate) else None
+
+
+def _infer_external_type_and_mime(ext: str) -> Tuple[str, str]:
+    if ext == ".gif":
+        return ("gif", "image/gif")
+    if ext in ALLOWED_RASTER_EXTENSIONS:
+        return ("image", mimetypes.guess_type(f"asset{ext}")[0] or "image/webp")
+    if ext in ALLOWED_VIDEO_EXTENSIONS:
+        return ("video", mimetypes.guess_type(f"asset{ext}")[0] or "video/mp4")
+    if ext in ALLOWED_AUDIO_EXTENSIONS:
+        return ("audio", mimetypes.guess_type(f"asset{ext}")[0] or "audio/mpeg")
+    if ext in ALLOWED_DOCUMENT_EXTENSIONS:
+        return ("document", "application/pdf")
+    return ("embed", "text/uri-list")
+
+
+def normalize_external_media_url(raw_url: str, requested_type: str = "") -> Tuple[str, str, str, str]:
+    """Validate and normalize an external media or YouTube URL into (canonical_url, media_type, mime_type, aspect_ratio)."""
+    cleaned = sanitize_url(str(raw_url or "").strip(), allow_relative=False, default="")
+    if not cleaned:
+        raise ValueError("External media URL must be a valid http:// or https:// URL.")
+    parsed = urlparse(cleaned)
+    if _is_disallowed_external_host(parsed.hostname or ""):
+        raise ValueError("External media URL cannot target localhost, loopback, or private network addresses.")
+
+    yt_id = extract_youtube_video_id(cleaned)
+    if yt_id:
+        return (
+            f"https://www.youtube-nocookie.com/embed/{yt_id}",
+            "youtube",
+            "text/html; profile=youtube-embed",
+            "16:9",
+        )
+
+    ext = Path(parsed.path or "").suffix.lower()
+    inferred_type, inferred_mime = _infer_external_type_and_mime(ext)
+    explicit = (requested_type or "").strip().lower()
+    if explicit in ("image", "gif", "video", "audio", "document", "embed"):
+        inferred_type = explicit
+    return (cleaned, inferred_type, inferred_mime, "")
+
+
 def _safe_filename(original_name: str) -> str:
     base = Path(original_name or "asset.bin").name
-    cleaned = re.sub(r"[^A-Za-z0-9._\-]+", "_", base).strip("._")
-    return cleaned or "asset.bin"
+    ext = Path(base).suffix.lower()
+    stem = sanitize_filename_stem(Path(base).stem if ext else base, fallback="asset")
+    return f"{stem}{ext}" if ext else stem
 
 
 def _has_valid_signature(ext: str, head: bytes, raw_bytes: bytes) -> bool:
@@ -184,9 +267,9 @@ def generate_thumbnail(image: Image.Image, thumbs_dir: Path, rel_filename: str) 
     """Write a standardized 360x240 WEBP thumbnail into thumbs_dir."""
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     thumb_path = thumbs_dir / thumbnail_filename(rel_filename)
-    thumb_copy = image.copy()
-    thumb_copy.thumbnail(THUMB_MAX_SIZE)
-    thumb_copy.save(thumb_path, "WEBP", quality=THUMB_QUALITY)
+    with image.copy() as thumb_copy:
+        thumb_copy.thumbnail(THUMB_MAX_SIZE)
+        thumb_copy.save(thumb_path, "WEBP", quality=THUMB_QUALITY)
     return thumb_path
 
 
@@ -227,44 +310,48 @@ class MediaService:
         media_type = classify_media_type(safe_name, raw_bytes)
         retain_flag = (clean_domain in RETAINED_DOMAINS) if keep_unused is None else bool(keep_unused)
 
-        domain_dir = self.paths.assets_dir / clean_domain
+        domain_dir = self.paths.asset_domain_dir(clean_domain)
         domain_dir.mkdir(parents=True, exist_ok=True)
         self.paths.thumbs_dir.mkdir(parents=True, exist_ok=True)
 
         sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
-        for existing_asset in self.db.load_records("MediaAsset"):
-            if (
-                existing_asset.get("asset_file_hash") == sha256_hex
-                and (existing_asset.get("asset_domain") or "content") == clean_domain
-            ):
-                return {"deduplicated": True, "asset": existing_asset}
-
-        dest_path = self.paths.resolve_confined(f"{clean_domain}/{safe_name}", self.paths.assets_dir)
-        if dest_path.exists():
-            safe_name = f"{dest_path.stem}_{sha256_hex[:8]}{dest_path.suffix}"
-            dest_path = self.paths.resolve_confined(f"{clean_domain}/{safe_name}", self.paths.assets_dir)
-
-        partial_path = dest_path.with_name(f".{dest_path.name}.{hashlib.sha1(os.urandom(8)).hexdigest()[:8]}.part")
-        partial_path.write_bytes(raw_bytes)
-        os.replace(partial_path, dest_path)
-        rel_filename = f"{clean_domain}/{safe_name}"
-        mime_type, _ = mimetypes.guess_type(safe_name)
+        ext_lower = Path(safe_name).suffix.lower()
         aspect_ratio = ""
+        is_raster = ext_lower in ALLOWED_RASTER_EXTENSIONS and ext_lower != ".avif"
 
-        if dest_path.suffix.lower() in ALLOWED_RASTER_EXTENSIONS and dest_path.suffix.lower() != ".avif":
-            with Image.open(io.BytesIO(raw_bytes)) as opened_image:
-                width, height = opened_image.size
-                aspect_ratio = f"{width}:{height}"
-                generate_thumbnail(opened_image, self.paths.thumbs_dir, rel_filename)
+        with self.db.write_lock():
+            for existing_asset in self.db.load_records("MediaAsset"):
+                if (
+                    existing_asset.get("asset_file_hash") == sha256_hex
+                    and (existing_asset.get("asset_domain") or "content") == clean_domain
+                ):
+                    return {"deduplicated": True, "asset": existing_asset}
 
-        try:
-            asset_record = self._register_upload(rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
-                                                 caption, clean_domain, media_type, clean_role, retain_flag,
-                                                 assoc_entity, assoc_uuid)
-        except Exception:
-            dest_path.unlink(missing_ok=True)
-            (self.paths.thumbs_dir / thumbnail_filename(rel_filename)).unlink(missing_ok=True)
-            raise
+            dest_path = self.paths.resolve_confined(f"{clean_domain}/{safe_name}", self.paths.assets_dir)
+            if dest_path.exists():
+                safe_name = f"{dest_path.stem}_{sha256_hex[:8]}{dest_path.suffix}"
+                dest_path = self.paths.resolve_confined(f"{clean_domain}/{safe_name}", self.paths.assets_dir)
+
+            write_bytes_atomic(dest_path, raw_bytes)
+            rel_filename = f"{clean_domain}/{safe_name}"
+            mime_type, _ = mimetypes.guess_type(safe_name)
+
+            if is_raster:
+                with Image.open(io.BytesIO(raw_bytes)) as opened_image:
+                    width, height = opened_image.size
+                    aspect_ratio = f"{width}:{height}"
+                    generate_thumbnail(opened_image, self.paths.thumbs_dir, rel_filename)
+
+            try:
+                asset_record = self._register_upload(
+                    rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
+                    caption, clean_domain, media_type, clean_role, retain_flag,
+                    assoc_entity, assoc_uuid,
+                )
+            except Exception:
+                dest_path.unlink(missing_ok=True)
+                (self.paths.thumbs_dir / thumbnail_filename(rel_filename)).unlink(missing_ok=True)
+                raise
         return {"deduplicated": False, "asset": asset_record}
 
     def _register_upload(self, rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
@@ -290,6 +377,85 @@ class MediaService:
             },
         )
 
+    def register_external_url(
+        self,
+        raw_url: str,
+        title: str = "",
+        caption: str = "",
+        domain: str = "external",
+        role: str = "unassigned",
+        media_type: str = "",
+        keep_unused: bool = True,
+        assoc_entity: str = "",
+        assoc_uuid: str = "",
+        also_add_to_video_hub: bool = False,
+    ) -> Dict[str, Any]:
+        """Validate, normalize, deduplicate, and register an external media or YouTube embed URL in MediaAsset."""
+        clean_domain = normalize_media_domain(domain)
+        clean_role = normalize_media_role(role)
+        canonical_url, resolved_type, resolved_mime, aspect_ratio = normalize_external_media_url(
+            raw_url, requested_type=media_type
+        )
+        sha256_hex = hashlib.sha256(f"external:{canonical_url}".encode("utf-8")).hexdigest()
+        parsed = urlparse(canonical_url)
+        clean_title = (title or "").strip()
+        fallback_name = Path(parsed.path).name or parsed.hostname or canonical_url
+        original_name = clean_title or fallback_name
+        with self.db.write_lock():
+            for existing_asset in self.db.load_records("MediaAsset"):
+                if (
+                    existing_asset.get("asset_file_hash") == sha256_hex
+                    and (existing_asset.get("asset_domain") or "content") == clean_domain
+                ):
+                    return {"deduplicated": True, "asset": existing_asset, "video_hub_added": False}
+            asset_record = self.crud.create_record(
+                "MediaAsset",
+                {
+                    "asset_filename": canonical_url,
+                    "asset_original_name": original_name,
+                    "asset_file_hash": sha256_hex,
+                    "asset_file_size": 0,
+                    "asset_mime_type": resolved_mime,
+                    "asset_aspect_ratio": aspect_ratio,
+                    "asset_caption": (caption or "").strip() or clean_title,
+                    "asset_is_brand_default": False,
+                    "asset_domain": clean_domain,
+                    "asset_media_type": resolved_type,
+                    "asset_role": clean_role,
+                    "asset_keep_unused": bool(keep_unused),
+                    "asset_assoc_entity": (assoc_entity or "").strip(),
+                    "asset_assoc_uuid": (assoc_uuid or "").strip(),
+                    "asset_uploaded_at": utc_now_iso(),
+                },
+            )
+            video_hub_added = (
+                self._sync_external_to_video_hub(canonical_url, resolved_type, clean_title or original_name, sha256_hex)
+                if also_add_to_video_hub and resolved_type in ("youtube", "video", "embed")
+                else False
+            )
+        return {"deduplicated": False, "asset": asset_record, "video_hub_added": video_hub_added}
+
+    def _sync_external_to_video_hub(
+        self, canonical_url: str, resolved_type: str, video_title: str, sha256_hex: str
+    ) -> bool:
+        existing_videos = self.db.load_records("ExternalMedia")
+        if any((row.get("extmedia_url") or "").strip() == canonical_url for row in existing_videos):
+            return False
+        self.crud.create_record(
+            "ExternalMedia",
+            {
+                "extmedia_slug": sanitize_slug(video_title, fallback=f"ext-{sha256_hex[:8]}"),
+                "extmedia_title": video_title,
+                "extmedia_type": "youtube" if resolved_type == "youtube" else "embed",
+                "extmedia_url": canonical_url,
+                "extmedia_duration_sec": 0,
+                "extmedia_duration_formatted": "00:00",
+                "extmedia_cat_uuid_fk": None,
+                "extmedia_thumb_asset_fk": None,
+            },
+        )
+        return True
+
     def update_asset_metadata(self, asset_uuid: str, updates: Dict[str, Any]) -> Dict[str, Any]:
         """Update retention, role, caption, or entity association on an existing MediaAsset."""
         allowed_keys = {
@@ -314,18 +480,23 @@ class MediaService:
         return self.db.update_record("MediaAsset", asset_uuid, filtered)
 
     def delete_asset(self, asset_uuid: str) -> bool:
-        asset_record = self.db.get_record_by_uuid("MediaAsset", asset_uuid)
-        if not asset_record:
-            return False
-        if asset_record.get("asset_is_brand_default"):
-            raise ValueError("Default brand assets cannot be deleted.")
-        filename = asset_record.get("asset_filename")
-        self.db.delete_record("MediaAsset", asset_uuid)
-        if filename:
-            target = self.paths.resolve_confined(filename, self.paths.assets_dir)
-            target.unlink(missing_ok=True)
-            thumb_path = self.paths.thumbs_dir / thumbnail_filename(filename)
-            thumb_path.unlink(missing_ok=True)
+        with self.db.write_lock():
+            asset_record = self.db.get_record_by_uuid("MediaAsset", asset_uuid)
+            if not asset_record:
+                return False
+            if asset_record.get("asset_is_brand_default"):
+                raise ValueError("Default brand assets cannot be deleted.")
+            filename = asset_record.get("asset_filename")
+            self.db.delete_record("MediaAsset", asset_uuid)
+            if filename and not is_external_media_url(filename):
+                still_referenced = any(
+                    row.get("asset_filename") == filename for row in self.db.load_records("MediaAsset")
+                )
+                if not still_referenced:
+                    target = self.paths.resolve_confined(filename, self.paths.assets_dir)
+                    target.unlink(missing_ok=True)
+                    thumb_path = self.paths.thumbs_dir / thumbnail_filename(filename)
+                    thumb_path.unlink(missing_ok=True)
         return True
 
     def get_site_favicon(self) -> Optional[Dict[str, Any]]:
@@ -379,7 +550,7 @@ class MediaService:
             raise ValueError("Favicon must be a PNG, ICO, WebP, JPG, or GIF image.")
         _validate_media_upload(safe_name, raw_bytes)
 
-        branding_dir = self.paths.assets_dir / "branding"
+        branding_dir = self.paths.branding_assets_dir
         branding_dir.mkdir(parents=True, exist_ok=True)
         self.paths.thumbs_dir.mkdir(parents=True, exist_ok=True)
         storage_target = branding_dir / "favicon.ico"
@@ -389,21 +560,26 @@ class MediaService:
         tmp_path = Path(tmp_handle.name)
         tmp_handle.close()
         try:
+            thumb_rgb: Optional[Image.Image] = None
             try:
                 with Image.open(io.BytesIO(raw_bytes)) as opened_image:
-                    rgba_image = opened_image.convert("RGBA")
-                    rgba_image.save(tmp_path, format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
-                    thumb_rgb = rgba_image.convert("RGB")
+                    with opened_image.convert("RGBA") as rgba_image:
+                        rgba_image.save(tmp_path, format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
+                        thumb_rgb = rgba_image.convert("RGB")
             except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
                 raise ValueError("Uploaded favicon is not a valid image.") from exc
             saved_bytes = tmp_path.read_bytes()
             sha256_hex = hashlib.sha256(saved_bytes).hexdigest()
             file_size = len(saved_bytes)
             now_iso = utc_now_iso()
-            with self.db.write_lock():
-                os.replace(tmp_path, storage_target)
-                generate_thumbnail(thumb_rgb, self.paths.thumbs_dir, rel_filename)
-                asset_record = self._upsert_favicon_record_unlocked(rel_filename, safe_name, sha256_hex, file_size, now_iso)
+            try:
+                with self.db.write_lock():
+                    os.replace(tmp_path, storage_target)
+                    generate_thumbnail(thumb_rgb, self.paths.thumbs_dir, rel_filename)
+                    asset_record = self._upsert_favicon_record_unlocked(rel_filename, safe_name, sha256_hex, file_size, now_iso)
+            finally:
+                if thumb_rgb is not None:
+                    thumb_rgb.close()
         except Exception:
             tmp_path.unlink(missing_ok=True)
             raise
@@ -413,7 +589,7 @@ class MediaService:
     def swap_default_backdrop(self, theme_name: str, raw_bytes: bytes) -> Dict[str, Any]:
         """Atomically swap feed_img_light.webp or feed_img_dark.webp under write_lock + sync metadata (FS-05)."""
         backdrop_name = "feed_img_light.webp" if (theme_name or "").lower() == "light" else "feed_img_dark.webp"
-        branding_dir = self.paths.assets_dir / "branding"
+        branding_dir = self.paths.branding_assets_dir
         branding_dir.mkdir(parents=True, exist_ok=True)
         storage_target = branding_dir / backdrop_name
         rel_filename = f"branding/{backdrop_name}"
@@ -423,15 +599,16 @@ class MediaService:
         tmp_handle.close()
         try:
             with Image.open(io.BytesIO(raw_bytes)) as opened_image:
-                rgb_image = opened_image.convert("RGB")
-                rgb_image.save(tmp_path, "WEBP", quality=88)
+                with opened_image.convert("RGB") as rgb_image:
+                    rgb_image.save(tmp_path, "WEBP", quality=88)
             saved_bytes = tmp_path.read_bytes()
             sha256_hex = hashlib.sha256(saved_bytes).hexdigest()
             file_size = len(saved_bytes)
             with self.db.write_lock():
                 os.replace(tmp_path, storage_target)
                 with Image.open(io.BytesIO(saved_bytes)) as final_img:
-                    generate_thumbnail(final_img.convert("RGB"), self.paths.thumbs_dir, rel_filename)
+                    with final_img.convert("RGB") as final_rgb:
+                        generate_thumbnail(final_rgb, self.paths.thumbs_dir, rel_filename)
                 for asset_row in self.db.load_records("MediaAsset"):
                     if asset_row.get("asset_filename") == rel_filename:
                         self.db.update_record(
@@ -453,50 +630,53 @@ class MediaService:
 
         return {"swapped": backdrop_name, "path": str(storage_target), "file_hash": sha256_hex, "file_size": file_size}
 
+    def _scan_assets_on_disk(self) -> set[str]:
+        if not self.paths.assets_dir.exists():
+            return set()
+        found: set[str] = set()
+        for asset_path in self.paths.assets_dir.rglob("*"):
+            if not asset_path.is_file() or asset_path.name.startswith("."):
+                continue
+            rel_posix = asset_path.relative_to(self.paths.assets_dir).as_posix()
+            if not rel_posix.startswith("_thumbs/"):
+                found.add(rel_posix)
+        return found
+
+    def _collect_referenced_asset_uuids(self) -> set[str]:
+        referenced_uuids: set[str] = set()
+        fk_sources = (
+            ("AuthorProfile", ("author_avatar_asset_fk",)),
+            ("AdUnit", ("ad_banner_asset_fk",)),
+            ("PageRecord", ("page_featured_asset_fk", "page_og_asset_fk")),
+            ("ProjectShowcase", ("project_featured_asset_fk",)),
+            ("ExternalMedia", ("extmedia_thumb_asset_fk",)),
+            ("StandaloneApp", ("app_featured_asset_fk",)),
+        )
+        for entity_name, fk_cols in fk_sources:
+            for row in self.db.load_records(entity_name):
+                referenced_uuids.update(row.get(col) for col in fk_cols if row.get(col))
+        return referenced_uuids
+
     def audit_orphan_assets(self) -> Dict[str, List[str]]:
         """Find unregistered files on disk and unreferenced, unpinned content MediaAsset records."""
         records = self.db.load_records("MediaAsset")
-        registered = {row.get("asset_filename") for row in records if row.get("asset_filename")}
-        on_disk: set[str] = set()
-        if self.paths.assets_dir.exists():
-            for asset_path in self.paths.assets_dir.rglob("*"):
-                if not asset_path.is_file() or asset_path.name.startswith("."):
-                    continue
-                rel_posix = asset_path.relative_to(self.paths.assets_dir).as_posix()
-                if rel_posix.startswith("_thumbs/"):
-                    continue
-                on_disk.add(rel_posix)
-        unregistered_files = sorted(on_disk - registered)
-        missing_files = sorted(registered - on_disk)
-
-        referenced_uuids = set()
-        fk_sources = (
-            ("AuthorProfile", "author_avatar_asset_fk"),
-            ("AdUnit", "ad_banner_asset_fk"),
-            ("PageRecord", "page_featured_asset_fk"),
-            ("PageRecord", "page_og_asset_fk"),
-            ("ProjectShowcase", "project_featured_asset_fk"),
-            ("ExternalMedia", "extmedia_thumb_asset_fk"),
-            ("StandaloneApp", "app_featured_asset_fk"),
-        )
-        for entity_name, fk_col in fk_sources:
-            for row in self.db.load_records(entity_name):
-                fk_val = row.get(fk_col)
-                if fk_val:
-                    referenced_uuids.add(fk_val)
-
-        unused_records: List[str] = []
-        for row in records:
-            if row.get("asset_is_brand_default") or row.get("asset_keep_unused"):
-                continue
-            if (row.get("asset_domain") or "content") in RETAINED_DOMAINS:
-                continue
-            if (row.get("asset_assoc_uuid") or "").strip():
-                continue
-            if row["record_uuid"] not in referenced_uuids:
-                unused_records.append(row["asset_filename"])
+        registered = {
+            row.get("asset_filename")
+            for row in records
+            if row.get("asset_filename") and not is_external_media_url(row.get("asset_filename"))
+        }
+        on_disk = self._scan_assets_on_disk()
+        referenced_uuids = self._collect_referenced_asset_uuids()
+        unused_records = [
+            row["asset_filename"]
+            for row in records
+            if not (row.get("asset_is_brand_default") or row.get("asset_keep_unused"))
+            and (row.get("asset_domain") or "content") not in RETAINED_DOMAINS
+            and not (row.get("asset_assoc_uuid") or "").strip()
+            and row["record_uuid"] not in referenced_uuids
+        ]
         return {
-            "unregistered_files": unregistered_files,
+            "unregistered_files": sorted(on_disk - registered),
             "unused_records": sorted(unused_records),
-            "missing_files": missing_files,
+            "missing_files": sorted(registered - on_disk),
         }

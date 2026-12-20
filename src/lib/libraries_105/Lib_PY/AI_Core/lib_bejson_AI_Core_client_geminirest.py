@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import socket
+import time
 import sys
 import urllib.error
 import urllib.request
@@ -99,31 +101,44 @@ class GeminiRestClient(BaseAIClient):
             },
         )
 
-        try:
-            if self._transport is not None:
-                raw_bytes = self._transport(api_request_object, timeout)
-            else:
-                with urllib.request.urlopen(api_request_object, timeout=timeout) as resp:
-                    raw_bytes = resp.read()
-        except urllib.error.HTTPError as exc:
-            status = exc.code
-            _LOGGER_INSTANCE.warning("Gemini REST HTTP %s", status)
-            err_body = ""
+        max_attempts = max(1, int(getattr(self, "max_transient_attempts", 3)))
+        raw_bytes = b""
+        for attempt in range(max_attempts):
             try:
-                err_body = exc.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
-            if status in (401, 403):
-                raise AIException(ERR_AI_HTTP_AUTH_FAILED, f"HTTP {status}: {redact_provider_error_text(err_body)}") from exc
-            if status == 429:
-                raise AIException(ERR_AI_HTTP_RATE_LIMITED, f"HTTP 429: {redact_provider_error_text(err_body)}") from exc
-            raise AIException(ERR_AI_PROVIDER_ERROR, f"HTTP {status}: {redact_provider_error_text(err_body)}") from exc
-        except (TimeoutError, socket.timeout) as exc:
-            raise AIException(ERR_AI_HTTP_TIMEOUT, f"Request timed out after {timeout}s") from exc
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
-                raise AIException(ERR_AI_HTTP_TIMEOUT, f"Request timed out: {exc.reason}") from exc
-            raise AIException(ERR_AI_HTTP_NETWORK_ERROR, f"Network error: {exc.reason}") from exc
+                if self._transport is not None:
+                    raw_bytes = self._transport(api_request_object, timeout)
+                else:
+                    with urllib.request.urlopen(api_request_object, timeout=timeout) as resp:
+                        raw_bytes = resp.read()
+                break
+            except urllib.error.HTTPError as exc:
+                status = exc.code
+                _LOGGER_INSTANCE.warning("Gemini REST HTTP %s (attempt %d/%d)", status, attempt + 1, max_attempts)
+                err_body = ""
+                try:
+                    err_body = exc.read().decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+                if status in (500, 502, 503, 504) and attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt) + random.uniform(0.0, 0.1), 4.0))
+                    continue
+                if status in (401, 403):
+                    raise AIException(ERR_AI_HTTP_AUTH_FAILED, f"HTTP {status}: {redact_provider_error_text(err_body)}") from exc
+                if status == 429:
+                    raise AIException(ERR_AI_HTTP_RATE_LIMITED, f"HTTP 429: {redact_provider_error_text(err_body)}") from exc
+                raise AIException(ERR_AI_PROVIDER_ERROR, f"HTTP {status}: {redact_provider_error_text(err_body)}") from exc
+            except (TimeoutError, socket.timeout) as exc:
+                if attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                    continue
+                raise AIException(ERR_AI_HTTP_TIMEOUT, f"Request timed out after {timeout}s") from exc
+            except urllib.error.URLError as exc:
+                if attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                    continue
+                if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                    raise AIException(ERR_AI_HTTP_TIMEOUT, f"Request timed out: {exc.reason}") from exc
+                raise AIException(ERR_AI_HTTP_NETWORK_ERROR, f"Network error: {exc.reason}") from exc
 
         try:
             parsed = json.loads(raw_bytes.decode("utf-8"))
@@ -133,7 +148,7 @@ class GeminiRestClient(BaseAIClient):
         if not isinstance(parsed, dict):
             raise AIException(ERR_AI_HTTP_BAD_RESPONSE, "Gemini REST response root must be a JSON object.")
         if "error" in parsed:
-            raise AIException(ERR_AI_PROVIDER_ERROR, str(parsed["error"]))
+            raise AIException(ERR_AI_PROVIDER_ERROR, redact_provider_error_text(str(parsed["error"])))
         return parsed
 
 

@@ -44,6 +44,7 @@
   - `lib_bejson_AI_Core_client_base.py` (`BaseAIClient`, `Base_AI_Client`)
   - `lib_bejson_AI_Core_client_geminirest.py` (`GeminiRestClient`, `Gemini_Rest_Client`)
   - `lib_bejson_AI_Core_client_geminiinteractions.py` (`GeminiInteractionsClient`, `Gemini_Interactions_Client`)
+  - `lib_bejson_AI_Core_client_geminiagents.py` (`GeminiAgentsClient`, `Gemini_Agents_Client`; Managed Agents sandbox + SSE stream: `build_agent_payload`, `parse_sse_stream`, `parse_agent_event`, `collect_agent_run`; Python parity of the talk radio `agentClient.ts`, event parsing verified against TypeScript golden vectors in `tests/data/agent_sse_golden.json`)
   - `lib_bejson_AI_Core_env_vault.py` (`AIEnvVault` — Policy §5.3.3 dynamic path/vault loader)
   - `lib_bejson_AI_Core_key_rotator.py` (`KeyRotator`)
   - `lib_bejson_AI_Core_jit_key_handler.py` (`JITKeyHandler`)

@@ -20,7 +20,12 @@ import json
 import shutil
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,22 +34,15 @@ CURRENT_MODULE_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 LIBRARIES_105_ROOT_DIRECTORY = os.path.normpath(os.path.join(CURRENT_MODULE_DIRECTORY, "..", ".."))
 LIB_PY_DIRECTORY = os.path.join(LIBRARIES_105_ROOT_DIRECTORY, "Lib_PY")
 
-for sibling_family_folder_name in ("Core", "CMS", "Taxonomies", "Tax_Scaffolds", "Standards", "Canvas", "Graphics"):
+for sibling_family_folder_name in ("IntegrityCMS", "Core", "CMS", "Taxonomies", "Tax_Scaffolds", "Standards", "Canvas", "Graphics"):
     resolved_family_path = os.path.join(LIB_PY_DIRECTORY, sibling_family_folder_name)
     if os.path.isdir(resolved_family_path) and resolved_family_path not in sys.path:
         sys.path.insert(0, resolved_family_path)
 
 import lib_bejson_IntegrityCMS_mtv_core as mtv_core
-from lib_bejson_Core_bejson_core import (
-    bejson_core_atomic_write,
-    bejson_core_load_file,
-    bejson_core_get_field_map,
-)
 from lib_bejson_Core_mfdb_core import (
     mfdb_core_create_database,
-    mfdb_core_create_entity_file,
     mfdb_core_enable_ref_integrity,
-    mfdb_core_load_manifest,
     mfdb_core_get_entity_doc,
     mfdb_core_add_entity_record_105,
 )
@@ -356,8 +354,10 @@ class MTVScaffoldSynthesizer:
         if manifest_105a_path.exists():
             try:
                 mfdb_core_enable_ref_integrity(str(manifest_105a_path))
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to enable referential integrity on {manifest_105a_path}: {exc}"
+                ) from exc
 
         # Seed structural initial row in Category entity
         category_entity_name = "Category"

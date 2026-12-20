@@ -304,6 +304,9 @@ class SiteRegistryService:
     def _rebind_preview(self, preview_manager: Optional[Any], target_paths: CMSPaths) -> None:
         if preview_manager is None:
             return
+        if hasattr(preview_manager, "rebind"):
+            preview_manager.rebind(target_paths)
+            return
         if hasattr(preview_manager, "stop"):
             preview_manager.stop()
         if hasattr(preview_manager, "paths"):
@@ -408,17 +411,25 @@ class SiteRegistryService:
         with self._acquire_slot_lock(current_paths, "build_mode_switch"):
             cfg = self.get_config()
             current_key = cfg.get("active_site_key", "internal1")
-            if mode == "external":
-                ext_root = validate_external_build_root(external_build_root, self.base_paths.root)
-                ext_root.mkdir(parents=True, exist_ok=True)
-                self._persist_external_slots(ext_root)
-                next_key = current_key if current_key in EXTERNAL_SLOT_KEYS else "external1"
-                return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
+            prev_mode = cfg.get("build_mode", "internal")
+            prev_ext_root = cfg.get("external_build_root", "")
+            try:
+                if mode == "external":
+                    ext_root = validate_external_build_root(external_build_root, self.base_paths.root)
+                    ext_root.mkdir(parents=True, exist_ok=True)
+                    self._persist_external_slots(ext_root)
+                    next_key = current_key if current_key in EXTERNAL_SLOT_KEYS else "external1"
+                    return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
 
-            with self._registry_lock():
-                self._set_config_unlocked("build_mode", "internal")
-            next_key = current_key if current_key in INTERNAL_SLOT_KEYS else "internal1"
-            return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
+                with self._registry_lock():
+                    self._set_config_unlocked("build_mode", "internal")
+                next_key = current_key if current_key in INTERNAL_SLOT_KEYS else "internal1"
+                return self.switch_active_slot(next_key, current_paths=None, preview_manager=preview_manager)
+            except BaseException:
+                with self._registry_lock():
+                    self._set_config_unlocked("build_mode", prev_mode)
+                    self._set_config_unlocked("external_build_root", prev_ext_root)
+                raise
 
     def rename_slot(self, slot_key: str, new_label: str) -> Dict[str, Any]:
         """Update human-friendly display label for one of the fixed 5+5 slots."""

@@ -14,6 +14,7 @@ RELATIONAL_ID:   62c52586-0ab3-447c-8235-aaac509f1064
 """
 
 import json
+import threading
 from datetime import datetime, timezone
 from lib_bejson_Core_bejson_core import (
     sf_core_define_field,
@@ -42,49 +43,58 @@ class BEJSONState:
                 sf_core_define_field("snapshot", "string"),
             ],
         })
+        self._lock = threading.RLock()
         self._state = dict(initial_state) if initial_state else {}
         self._history_index = -1
-        self._sync_to_bejson()
-        self._save_history()
+        with self._lock:
+            self._sync_to_bejson()
+            self._save_history()
 
     @property
     def state(self):
-        return self._state
+        with self._lock:
+            return dict(self._state)
 
     def set(self, key, value):
-        self._state[key] = value
-        self._sync_to_bejson()
-        self._save_history()
+        with self._lock:
+            self._state[key] = value
+            self._sync_to_bejson()
+            self._save_history()
 
     def get(self, key, default=None):
-        return self._state.get(key, default)
+        with self._lock:
+            return self._state.get(key, default)
 
     def _sync_to_bejson(self):
-        self.bejson["Values_StateNode"] = []
-        for key, value in self._state.items():
-            sf_core_add_record(self.bejson, "StateNode", {
-                "key": str(key),
-                "value": json.dumps(value),
-            })
+        with self._lock:
+            self.bejson["Values_StateNode"] = []
+            for key, value in self._state.items():
+                sf_core_add_record(self.bejson, "StateNode", {
+                    "key": str(key),
+                    "value": json.dumps(value),
+                })
 
     def _save_history(self):
-        snapshot = json.dumps(self._state)
-        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        sf_core_add_record(self.bejson, "History", {
-            "timestamp": timestamp,
-            "snapshot": snapshot,
-        })
-        self._history_index = len(self.bejson["Values_History"]) - 1
+        with self._lock:
+            snapshot = json.dumps(self._state)
+            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            sf_core_add_record(self.bejson, "History", {
+                "timestamp": timestamp,
+                "snapshot": snapshot,
+            })
+            self._history_index = len(self.bejson["Values_History"]) - 1
 
     def undo(self):
-        history_rows = self.bejson.get("Values_History", [])
-        if self._history_index <= 0:
-            return False
-        self._history_index -= 1
-        # Values_History row layout: [record_uuid, timestamp, snapshot]
-        self._state = json.loads(history_rows[self._history_index][2])
-        self._sync_to_bejson()
-        return True
+        with self._lock:
+            history_rows = self.bejson.get("Values_History", [])
+            if self._history_index <= 0:
+                return False
+            self._history_index -= 1
+            # Values_History row layout: [record_uuid, timestamp, snapshot]
+            self._state = json.loads(history_rows[self._history_index][2])
+            self._sync_to_bejson()
+            return True
 
     def export_bejson(self):
-        return sf_core_serialize(self.bejson)
+        with self._lock:
+            return sf_core_serialize(self.bejson)

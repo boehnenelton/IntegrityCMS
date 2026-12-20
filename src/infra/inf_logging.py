@@ -28,6 +28,13 @@ def redact_secret(text: str, secret: Optional[str]) -> str:
     return text.replace(secret, "[REDACTED]")
 
 
+def _close_handler_quietly(handler: logging.Handler) -> None:
+    try:
+        handler.close()
+    except OSError:
+        pass
+
+
 def configure_logging(
     paths: Optional[CMSPaths] = None,
     level: Optional[str] = None,
@@ -67,22 +74,20 @@ def configure_logging(
             getattr(handler, "baseFilename", "") == target_log
             for handler in existing_file_handlers
         )
-        if not already_attached:
-            for old_handler in existing_file_handlers:
-                pkg_logger.removeHandler(old_handler)
-                try:
-                    old_handler.close()
-                except OSError:
-                    pass
-            file_handler = RotatingFileHandler(
-                target_log,
-                maxBytes=DEFAULT_LOG_MAX_BYTES,
-                backupCount=DEFAULT_LOG_BACKUP_COUNT,
-                encoding="utf-8",
-            )
-            file_handler.setLevel(numeric_level)
-            file_handler.setFormatter(formatter)
-            setattr(file_handler, _HANDLER_MARKER, "file")
-            pkg_logger.addHandler(file_handler)
+        if already_attached:
+            return pkg_logger
+        for old_handler in existing_file_handlers:
+            pkg_logger.removeHandler(old_handler)
+            _close_handler_quietly(old_handler)
+        file_handler = RotatingFileHandler(
+            target_log,
+            maxBytes=DEFAULT_LOG_MAX_BYTES,
+            backupCount=DEFAULT_LOG_BACKUP_COUNT,
+            encoding="utf-8",
+        )
+        file_handler.setLevel(numeric_level)
+        file_handler.setFormatter(formatter)
+        setattr(file_handler, _HANDLER_MARKER, "file")
+        pkg_logger.addHandler(file_handler)
 
     return pkg_logger

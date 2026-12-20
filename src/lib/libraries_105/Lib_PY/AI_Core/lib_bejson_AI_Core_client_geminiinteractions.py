@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import socket
+import time
 import sys
 import urllib.error
 import urllib.request
@@ -98,54 +100,71 @@ class GeminiInteractionsClient(BaseAIClient):
             },
         )
 
-        try:
-            if self._transport is not None:
-                raw_response_bytes = self._transport(api_request_object, timeout)
-            else:
-                with urllib.request.urlopen(api_request_object, timeout=timeout) as network_http_response:
-                    raw_response_bytes = network_http_response.read()
-        except urllib.error.HTTPError as http_error_exception:
-            response_status_code = http_error_exception.code
-            _LOGGER_INSTANCE.warning("Gemini Interactions HTTP %s", response_status_code)
-            error_response_body_text = ""
+        max_attempts = max(1, int(getattr(self, "max_transient_attempts", 3)))
+        raw_response_bytes = b""
+        for attempt in range(max_attempts):
             try:
-                error_response_body_text = http_error_exception.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
-            if response_status_code in (401, 403):
+                if self._transport is not None:
+                    raw_response_bytes = self._transport(api_request_object, timeout)
+                else:
+                    with urllib.request.urlopen(api_request_object, timeout=timeout) as network_http_response:
+                        raw_response_bytes = network_http_response.read()
+                break
+            except urllib.error.HTTPError as http_error_exception:
+                response_status_code = http_error_exception.code
+                _LOGGER_INSTANCE.warning("Gemini Interactions HTTP %s (attempt %d/%d)", response_status_code, attempt + 1, max_attempts)
+                error_response_body_text = ""
+                try:
+                    error_response_body_text = http_error_exception.read().decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+                if response_status_code in (500, 502, 503, 504) and attempt + 1 < max_attempts:
+                    delay = min(0.25 * (2 ** attempt) + random.uniform(0.0, 0.1), 4.0)
+                    time.sleep(delay)
+                    continue
+                if response_status_code in (401, 403):
+                    raise AIException(
+                        ERR_AI_HTTP_AUTH_FAILED,
+                        f"HTTP {response_status_code}: {redact_provider_error_text(error_response_body_text)}",
+                    ) from http_error_exception
+                if response_status_code == 429:
+                    raise AIException(
+                        ERR_AI_HTTP_RATE_LIMITED,
+                        f"HTTP 429: {redact_provider_error_text(error_response_body_text)}",
+                    ) from http_error_exception
                 raise AIException(
-                    ERR_AI_HTTP_AUTH_FAILED,
+                    ERR_AI_PROVIDER_ERROR,
                     f"HTTP {response_status_code}: {redact_provider_error_text(error_response_body_text)}",
                 ) from http_error_exception
-            if response_status_code == 429:
-                raise AIException(
-                    ERR_AI_HTTP_RATE_LIMITED,
-                    f"HTTP 429: {redact_provider_error_text(error_response_body_text)}",
-                ) from http_error_exception
-            raise AIException(
-                ERR_AI_PROVIDER_ERROR,
-                f"HTTP {response_status_code}: {redact_provider_error_text(error_response_body_text)}",
-            ) from http_error_exception
-        except (TimeoutError, socket.timeout) as timeout_exception:
-            raise AIException(
-                ERR_AI_HTTP_TIMEOUT,
-                f"Request timed out after {timeout}s",
-            ) from timeout_exception
-        except urllib.error.URLError as url_network_exception:
-            if isinstance(url_network_exception.reason, (TimeoutError, socket.timeout)):
+            except (TimeoutError, socket.timeout) as timeout_exception:
+                if attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                    continue
                 raise AIException(
                     ERR_AI_HTTP_TIMEOUT,
-                    f"Request timed out: {url_network_exception.reason}",
+                    f"Request timed out after {timeout}s",
+                ) from timeout_exception
+            except urllib.error.URLError as url_network_exception:
+                if attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                    continue
+                if isinstance(url_network_exception.reason, (TimeoutError, socket.timeout)):
+                    raise AIException(
+                        ERR_AI_HTTP_TIMEOUT,
+                        f"Request timed out: {url_network_exception.reason}",
+                    ) from url_network_exception
+                raise AIException(
+                    ERR_AI_HTTP_NETWORK_ERROR,
+                    f"Network error: {url_network_exception.reason}",
                 ) from url_network_exception
-            raise AIException(
-                ERR_AI_HTTP_NETWORK_ERROR,
-                f"Network error: {url_network_exception.reason}",
-            ) from url_network_exception
-        except OSError as os_network_exception:
-            raise AIException(
-                ERR_AI_HTTP_NETWORK_ERROR,
-                f"Network connection error: {os_network_exception}",
-            ) from os_network_exception
+            except OSError as os_network_exception:
+                if attempt + 1 < max_attempts:
+                    time.sleep(min(0.25 * (2 ** attempt), 4.0))
+                    continue
+                raise AIException(
+                    ERR_AI_HTTP_NETWORK_ERROR,
+                    f"Network connection error: {os_network_exception}",
+                ) from os_network_exception
 
         try:
             parsed_json_response = json.loads(raw_response_bytes.decode("utf-8"))
@@ -161,7 +180,10 @@ class GeminiInteractionsClient(BaseAIClient):
                 "Gemini Interactions response root must be a JSON object.",
             )
         if "error" in parsed_json_response:
-            raise AIException(ERR_AI_PROVIDER_ERROR, str(parsed_json_response["error"]))
+            raise AIException(
+                ERR_AI_PROVIDER_ERROR,
+                redact_provider_error_text(str(parsed_json_response["error"])),
+            )
         return parsed_json_response
 
 

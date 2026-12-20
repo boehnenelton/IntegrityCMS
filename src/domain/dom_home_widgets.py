@@ -11,8 +11,10 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.domain.dom_bulletins import BULLETIN_PAGE_SIZE, render_bulletin_home_component
-from src.domain.dom_card_renderer import format_pacific_date, format_pacific_display_date
-from src.domain.dom_security import escape_user_text, safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.domain.dom_projects import parse_project_meta, render_github_repo_widget, render_project_bulletin_feed
+from src.domain.dom_routes import editorial_page_route
+from src.infra.inf_time import effective_page_timestamp, format_pacific_date, format_pacific_display_date, format_pacific_display_timestamp
+from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_html, sanitize_slug, sanitize_url
 
 HOME_LAYOUT_GROUP = "home_layout"
 
@@ -74,9 +76,8 @@ CTA_VARIANT_CLASSES: Dict[str, str] = {
 
 def _page_href(build_ctx: Any, page_record: Dict[str, Any]) -> str:
     cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
-    prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
     page_slug = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
-    return f"{prefix_dir}/{cat_slug}/{page_slug}/index.html"
+    return editorial_page_route(page_record.get("page_type") or "blog", cat_slug, page_slug)
 
 
 def _render_news_latest_bulletin_feed(
@@ -178,7 +179,7 @@ def _render_category_spotlight(
     for item in matched[:limit]:
         item_href = escape_user_text(_page_href(build_ctx, item), quote=True)
         item_title = escape_user_text(item.get("page_title") or "Untitled")
-        item_raw_ts = item.get("page_updated_at") or item.get("page_created_at") or ""
+        item_raw_ts = effective_page_timestamp(item)
         item_iso = format_pacific_date(item_raw_ts)[0]
         item_disp = format_pacific_display_date(item_raw_ts)
         date_el = (
@@ -260,6 +261,73 @@ def _render_custom_html_card(
         "</article>"
     )
     return markup, []
+
+
+
+def _find_project_by_slug(build_ctx: Any, project_slug: str) -> Optional[Dict[str, Any]]:
+    wanted = sanitize_slug(project_slug, fallback="")
+    if not wanted:
+        return None
+    for proj in (getattr(build_ctx, "projects_by_uuid", {}) or {}).values():
+        if build_ctx.project_slug(proj["record_uuid"]) == wanted:
+            return proj
+    return None
+
+
+def _render_project_bulletin_feed(
+    slot_id: str,
+    params: Dict[str, str],
+    build_ctx: Any,
+    published_pages: List[Dict[str, Any]],
+) -> Tuple[str, List[str]]:
+    project_slug = (params.get("project_slug") or "").strip()
+    limit = max(1, min(20, safe_int(params.get("limit"), 10)))
+    target_proj = _find_project_by_slug(build_ctx, project_slug) if project_slug else None
+    if target_proj:
+        matched = [row for row in published_pages if row.get("page_project_uuid_fk") == target_proj["record_uuid"]]
+        default_heading = f"{target_proj.get('project_title') or 'Project'} Updates"
+        archive_href = f"projects/{build_ctx.project_slug(target_proj['record_uuid'])}/index.html"
+        archive_label = "Project Hub"
+    else:
+        matched = [row for row in published_pages if row.get("page_project_uuid_fk")]
+        default_heading = "Project Updates"
+        archive_href = "projects/index.html"
+        archive_label = "All Projects"
+    heading = (params.get("heading") or default_heading).strip()
+    markup = render_project_bulletin_feed(
+        matched,
+        build_ctx,
+        rel_prefix="",
+        heading=heading,
+        limit=limit,
+        slot_id=slot_id,
+        archive_href=archive_href,
+        archive_label=archive_label,
+    )
+    return markup, [row["record_uuid"] for row in matched[:limit]]
+
+
+def _render_github_repo_widget(
+    slot_id: str,
+    params: Dict[str, str],
+    build_ctx: Any,
+    _published_pages: List[Dict[str, Any]],
+) -> Tuple[str, List[str]]:
+    project_slug = (params.get("project_slug") or "").strip()
+    repo_url = (params.get("repo_url") or "").strip()
+    heading = (params.get("heading") or "").strip()
+    stats: Dict[str, Any] = {}
+    target_proj = _find_project_by_slug(build_ctx, project_slug) if project_slug else None
+    if target_proj:
+        meta = parse_project_meta(target_proj.get("project_spec_meta_json") or "")
+        bindings = meta.get("bindings") or {}
+        repo_url = repo_url or bindings.get("project_repo") or target_proj.get("project_github_url") or ""
+        stats = meta.get("stats") or {}
+        heading = heading or target_proj.get("project_title") or ""
+    widget_html = render_github_repo_widget(repo_url, stats, heading=heading)
+    if not widget_html:
+        return "", []
+    return f'<div data-home-slot="{escape_user_text(slot_id, quote=True)}">{widget_html}</div>', []
 
 
 def _render_none(
@@ -353,6 +421,28 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
             {"name": "body_html", "label": "Body (Sanitized HTML)", "type": "textarea", "default": ""},
         ],
         "renderer": _render_custom_html_card,
+    },
+    "project_bulletin_feed": {
+        "label": "Project-Scoped Bulletin Feed (8x3 / 4x4)",
+        "description": "Compact scrollable bulletin feed of editorial posts bound to a project (or all project-bound posts).",
+        "compatible_slots": ("8x3", "4x4"),
+        "params": [
+            {"name": "heading", "label": "Widget Heading", "type": "text", "default": "Project Updates"},
+            {"name": "project_slug", "label": "Project Slug (blank = all projects)", "type": "text", "default": ""},
+            {"name": "limit", "label": "Max Posts (1-20)", "type": "number", "default": "10"},
+        ],
+        "renderer": _render_project_bulletin_feed,
+    },
+    "github_repo_widget": {
+        "label": "GitHub Repository Widget (4x4 / 8x3)",
+        "description": "Compact GitHub repo card bound to a project slug or GitHub URL with synced stats, topics, and quick links.",
+        "compatible_slots": ("4x4", "8x3"),
+        "params": [
+            {"name": "heading", "label": "Heading (Optional)", "type": "text", "default": ""},
+            {"name": "project_slug", "label": "Project Slug (Optional)", "type": "text", "default": ""},
+            {"name": "repo_url", "label": "GitHub Repo URL (Optional override)", "type": "text", "default": ""},
+        ],
+        "renderer": _render_github_repo_widget,
     },
     "none": {
         "label": "Hidden / Disabled",
@@ -460,13 +550,13 @@ def _render_home_article_block(
         meta_parts.append(
             f'<a href="author/{author_slug}/index.html">{escape_user_text(author_rec["author_display_name"])}</a>'
         )
-    ts_raw = article_record.get("page_updated_at") or article_record.get("page_created_at") or ""
-    display_date = format_pacific_display_date(ts_raw)
-    if display_date:
+    ts_raw = effective_page_timestamp(article_record)
+    display_ts = format_pacific_display_timestamp(ts_raw)
+    if display_ts:
         iso_date = format_pacific_date(ts_raw)[0]
         meta_parts.append(
             f'<time datetime="{escape_user_text(iso_date, quote=True)}" '
-            f'title="{escape_user_text(iso_date, quote=True)} PT">{escape_user_text(display_date)}</time>'
+            f'title="{escape_user_text(display_ts, quote=True)}">{escape_user_text(display_ts)}</time>'
         )
     meta_html = (
         f'<p class="becss-home-article__meta">{" &middot; ".join(meta_parts)}</p>'
@@ -516,7 +606,7 @@ def render_home_custom_section(
                     page_item
                     for page_item in published_pages
                     if page_item.get("record_uuid") == target_uuid
-                    and (page_item.get("page_status") or "published") == "published"
+                    and is_published_status(page_item.get("page_status"))
                 ),
                 None,
             )

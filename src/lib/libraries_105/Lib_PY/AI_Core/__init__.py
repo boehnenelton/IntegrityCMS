@@ -3,12 +3,12 @@ Library:         __init__.py
 Family:          AI_Core
 Module Purpose:  Package entry point for BEJSON 105 Multi-AI Provider Gateway prototypes.
 Architecture:    3-Tier AI Gateway (Dispatcher/Translator -> Pre/Post Gates + Tooling/Parser/Extension Registries -> JIT Key/Rotator/Vault/Clients)
-Version:         2.3.0
+Version:         2.2.2
 Release_Version: 320
-Date:            2026-12-16
+Date:            2026-12-18
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   0dd81730-feb5-4ef2-aff4-9f3c55006574
+RELATIONAL_ID:   fdadd551-96bc-4834-8267-447fb36a0f92
 """
 from lib_bejson_AI_Core_errors import (  # noqa: F401
     AIException,
@@ -26,10 +26,35 @@ from lib_bejson_AI_Core_errors import (  # noqa: F401
     ERR_AI_TOOLING_DISABLED,
     ERR_AI_TOOLING_SYSTEM_NOT_FOUND,
 )
+from lib_bejson_AI_Core_canvas_preview import (  # noqa: F401
+    Build_Canvas_Preview_Context,
+    CANVAS_CONTEXT_MARKER,
+    CANVAS_PREVIEW_CONFIG_KEY,
+    Extract_Canvas_Preview_Payload,
+    Inject_Canvas_Preview_Context,
+    Is_Canvas_Preview_Enabled,
+    build_canvas_preview_context,
+    extract_canvas_preview_payload,
+    inject_canvas_preview_context,
+    Strip_Canvas_Directives,
+    is_canvas_preview_enabled,
+    strip_canvas_directives,
+)
 from lib_bejson_AI_Core_client_base import BaseAIClient  # noqa: F401
 from lib_bejson_AI_Core_client_geminiinteractions import (  # noqa: F401
     Gemini_Interactions_Client,
     GeminiInteractionsClient,
+)
+from lib_bejson_AI_Core_client_geminiagents import (  # noqa: F401
+    AgentEventStream,
+    AgentStreamCancelledError,
+    Gemini_Agents_Client,
+    GeminiAgentsClient,
+    SandboxTimeoutError,
+    build_agent_payload,
+    collect_agent_run,
+    parse_agent_event,
+    parse_sse_stream,
 )
 from lib_bejson_AI_Core_client_geminirest import (  # noqa: F401
     Gemini_Rest_Client,
@@ -40,6 +65,7 @@ from lib_bejson_AI_Core_dispatcher import (  # noqa: F401
     AI_Dispatch,
     AI_Dispatch_Async,
     AI_Dispatcher,
+    Get_Canvas_Preview,
     Get_Interaction_ID,
     Get_Rendered_Output,
     Get_Response_JSON,
@@ -203,16 +229,6 @@ from lib_bejson_AI_Core_profiles_agents import (  # noqa: F401
 from lib_bejson_AI_Core_renderer_base import (  # noqa: F401
     Base_Renderer,
     BaseRenderer,
-)
-from lib_bejson_AI_Core_renderer_canvas import (  # noqa: F401
-    CANVAS_WEB_RENDERER_INSTRUCTION,
-    Canvas_Web_Renderer,
-    CanvasWebRenderer,
-    build_canvas_tool_declarations,
-    get_canvas_instruction_if_enabled,
-    parse_canvas_tool_commands,
-    register_canvas_tools,
-    strip_canvas_tool_blocks,
 )
 from lib_bejson_AI_Core_renderer_registry import (  # noqa: F401
     Renderer_Registry,

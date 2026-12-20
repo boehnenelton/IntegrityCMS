@@ -26,7 +26,6 @@ from typing import Any, Dict, List, Optional
 from lib_bejson_AI_Core_core_bridge import core_load, core_rows_as_dicts
 from lib_bejson_AI_Core_errors import (
     AIException,
-    ERR_AI_DOCUMENT_INVALID,
     ERR_AI_PLUGIN_DUPLICATE,
     ERR_AI_PLUGIN_LOAD_FAILED,
     ERR_AI_PLUGIN_MANIFEST_INVALID,

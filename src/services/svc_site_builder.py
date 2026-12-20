@@ -7,9 +7,10 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tempfile
-from src.infra.inf_time import utc_now_iso
+from src.infra.inf_time import effective_page_timestamp, pacific_sort_key, utc_now_iso
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -18,14 +19,14 @@ from src.lib import ensure_libraries_105
 ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
-from src.domain.dom_card_renderer import format_pacific_date
 from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
 from src.domain.dom_home_widgets import (
     parse_home_layout_config,
     render_home_custom_section,
     render_home_widget,
 )
-from src.domain.dom_security import escape_user_text, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_url
+from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_url
+from src.domain.dom_routes import is_legacy_project_subpage_alias
 from src.domain.dom_seo_generator import (
     generate_json_feed,
     generate_robots_txt,
@@ -46,14 +47,12 @@ from src.domain.dom_token_engine import find_unreplaced_tokens, render_template
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_build_assets import (
-    ASSET_REF_RE,
     materialize_theme_and_assets,
     promote_staging_dir,
     prune_unused_assets as prune_unused_build_assets,
     write_build_hash_digest,
 )
 from src.services.svc_build_feeds import (
-    CATEGORY_FEED_PAGE_SIZE,
     render_author_profiles,
     render_category_feeds,
     render_gallery_and_media,
@@ -102,6 +101,18 @@ def _prune_stale_incremental_html(staging_dir: Path, written_html_paths: List[Pa
             html_cand.unlink(missing_ok=True)
 
 
+def _redact_file_secrets(out_file: Path, secrets_to_scrub: List[str]) -> bool:
+    raw = out_file.read_text(encoding="utf-8", errors="ignore")
+    updated = raw
+    for secret_val in secrets_to_scrub:
+        if secret_val in updated:
+            updated = updated.replace(secret_val, "[REDACTED]")
+    if updated == raw:
+        return False
+    out_file.write_text(updated, encoding="utf-8")
+    return True
+
+
 def _scrub_emitted_secrets(staging_dir: Path) -> int:
     from src.infra.inf_secrets import SecretVaultResolver
     resolver = SecretVaultResolver()
@@ -121,15 +132,12 @@ def _scrub_emitted_secrets(staging_dir: Path) -> int:
         for out_file in staging_dir.rglob(ext):
             if out_file.is_symlink() or not out_file.is_file():
                 continue
-            raw = out_file.read_text(encoding="utf-8", errors="ignore")
-            updated = raw
-            for secret_val in secrets_to_scrub:
-                if secret_val in updated:
-                    updated = updated.replace(secret_val, "[REDACTED]")
-            if updated != raw:
-                out_file.write_text(updated, encoding="utf-8")
+            if _redact_file_secrets(out_file, secrets_to_scrub):
                 redacted_files += 1
     return redacted_files
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 class StaticSiteBuilder:
@@ -157,85 +165,116 @@ class StaticSiteBuilder:
 
         with acquire_operation_lock(self.paths, operation_name="static_build"):
             self.paths.build_log_path.write_text("", encoding="utf-8")
-            verify_errors = self._stage1_verify(log_lines)
-            if verify_errors:
-                return {"ok": False, "stage": 1, "verify_errors": verify_errors, "log": log_lines}
-
-            snapshot = self._stage3_load_snapshot(log_lines)
+            with self.db.write_lock():
+                verify_errors = self._stage1_verify(log_lines)
+                if verify_errors:
+                    return {"ok": False, "stage": 1, "verify_errors": verify_errors, "log": log_lines}
+                snapshot = self._stage3_load_snapshot(log_lines)
             active_theme = snapshot["active_theme"]
             theme_pack = snapshot["theme_pack"]
             apps_enabled = snapshot["archetypes"].get("apps", True)
 
-            self.paths.builds_dir.parent.mkdir(parents=True, exist_ok=True)
-            for stale_dir in self.paths.builds_dir.parent.glob(".build_staging_*"):
-                shutil.rmtree(stale_dir, ignore_errors=True)
-            for stale_prev in self.paths.builds_dir.parent.glob(".build_prev_*"):
-                shutil.rmtree(stale_prev, ignore_errors=True)
+            self._prepare_build_parent_dir()
             staging_dir = Path(tempfile.mkdtemp(prefix=".build_staging_", dir=str(self.paths.builds_dir.parent)))
             try:
-                if not clean:
-                    _copy_incremental_safe(self.paths.builds_dir, staging_dir)
-                materialize_theme_and_assets(
-                    self.paths,
-                    clean,
-                    active_theme,
-                    log_lines,
-                    self._log,
-                    theme_pack=theme_pack,
-                    apps_enabled=apps_enabled,
-                    target_dir=staging_dir,
-                    assets=snapshot.get("assets", []),
+                return self._execute_staged_build(
+                    snapshot=snapshot,
+                    staging_dir=staging_dir,
+                    clean=clean,
+                    prune_unused_assets=prune_unused_assets,
+                    log_lines=log_lines,
                 )
-
-                emitted = self._stage4_render_archetypes(snapshot, log_lines)
-                emitted.update(self._stage5_render_portal_and_feeds(snapshot))
-                written_html_paths = self._write_emitted_pages(emitted, log_lines, target_dir=staging_dir)
-                if not clean:
-                    _prune_stale_incremental_html(staging_dir, written_html_paths)
-                    if not apps_enabled and (staging_dir / "standalone_apps").exists():
-                        shutil.rmtree(staging_dir / "standalone_apps", ignore_errors=True)
-
-                pruned_files = prune_unused_build_assets(
-                    self.paths,
-                    emitted,
-                    active_theme,
-                    prune_unused_assets,
-                    log_lines,
-                    self._log,
-                    target_dir=staging_dir,
-                    assets=snapshot.get("assets", []),
-                )
-                self._stage7_emit_seo(snapshot, emitted, log_lines, target_dir=staging_dir)
-                scrubbed = _scrub_emitted_secrets(staging_dir)
-                if scrubbed:
-                    self._log(log_lines, f"Stage 8 WARN: Scrubbed secret values from {scrubbed} emitted file(s)")
-                fluff_violations, token_violations = self._stage8_lint_outputs(
-                    written_html_paths, log_lines, target_dir=staging_dir
-                )
-
-                build_ok = not fluff_violations and not token_violations
-                build_hash = ""
-                if build_ok:
-                    build_hash = write_build_hash_digest(staging_dir, log_lines, self._log)
-                    promote_staging_dir(staging_dir, self.paths.builds_dir)
-                else:
-                    self._log(log_lines, "Stage 8 ABORT: Preserved previous build/ after lint violations")
-
-                return {
-                    "ok": build_ok,
-                    "pages_emitted": len(written_html_paths),
-                    "pruned_assets": pruned_files,
-                    "fluff_violations": fluff_violations,
-                    "token_violations": token_violations,
-                    "build_hash": build_hash,
-                    "theme": active_theme,
-                    "theme_pack": theme_pack,
-                    "build_dir": str(self.paths.builds_dir),
-                    "log": log_lines,
-                }
             finally:
                 if staging_dir.exists():
                     shutil.rmtree(staging_dir, ignore_errors=True)
+
+    def _prepare_build_parent_dir(self) -> None:
+        parent_dir = self.paths.builds_dir.parent
+        parent_dir.mkdir(parents=True, exist_ok=True)
+        for stale_dir in parent_dir.glob(".build_staging_*"):
+            shutil.rmtree(stale_dir, ignore_errors=True)
+        stale_prevs = sorted(
+            (entry for entry in parent_dir.glob(".build_prev_*") if entry.is_dir()),
+            key=lambda entry: entry.stat().st_mtime,
+            reverse=True,
+        )
+        if not self.paths.builds_dir.exists() and stale_prevs:
+            stale_prevs[0].rename(self.paths.builds_dir)
+            stale_prevs = stale_prevs[1:]
+        for stale_prev in stale_prevs:
+            shutil.rmtree(stale_prev, ignore_errors=True)
+
+    def _execute_staged_build(
+        self,
+        snapshot: Dict[str, Any],
+        staging_dir: Path,
+        clean: bool,
+        prune_unused_assets: bool,
+        log_lines: List[str],
+    ) -> Dict[str, Any]:
+        active_theme = snapshot["active_theme"]
+        theme_pack = snapshot["theme_pack"]
+        apps_enabled = snapshot["archetypes"].get("apps", True)
+        if not clean:
+            _copy_incremental_safe(self.paths.builds_dir, staging_dir)
+        materialize_theme_and_assets(
+            self.paths,
+            clean,
+            active_theme,
+            log_lines,
+            self._log,
+            theme_pack=theme_pack,
+            apps_enabled=apps_enabled,
+            target_dir=staging_dir,
+            assets=snapshot.get("assets", []),
+            active_project_slugs={
+                snapshot["build_ctx"].project_slug(proj["record_uuid"])
+                for proj in snapshot.get("projects", [])
+            },
+        )
+        emitted = self._stage4_render_archetypes(snapshot, log_lines)
+        emitted.update(self._stage5_render_portal_and_feeds(snapshot))
+        written_html_paths = self._write_emitted_pages(emitted, log_lines, target_dir=staging_dir)
+        if not clean:
+            _prune_stale_incremental_html(staging_dir, written_html_paths)
+            if not apps_enabled and (staging_dir / "standalone_apps").exists():
+                shutil.rmtree(staging_dir / "standalone_apps", ignore_errors=True)
+        pruned_files = prune_unused_build_assets(
+            self.paths,
+            emitted,
+            active_theme,
+            prune_unused_assets,
+            log_lines,
+            self._log,
+            target_dir=staging_dir,
+            assets=snapshot.get("assets", []),
+        )
+        self._stage7_emit_seo(snapshot, emitted, log_lines, target_dir=staging_dir)
+        scrubbed = _scrub_emitted_secrets(staging_dir)
+        if scrubbed:
+            self._log(log_lines, f"Stage 8 WARN: Scrubbed secret values from {scrubbed} emitted file(s)")
+        fluff_violations, token_violations = self._stage8_lint_outputs(
+            written_html_paths, log_lines, target_dir=staging_dir, emitted_content=emitted
+        )
+        build_ok = not fluff_violations and not token_violations
+        build_hash = ""
+        if build_ok:
+            build_hash = write_build_hash_digest(staging_dir, log_lines, self._log)
+            promote_staging_dir(staging_dir, self.paths.builds_dir)
+        else:
+            self._log(log_lines, "Stage 8 ABORT: Preserved previous build/ after lint violations")
+        return {
+            "ok": build_ok,
+            "pages_emitted": len(written_html_paths),
+            "pruned_assets": pruned_files,
+            "fluff_violations": fluff_violations,
+            "token_violations": token_violations,
+            "build_hash": build_hash,
+            "theme": active_theme,
+            "theme_pack": theme_pack,
+            "build_dir": str(self.paths.builds_dir),
+            "log": log_lines,
+        }
 
     # ------------------------------------------------------------------
     # Stage 1: MFDB v1.40 Integrity Pre-Flight
@@ -272,7 +311,8 @@ class StaticSiteBuilder:
 
         try:
             bulletins = self.db.load_records("BulletinRecord")
-        except Exception:
+        except (FileNotFoundError, KeyError) as exc:
+            LOGGER.warning("BulletinRecord table unavailable during build; defaulting to empty list: %s", exc)
             bulletins = []
         pages = self.db.load_records("PageRecord")
         for page_row in pages:
@@ -295,6 +335,8 @@ class StaticSiteBuilder:
             site_description=site_config.get("site_description", ""),
             base_url=site_config.get("base_url") or "",
             bulletins=bulletins,
+            site_config=site_config,
+            social_links=social_links,
             nav_links_builder=lambda rel_prefix: self._render_nav_html(nav_links, rel_prefix, archetypes),
             social_links_html=self._render_social_html(social_links),
             ad_builder=lambda zone, rel_prefix: self._render_ads_html(ad_units, assets_by_uuid, zone, rel_prefix),
@@ -302,6 +344,7 @@ class StaticSiteBuilder:
             authors_by_uuid={author["record_uuid"]: author for author in authors},
             assets_by_uuid=assets_by_uuid,
             projects_by_uuid={proj["record_uuid"]: proj for proj in projects},
+            documents_by_uuid={doc["record_uuid"]: doc for doc in documents},
             read_body=self.db.read_content_body,
             slots={
                 "home_slot": site_config.get("home_slot", "scaffold_master_index.html"),
@@ -335,14 +378,14 @@ class StaticSiteBuilder:
     def _group_published_pages_by_project(pages: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
         grouped: Dict[str, List[Dict[str, Any]]] = {}
         for page_record in pages:
-            if page_record.get("page_status") != "published":
+            if not is_published_status(page_record.get("page_status")):
                 continue
             proj_uuid = page_record.get("page_project_uuid_fk")
             if proj_uuid:
                 grouped.setdefault(proj_uuid, []).append(page_record)
         for proj_pages in grouped.values():
             proj_pages.sort(
-                key=lambda row: str(row.get("page_updated_at") or row.get("page_created_at") or ""),
+                key=lambda row: pacific_sort_key(effective_page_timestamp(row)),
                 reverse=True,
             )
         return grouped
@@ -492,10 +535,10 @@ class StaticSiteBuilder:
         published_pages = [
             page_item
             for page_item in (snapshot["pages"] if archetypes.get("editorial", True) else [])
-            if (page_item.get("page_status") or "published") == "published"
+            if is_published_status(page_item.get("page_status"))
         ]
         published_pages.sort(
-            key=lambda page_item: format_pacific_date(page_item.get("page_updated_at") or page_item.get("page_created_at"))[1],
+            key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
             reverse=True,
         )
 
@@ -562,9 +605,16 @@ class StaticSiteBuilder:
             return []
         build_ctx: BuildContext = snapshot["build_ctx"]
         syndication_items: List[Dict[str, Any]] = []
-        for page_record in snapshot["pages"]:
-            if (page_record.get("page_status") or "published") != "published":
-                continue
+        published_pages = sorted(
+            [
+                page_item
+                for page_item in snapshot["pages"]
+                if is_published_status(page_item.get("page_status"))
+            ],
+            key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
+            reverse=True,
+        )
+        for page_record in published_pages:
             category_slug_value = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
             category_name_value = build_ctx.category_name(page_record.get("page_cat_uuid_fk"))
             prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
@@ -576,7 +626,7 @@ class StaticSiteBuilder:
                     "url": f"{prefix_dir}/{category_slug_value}/{page_slug_value}/index.html",
                     "summary": page_record.get("page_excerpt") or "",
                     "category": category_name_value,
-                    "date": page_record.get("page_updated_at") or page_record.get("page_created_at") or "",
+                    "date": effective_page_timestamp(page_record),
                 }
             )
         return syndication_items
@@ -594,7 +644,11 @@ class StaticSiteBuilder:
         site_title = site_config.get("site_title", "IntegrityCMS")
         site_description = site_config.get("site_description", "")
         robots_policy = site_config.get("robots_policy", "User-agent: *\nAllow: /")
-        sitemap_routes = [route for route in emitted if route != "404.html"]
+        sitemap_routes = [
+            route
+            for route in emitted
+            if route != "404.html" and not is_legacy_project_subpage_alias(route, emitted)
+        ]
         syndication_items = self._build_syndication_items(snapshot)
         route_lastmods = {
             str(item.get("url", "")).lstrip("/"): str(item.get("date") or "")
@@ -619,22 +673,28 @@ class StaticSiteBuilder:
         written_html_paths: List[Path],
         log_lines: List[str],
         target_dir: Path | None = None,
+        emitted_content: Dict[str, str] | None = None,
     ) -> tuple[Dict[str, List[str]], Dict[str, List[str]]]:
         out_root = target_dir or self.paths.builds_dir
         fluff_violations: Dict[str, List[str]] = {}
         token_violations: Dict[str, List[str]] = {}
         for html_file in written_html_paths:
-            rel_name = str(html_file.relative_to(out_root))
+            rel_posix = html_file.relative_to(out_root).as_posix()
             fluff_hits = [
                 hit
                 for hit in audit_template(html_file)
                 if not hit.startswith("Overly verbose placeholder text")
             ]
             if fluff_hits:
-                fluff_violations[rel_name] = fluff_hits
-            token_hits = find_unreplaced_tokens(html_file.read_text(encoding="utf-8"))
+                fluff_violations[rel_posix] = fluff_hits
+            raw_html = (
+                emitted_content[rel_posix]
+                if emitted_content is not None and rel_posix in emitted_content
+                else html_file.read_text(encoding="utf-8")
+            )
+            token_hits = find_unreplaced_tokens(raw_html)
             if token_hits:
-                token_violations[rel_name] = token_hits
+                token_violations[rel_posix] = token_hits
         total = len(fluff_violations) + len(token_violations)
         self._log(log_lines, f"Stage 8 OK: audit_template + token check = {total} violations")
         return fluff_violations, token_violations

@@ -280,6 +280,7 @@ class TestV457AuditRemediation(unittest.TestCase):
 
         # 15-16. bp_publisher: POST /publish/preview/start & /publish/preview/stop
         StaticSiteBuilder(self.active_paths).build(clean=True)
+        self.app.config["PREVIEW_MANAGER"].port = 0
         json_headers = {**self.headers, "Accept": "application/json"}
         start_resp = self.client.post(
             "/publish/preview/start",

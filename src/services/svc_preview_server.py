@@ -8,9 +8,12 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import logging
+import re
 
 LOGGER = logging.getLogger(__name__)
+import atexit
 import functools
+import weakref
 import http.server
 import shutil
 import socketserver
@@ -32,7 +35,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, log_format: str, *log_arguments: object) -> None:
         return
 
-    def list_directory(self, path):  # type: ignore[override]
+    def list_directory(self, path: str) -> None:  # type: ignore[override]
         self.send_error(404, "Directory listing disabled")
         return None
 
@@ -64,6 +67,12 @@ class _ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
 
 
+def _shutdown_preview_weak(mgr_ref: "weakref.ReferenceType[PreviewServerManager]") -> None:
+    mgr = mgr_ref()
+    if mgr is not None:
+        mgr.stop()
+
+
 class PreviewServerManager:
     """Manages a lightweight background HTTP server for the active build directory."""
 
@@ -74,6 +83,7 @@ class PreviewServerManager:
         self._server: Optional[_ReusableTCPServer] = None
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.RLock()
+        self._atexit_registered = False
 
     @property
     def is_running(self) -> bool:
@@ -97,10 +107,19 @@ class PreviewServerManager:
             except OSError as exc:
                 self._server = None
                 LOGGER.warning("Preview server failed to bind %s:%s: %s", self.host, target_port, exc)
-                return {"ok": False, "running": False, "error": str(exc), "host": self.host, "port": target_port}
+                return {
+                    "ok": False,
+                    "running": False,
+                    "error": f"Preview server could not bind to port {target_port}.",
+                    "host": self.host,
+                    "port": target_port,
+                }
             self.port = self._server.server_address[1]
             self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
             self._thread.start()
+            if not self._atexit_registered:
+                atexit.register(_shutdown_preview_weak, weakref.ref(self))
+                self._atexit_registered = True
             server_status = self.status()
             server_status["ok"] = True
             return server_status
@@ -119,6 +138,13 @@ class PreviewServerManager:
             server_status = self.status()
             server_status["ok"] = True
             return server_status
+
+    def rebind(self, new_paths: CMSPaths) -> Dict[str, object]:
+        """Atomically stop the preview server and rebind its target CMSPaths under self._lock."""
+        with self._lock:
+            status = self.stop()
+            self.paths = new_paths
+            return status
 
     def open_in_browser(self) -> Dict[str, object]:
         """Launch Chrome via Android/Termux `am start` (or desktop webbrowser fallback) to the local preview URL."""
@@ -141,13 +167,23 @@ class PreviewServerManager:
                     "-n",
                     "com.android.chrome/com.google.android.apps.chrome.Main",
                 ]
-                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                wait_fn = getattr(proc, "wait", None)
+                if callable(wait_fn):
+                    wait_fn(timeout=5)
                 return {"ok": True, "launcher": "am_chrome", "url": url}
             webbrowser.open(url)
             return {"ok": True, "launcher": "webbrowser", "url": url}
-        except OSError as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             LOGGER.warning("Preview browser launch failed url=%s: %s", url, exc)
-            return {"ok": False, "launcher": "am_chrome" if am_bin else "webbrowser", "url": url, "error": str(exc)}
+            raw_msg = getattr(exc, "strerror", None) or str(exc) or "Could not launch local preview browser."
+            safe_msg = re.sub(r"(?:/[^\s:'\"]+)+", "<path>", raw_msg).strip()
+            return {
+                "ok": False,
+                "launcher": "am_chrome" if am_bin else "webbrowser",
+                "url": url,
+                "error": safe_msg or "Could not launch local preview browser.",
+            }
 
     def status(self) -> Dict[str, object]:
         with self._lock:

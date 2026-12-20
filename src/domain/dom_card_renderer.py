@@ -6,57 +6,34 @@ Renders balanced, equal-height BECSS editorial cards with:
 - Bold 2-line clamped headline
 - Comfortable 3-line clamped excerpt
 - Quiet pinned bottom footer with monogram author chip and human-readable Pacific Time date
-  (preserving ISO datetime and Unix epoch data-* attributes for client-side sorting).
+  (preserving ISO datetime, full Pacific YYYY-MM-DD HH:MM timestamp, and Unix epoch data-* attributes).
 Zero per-post _feed.webp disk files are ever generated.
 Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
 
-from src.domain.dom_security import escape_user_text
-from datetime import datetime, timedelta, timezone
-from typing import Optional, Tuple
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Optional
 
-from src.domain.dom_security import sanitize_url
+from src.domain.dom_security import escape_user_text, sanitize_url
 from src.domain.dom_theme_engine import normalize_theme
+from src.infra.inf_time import (
+    format_pacific_date,
+    format_pacific_display_date,
+    format_pacific_timestamp,
+    parse_pacific_datetime,
+)
 
-try:
-    PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
-except ZoneInfoNotFoundError:
-    PACIFIC_TZ = timezone(timedelta(hours=-8))
+_parse_pacific_datetime = parse_pacific_datetime
 
-
-def _parse_pacific_datetime(raw_timestamp: Optional[str]) -> Optional[datetime]:
-    raw = str(raw_timestamp or "").strip()
-    if not raw:
-        return None
-    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(PACIFIC_TZ)
-
-
-def format_pacific_date(raw_timestamp: Optional[str]) -> Tuple[str, int]:
-    """Convert an ISO-8601 timestamp to Pacific Time standard YYYY-MM-DD and Unix epoch seconds."""
-    pacific_dt = _parse_pacific_datetime(raw_timestamp)
-    if pacific_dt is None:
-        return ("0000-00-00", 0)
-    return (pacific_dt.strftime("%Y-%m-%d"), int(pacific_dt.timestamp()))
-
-
-def format_pacific_display_date(raw_timestamp: Optional[str]) -> str:
-    """Convert an ISO-8601 timestamp to a clean human-readable Pacific date (e.g. 'Jul 1, 2026').
-    Returns an empty string when no valid timestamp is available so '0000-00-00' is never shown.
-    """
-    pacific_dt = _parse_pacific_datetime(raw_timestamp)
-    if pacific_dt is None:
-        return ""
-    return f"{pacific_dt.strftime('%b')} {pacific_dt.day}, {pacific_dt.year}"
+__all__ = [
+    "PACIFIC_TZ",
+    "_parse_pacific_datetime",
+    "default_backdrop_filename",
+    "format_pacific_date",
+    "format_pacific_display_date",
+    "render_feed_card",
+]
 
 
 def default_backdrop_filename(theme_name: str) -> str:
@@ -105,14 +82,22 @@ def render_feed_card(
     safe_initial = escape_user_text(_author_initial(display_author))
 
     pacific_iso, epoch_ts = format_pacific_date(timestamp_iso)
+    pacific_full, _ = format_pacific_timestamp(timestamp_iso)
     display_date = format_pacific_display_date(timestamp_iso)
     safe_iso = escape_user_text(pacific_iso, quote=True)
+    safe_full = escape_user_text(pacific_full, quote=True)
     safe_display_date = escape_user_text(display_date)
 
     overlay_badge = f'<span class="becss-card__overlay-badge">{safe_cat}</span>' if safe_cat else ""
     has_custom = bool(featured_asset_filename and featured_asset_filename.strip())
     if has_custom:
-        img_src = escape_user_text(f"{safe_prefix}assets/{featured_asset_filename.strip()}", quote=True)
+        raw_asset_ref = featured_asset_filename.strip()
+        if raw_asset_ref.lower().startswith(("https://", "http://")):
+            img_src = escape_user_text(sanitize_url(raw_asset_ref, allow_relative=False, default=backdrop_src), quote=True)
+        elif raw_asset_ref.startswith("projects/"):
+            img_src = escape_user_text(f"{safe_prefix}{raw_asset_ref}", quote=True)
+        else:
+            img_src = escape_user_text(f"{safe_prefix}assets/{raw_asset_ref}", quote=True)
         media_block = (
             f'<div class="becss-card__media {theme_cls}">'
             f'<img src="{img_src}" alt="{safe_title}" loading="lazy" '
@@ -152,6 +137,7 @@ def render_feed_card(
 
     return (
         f'<article class="becss-card" data-timestamp="{epoch_ts}" data-date="{safe_iso}" '
+        f'data-pacific-timestamp="{safe_full}" '
         f'data-title="{escape_user_text((title or "").lower(), quote=True)}" '
         f'data-author="{escape_user_text(display_author.lower(), quote=True)}">'
         f'<a class="becss-card__link" href="{safe_href}" tabindex="-1" aria-hidden="true">{media_block}</a>'

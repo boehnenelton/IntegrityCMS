@@ -35,7 +35,7 @@ from src.domain.dom_schema_105 import (
     parse_schema_blueprint_doc,
     union_merge_entities,
 )
-from src.infra.inf_db_105 import DB105Gateway
+from src.infra.inf_db_105 import DB105Gateway, clear_db_caches
 from src.infra.inf_paths import CMSPaths
 
 LOGGER = logging.getLogger(__name__)
@@ -67,15 +67,35 @@ def _pid_is_alive(pid: int) -> bool:
     return True
 
 
+def _evict_stale_lock_if_unchanged(lock_file: Path, expected_dev: int, expected_ino: int) -> bool:
+    """Evict a stale lock only if its inode is unchanged, preventing TOCTOU deletion of a newly created live lock."""
+    try:
+        current_stat = lock_file.stat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    if current_stat.st_dev != expected_dev or current_stat.st_ino != expected_ino:
+        return False
+    stale_tmp = lock_file.with_name(f".{lock_file.name}.stale.{os.getpid()}.{secrets.token_hex(4)}")
+    try:
+        os.replace(lock_file, stale_tmp)
+        stale_tmp.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
 def is_operation_locked(paths: CMSPaths) -> bool:
     """Return True if a build or deploy operation currently holds active_operation.lock.
 
     Self-healing: dead-owner locks, unparseable locks (crash between O_EXCL create and payload write)
-    and locks older than the hard staleness ceiling are removed instead of wedging the CMS forever.
+    and locks older than the hard staleness ceiling are evicted via inode-checked atomic rename.
     """
     lock_file = paths.build_lock_path
     try:
-        age_seconds = time.time() - lock_file.stat().st_mtime
+        lock_stat = lock_file.stat()
+        age_seconds = time.time() - lock_stat.st_mtime
     except FileNotFoundError:
         return False
     except OSError:
@@ -86,15 +106,12 @@ def is_operation_locked(paths: CMSPaths) -> bool:
         if age_seconds < _LOCK_WRITE_GRACE_SECONDS:
             return True
         LOGGER.warning("Removing unparseable stale operation lock %s (age=%ss)", lock_file.name, int(age_seconds))
-        lock_file.unlink(missing_ok=True)
-        return False
+        return not _evict_stale_lock_if_unchanged(lock_file, lock_stat.st_dev, lock_stat.st_ino)
     if pid > 0 and not _pid_is_alive(pid):
-        lock_file.unlink(missing_ok=True)
-        return False
+        return not _evict_stale_lock_if_unchanged(lock_file, lock_stat.st_dev, lock_stat.st_ino)
     if age_seconds >= _LOCK_STALE_AFTER_SECONDS:
         LOGGER.warning("Removing operation lock %s older than %ss (owner pid=%s unverifiable)", lock_file.name, _LOCK_STALE_AFTER_SECONDS, pid)
-        lock_file.unlink(missing_ok=True)
-        return False
+        return not _evict_stale_lock_if_unchanged(lock_file, lock_stat.st_dev, lock_stat.st_ino)
     return True
 
 
@@ -192,7 +209,7 @@ def _purge_legacy_flat_brand_rows(
         fname = legacy_row.get("asset_filename") or ""
         if not legacy_row.get("asset_is_brand_default") or fname.startswith("branding/"):
             continue
-        if (paths.assets_dir / "branding" / fname).exists() or not (paths.assets_dir / fname).exists():
+        if (paths.branding_assets_dir / fname).exists() or not (paths.assets_dir / fname).exists():
             db.delete_record("MediaAsset", legacy_row["record_uuid"])
             existing_by_name.pop(fname, None)
             flat_file = paths.assets_dir / fname
@@ -232,7 +249,7 @@ def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
     existing_filenames = set(existing_by_name.keys())
     now_iso = utc_now_iso()
 
-    branding_dir = paths.assets_dir / "branding"
+    branding_dir = paths.branding_assets_dir
     branding_dir.mkdir(parents=True, exist_ok=True)
     for src in sources:
         rel_name = f"branding/{src.name}"
@@ -400,6 +417,25 @@ def _seed_defaults(paths: CMSPaths, db: DB105Gateway) -> None:
     _seed_brand_assets_into_storage(paths, db)
 
 
+def _sync_existing_entities(db: DB105Gateway, entities: List[Dict[str, Any]]) -> bool:
+    schema_changed = False
+    manifest_entries = DB105Gateway.normalize_manifest_entries(db.load_manifest())
+    existing_names = {entry["entity_name"] for entry in manifest_entries if entry.get("entity_name")}
+    for ent in entities:
+        if ent["name"] not in existing_names:
+            db.add_entity_table(
+                entity_name=ent["name"],
+                fields=ent["fields"],
+                description=ent.get("description", ""),
+                primary_key=ent.get("primary_key", ""),
+                schema_version=ent.get("schema_version", "1.0"),
+            )
+            schema_changed = True
+        elif db.sync_entity_schema(ent["name"], ent["fields"]):
+            schema_changed = True
+    return schema_changed
+
+
 def bootstrap_cms(paths: CMSPaths, force_recreate: bool = False) -> Dict[str, Any]:
     """Bootstrap MFDB v1.40 site_master, enable FK integrity, seed defaults, and write schema blueprint."""
     paths.ensure_runtime_dirs()
@@ -411,21 +447,7 @@ def bootstrap_cms(paths: CMSPaths, force_recreate: bool = False) -> Dict[str, An
         _seed_defaults(paths, db)
         snapshot_live_schema_to_blueprint(paths)
     else:
-        schema_changed = False
-        manifest_entries = DB105Gateway.normalize_manifest_entries(db.load_manifest())
-        existing_names = {entry["entity_name"] for entry in manifest_entries if entry.get("entity_name")}
-        for ent in entities:
-            if ent["name"] not in existing_names:
-                db.add_entity_table(
-                    entity_name=ent["name"],
-                    fields=ent["fields"],
-                    description=ent.get("description", ""),
-                    primary_key=ent.get("primary_key", ""),
-                    schema_version=ent.get("schema_version", "1.0"),
-                )
-                schema_changed = True
-            elif db.sync_entity_schema(ent["name"], ent["fields"]):
-                schema_changed = True
+        schema_changed = _sync_existing_entities(db, entities)
         _seed_defaults(paths, db)
         if schema_changed or not paths.schema_blueprint_file.exists():
             snapshot_live_schema_to_blueprint(paths)
@@ -445,7 +467,13 @@ _RESET_BACKUP_DIRNAME = "reset_backups"
 
 def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
     """User-content directories that a factory reset replaces (builds are regenerable and handled separately)."""
-    return [paths.site_master_dir, paths.content_bodies_dir, paths.assets_dir, paths.standalone_apps_dir]
+    return [
+        paths.site_master_dir,
+        paths.content_bodies_dir,
+        paths.assets_dir,
+        paths.standalone_apps_dir,
+        paths.projects_media_dir,
+    ]
 
 
 def _stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path]]:
@@ -509,8 +537,6 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
             backup_root = backups_dir / f"{utc_stamp_compact()}_{suffix}"
             suffix += 1
         moved = _stash_for_reset(paths, backup_root)
-        if paths.builds_dir.exists():
-            shutil.rmtree(paths.builds_dir)
 
         try:
             boot_info = bootstrap_cms(paths, force_recreate=True)
@@ -522,6 +548,9 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
             _restore_from_stash(moved)
             shutil.rmtree(backup_root, ignore_errors=True)
             raise
+        if paths.builds_dir.exists():
+            shutil.rmtree(paths.builds_dir, ignore_errors=True)
+        clear_db_caches(paths.manifest_path)
         _prune_reset_backups(backups_dir)
 
     return {
@@ -540,7 +569,7 @@ def get_dashboard_summary(paths: CMSPaths) -> Dict[str, Any]:
     if not paths.manifest_path.exists():
         bootstrap_cms(paths)
 
-    verify_errors = db.deep_verify()
+    verify_errors = db.deep_verify_cached()
     counts: Dict[str, int] = {}
     for ent_name in (
         "PageRecord",
