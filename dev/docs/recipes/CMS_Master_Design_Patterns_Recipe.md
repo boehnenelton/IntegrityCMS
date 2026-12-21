@@ -1,4 +1,5 @@
 # Master CMS Design Patterns Recipe (Deduplicated & Ranked)
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 - **Merged Sources**: `Management_CMS` (v5.10.0 / PKG128, 10 patterns `M-01`..`M-10`), `Experimental_CMS` (v3.11.0 / PKG33, 9 patterns `E-01`..`E-09`), `BEJSON_CMS` (V1901 / PKG10, 12 patterns `B-01`..`B-12`)
 - **Deduplication Result**: `31` raw patterns consolidated into `18` non-overlapping canonical patterns (`R-01`..`R-18`); `13` duplicate/overlapping entries merged.

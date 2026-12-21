@@ -1,4 +1,5 @@
 # IntegrityCMS Home Page Editor Integration Plan
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 - **Target System**: `IntegrityCMS` (V453+ / BEJSON 105 / MFDB v1.40 / 6-Tier Architecture)
 - **Status**: Architecture & Integration Plan Only (No Code Implemented)

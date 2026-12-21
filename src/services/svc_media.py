@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Media Library, Domain/Type Separation, SHA-256 Deduplication, Thumbnails & Backdrops.
 Zero Flask imports permitted in this module.

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Modern Editorial Feed Card Renderer (v4 BECSS).
 Renders balanced, equal-height BECSS editorial cards with:

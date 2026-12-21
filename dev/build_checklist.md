@@ -1,4 +1,5 @@
 # BEJSON_CMS_105 Build Checklist
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 **Plan Source:** `BEHTML_MTV_CMS_105_Master_Architecture_Plan.md`
 **Target Project:** `BEJSON_CMS_105` (Unified Admin Flask CMS & Static Site Builder on `libraries_105` Release 310)

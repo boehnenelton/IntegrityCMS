@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 IntegrityCMS Unified Admin Launcher (default port 5001).
 Refuses non-loopback host binding unless ENV:INTEGRITY_CMS_ADMIN_TOKEN is configured.

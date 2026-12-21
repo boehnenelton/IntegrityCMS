@@ -1,4 +1,5 @@
 # IntegrityCMS - Hierarchical Feature Inventory (`v4.4.6` / `PKG110`)
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 ## 1. Core Architecture & Storage Engine
 - **1.1 Six-Tier Layered Architecture**

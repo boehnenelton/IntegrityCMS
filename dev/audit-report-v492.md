@@ -1,4 +1,5 @@
 # IntegrityCMS V492 / PKG159 - Consolidated Audit Report
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 Generated: 2026-12-20
 Baseline: `IntegrityCMS` `V492 / PKG159` (`266` tests: `265` passed, `1` skipped Playwright E2E; `0` lint violations; `13` pages built with `0` fluff/token violations)

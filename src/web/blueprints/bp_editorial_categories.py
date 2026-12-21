@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Editorial Category Hierarchy Management.
 Extracted from bp_editorial.py (TDM-02).

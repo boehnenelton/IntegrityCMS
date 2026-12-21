@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Unified Publisher & Deploy Control Center
 (/publish, /publish/build, /publish/log, /publish/theme, /publish/skeletons,

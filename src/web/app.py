@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5/6 Web Application Factory for IntegrityCMS (Hardened).
 - Initializes SiteRegistryService (storage/site_registry MFDB v1.40) and routes CMS_PATHS to the active slot

@@ -1,4 +1,5 @@
 # IntegrityCMS Feature Roadmap & Hardening Checklist (V478+)
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 Execute and harden **one feature at a time**, running the full test suite, static build, and lint gate before checking off each item and moving to the next.
 

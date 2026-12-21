@@ -1,4 +1,5 @@
 # IntegrityCMS V468 / PKG135 - Deep Audit, Hardening & Red-Team Report
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 Scope: full app tier (`src/infra|domain|services|web`, CLI, launcher, build output). The vendored `libraries_105` was reviewed only where the app calls it (path guard, MTV routes); the AI_Core/Graphics/EBook families are not reachable from the admin surface and were not audited line-by-line.
 Method: manual review, bandit, a dynamic XSS-canary fuzz (every user-controlled field of all 18 entities, real build, DOM-parsed output), and 13 new regression tests. Baseline 174/174 tests; now 187/187, `cms_cli.py lint` and `build` clean.

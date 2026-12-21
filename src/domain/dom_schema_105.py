@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Unified Format 105 Entity Schema & Anti-Regression Blueprint.
 Defines all 16 IntegrityCMS entities (9 Core + 7 Archetype packs) using

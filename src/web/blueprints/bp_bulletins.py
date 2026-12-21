@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Simplified Bulletins (News & Updates) Admin Workspace (/bulletins).
 Bulletins are tweet-length (<= 280 chars) updates stored in BulletinRecord, completely

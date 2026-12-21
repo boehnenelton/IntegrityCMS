@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure: Single Source of Truth for IntegrityCMS Project Version (TDM-03).
 Reads Project_Version from bejson_project.json once with a safe integer fallback.

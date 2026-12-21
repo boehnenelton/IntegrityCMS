@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure (Web Shell): IntegrityCMS Master Admin HTML Shell, Auth & Hardened CSRF Guard.
 This is the ONLY module below Tier 5 permitted to import Flask.

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Per-Slot MFDB Snapshot Backup & Validated Restore (R-12 / V470).
 Supports CLI_Chunker_105-compatible BEJSON Chunked-105a (.105a.bejson) and 105SF

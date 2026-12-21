@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Site Manager & Build Configuration
 (/sites, /sites/switch, /sites/rename, /build-config, /build-config/taxonomies).

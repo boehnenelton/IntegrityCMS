@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Headless CLI CRUD Handlers for Pages & Media (M-09 / R-18 / V473).
 Provides direct terminal CRUD parity over EntityCRUDService and MediaService with

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Schema-Driven Home Page Editor (/home-editor, /home-editor/save).
 Configures the 8x3 top widget zone (default: News / Latest Bulletin Post Feed),

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: GitHub Repository Stats Sync & ProjectShowcase Import (Hardened).
 Validates GitHub hostnames, owner/repo segments, and usernames against strict regexes

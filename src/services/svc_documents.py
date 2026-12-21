@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Document Taxonomy Ingestion, Format Auto-Detection, Batch Import & Metadata Upsert (V476).
 Auto-detects uploaded document formats (PDF, Markdown, HTML, BEJSON/JSON, Plaintext, File),

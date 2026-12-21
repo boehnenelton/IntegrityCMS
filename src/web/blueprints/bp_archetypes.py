@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: MTV Blueprints & Archetype Registry (/blueprints, /blueprints/<id>/toggle, /blueprints/custom/new).
 Integrates Lib_PY/IntegrityCMS (bejson_cms_list_archetypes) & Lib_PY/Taxonomies.

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: ProjectShowcase Hub, Sub-Pages, Isolated Per-Project Media Subdirs & Optional Bindings.
 Zero Flask imports permitted in this module.

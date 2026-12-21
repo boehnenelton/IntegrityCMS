@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Declarative Home Page Widget System (8x3 Top + 2-Col 4x4 Mid Slots).
 Schema-driven widget registry with zero-CDN pure-CSS BECSS output, strict HTML/URL

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Project Manager Combo-Box Workspace, Isolated Per-Project Media Subdirs,
 Optional Bindings, Sub-Pages, Labeled External Links & GitHub Sync.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 IntegrityCMS Headless CLI.
 Supports: build, preview, deploy, reset, lint, pages, media across internal1..5 and external1..5 slots.

@@ -1,4 +1,5 @@
 # CMS Design Inspiration Notes (Management_CMS & Experimental_CMS)
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 > **Purpose:** Original architectural notes from studying `Management_CMS` (v5.10.0 / PKG128) and `Experimental_CMS` (v3.11.0 / PKG33). Zero code copied - captured strictly as design inspiration and gotcha lessons for future `IntegrityCMS` milestones.
 

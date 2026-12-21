@@ -1,4 +1,5 @@
 # Design Concept & Pattern Semantic Extraction Map & Recipe
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 - **Target**: `BEJSON_CMS` (V1901 / PKG10)
 - **Generated**: `2026-12-12`

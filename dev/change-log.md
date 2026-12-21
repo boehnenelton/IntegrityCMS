@@ -1,3 +1,4 @@
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 ## V498 / PKG166 (2026-12-20) - DST Fallback Test, Mobile Topbar Clipping Fix & README Visual Tour
 
 - **US Pacific DST Fallback & Boundary Test (`src/infra/inf_time.py`, `tests/test_v486_timestamp_standards.py`):** Added `_USPacificTZFallback` (`_nth_sunday` post-2007 US DST rule) when `ZoneInfo("America/Los_Angeles")` is unavailable, plus `test_us_pacific_tz_fallback_dst_boundaries()` covering winter PST, March spring-forward, April/July PDT, and November fall-back boundaries.

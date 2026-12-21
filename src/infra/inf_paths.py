@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure: Portable Path Resolution & Confined Path Guard.
 Resolves all IntegrityCMS directories dynamically relative to project root,

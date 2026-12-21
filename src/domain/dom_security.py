@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Security Validation, Sanitization & Allowlists.
 Centralizes template allowlisting, strict slug sanitization, URL scheme validation,

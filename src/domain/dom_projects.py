@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Domain: ProjectShowcase Structured Metadata, Optional Bindings, Sub-Pages & External Links.
 Pure domain normalization and sanitized Markdown rendering (zero Flask, zero filesystem I/O).

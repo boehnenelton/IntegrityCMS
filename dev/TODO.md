@@ -1,4 +1,5 @@
 # IntegrityCMS Approved Feature & Remediation To-Do List
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 Derived from the deduplicated Master CMS Design Patterns Recipe (`dev/docs/recipes/CMS_Master_Design_Patterns_Recipe.md`) and deep audit reports. All items must follow `AGENTS.md` (Tier 1-6 boundaries, BEJSON 105 / MFDB v1.40, zero inline `style="..."`, CSS custom properties, flat seamless zero-halo-border UI standard, and the active taxonomy scope (`pages` and `documents` open)).
 

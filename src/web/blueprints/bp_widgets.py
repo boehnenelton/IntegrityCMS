@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Reusable Widget Settings & Page Slot Assignments
 (/widgets, /widgets/<widget_key>, /widgets/<widget_key>/save, /widgets/slots/save).

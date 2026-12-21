@@ -1,4 +1,5 @@
 # Design Concept & Pattern Semantic Extraction Map & Recipe
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 - **Target**: `Experimental_CMS` (`ExpCMS` v3.11.0 / PKG33)
 - **Generated**: `2026-12-12`

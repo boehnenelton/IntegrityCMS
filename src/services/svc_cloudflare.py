@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Cloudflare Pages Deployment Service.
 Resolves Cloudflare API token via inf_secrets (Lib_PY/AI_Core env_vault) and

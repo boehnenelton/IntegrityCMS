@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure: MFDB v1.40 & Format 105 Persistence Wrapper.
 Wraps Lib_PY/Core with ResilientPIDLock, atomic writes, FK enforcement,

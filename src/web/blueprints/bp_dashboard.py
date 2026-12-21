@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Dashboard, Navigation, Social Links & Ad Units (/, /nav, /social, /ads).
 """

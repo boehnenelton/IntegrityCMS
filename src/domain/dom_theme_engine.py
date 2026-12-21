@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Dual-Theme BECSS Engine.
 Composes style.css from tokens.css + framework_core_layout.css + active theme tokens (light.css/dark.css)

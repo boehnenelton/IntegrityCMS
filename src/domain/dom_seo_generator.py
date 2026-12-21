@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: SEO Artifact Generator (sitemap.xml, robots.txt, feed.xml, feed.json).
 Zero Flask imports permitted in this module.

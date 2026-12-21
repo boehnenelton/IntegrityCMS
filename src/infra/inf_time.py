@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure (Time Standards): IntegrityCMS Canonical Pacific Time Library.
 Standardizes all post/feed timestamps to `YYYY-MM-DD HH:MM` in Pacific Time (`America/Los_Angeles`),

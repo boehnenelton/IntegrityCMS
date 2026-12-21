@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Bulletins Simplified News Taxonomy & Compact Main Page List Renderers.
 - Bulletins are short, tweet-length (<= 280 chars) news/update posts independent of Editorial pages.

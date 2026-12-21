@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure: Structured Application Logging & Secret Redaction (LOG-01 / LOG-06).
 Configures a rotating file sink under per-slot tmp/integrity_cms.log plus stderr output,

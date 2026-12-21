@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Polymorphic Archetype Strategy Renderers (Decomposed & Hardened).
 Transforms read-only MFDB v1.40 snapshot dicts into static HTML route outputs

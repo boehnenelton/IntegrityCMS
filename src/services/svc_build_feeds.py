@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service Collaborator: Category Feeds, Pagination, Author Profiles & Gallery Rendering.
 Extracted from svc_site_builder.py (TDM-01). Zero Flask imports permitted in this module.

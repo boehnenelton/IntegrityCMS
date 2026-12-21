@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Unified Format 105 Entity CRUD & Two-Tier Content Body Sync.
 Automatically sanitizes slugs, validates template keys, and sanitizes Markdown -> HTML.

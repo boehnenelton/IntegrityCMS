@@ -1,4 +1,5 @@
 # IntegrityCMS UI Preferences
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 ## Flat Seamless & Zero-Halo-Border Directive (2026-12-12)
 - Prefer flat, seamless design or high-contrast blocky sections with transparent/no borders.

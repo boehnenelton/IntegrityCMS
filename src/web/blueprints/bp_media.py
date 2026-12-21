@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Media Library (/media, /media/list.json, /media/upload, /media/register-url,
 /media/delete/<uuid>, /media/toggle-keep/<uuid>, /media/replace/<theme_key>,

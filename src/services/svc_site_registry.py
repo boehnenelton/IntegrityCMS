@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Multi-Site Registry MFDB v1.40 & Slotted Build Router.
 Manages storage/site_registry/105a.mfdb.bejson with fixed 5-slot routing for

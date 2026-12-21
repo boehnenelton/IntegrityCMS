@@ -1,4 +1,5 @@
 # Design Concept & Pattern Semantic Extraction Map & Recipe
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
 - **Target**: `Management_CMS` (v5.10.0 / PKG128)
 - **Generated**: `2026-12-12`

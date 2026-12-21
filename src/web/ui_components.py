@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Web UI Component Helpers: Reusable Admin HTML Form, Card & Action Primitives.
 Centralizes repeated Admin form/select/card/action markup (TDM-06).

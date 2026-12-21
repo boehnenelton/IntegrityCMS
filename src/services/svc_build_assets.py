@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service Collaborator: Static Build Asset Materialization, Pruning, Hashing & Atomic Staging.
 Extracted from svc_site_builder.py (TDM-01). Zero Flask imports permitted in this module.

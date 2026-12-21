@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Reusable Widget Settings Registry & Page Widget Slots (Wide Thin Post/Page Bar).
 Allows configuring each widget once in backend Widget Settings and placing it into page slots

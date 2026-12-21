@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Deterministic 8-Stage Static Site Builder (Orchestrator).
 Delegates asset materialization/pruning/staging to svc_build_assets.py and

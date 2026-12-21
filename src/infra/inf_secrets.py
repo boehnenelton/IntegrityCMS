@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Infrastructure: Secret & Environment Pointer Resolution.
 Wraps Lib_PY/AI_Core/lib_bejson_AI_Core_env_vault.py (AIEnvVault) for ENV: and

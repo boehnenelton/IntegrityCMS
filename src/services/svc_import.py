@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Batch .html / .htm Document Ingestion into Editorial Pages (R-16 / V472).
 Ingests multiple HTML files strictly into PageRecord (respecting the pages-only scope freeze),

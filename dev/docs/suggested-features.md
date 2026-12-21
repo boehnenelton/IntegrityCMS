@@ -1,4 +1,5 @@
 # IntegrityCMS - Ranked Suggested Features (`v4.4.6+` Roadmap)
+- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 **Scoring Rubric:**
 - **Ease (1-10):** `10` = surgical drop-in reusing existing endpoints/locks with zero MFDB schema changes; `1` = cross-tier schema + renderer + UI overhaul.
 - **Benefit (1-10):** `10` = highest day-to-day operator leverage or static-site value; `1` = niche convenience.

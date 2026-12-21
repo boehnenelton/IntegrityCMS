@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: CMS Lifecycle, Anti-Regression Schema Blueprint & Protected Factory Reset.
 Handles MFDB v1.40 bootstrap, default brand asset seeding (feed_img_light/dark.webp),

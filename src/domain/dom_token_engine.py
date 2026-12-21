@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 3 Domain: Strict Token Replacement & Unreplaced Token Linter.
 Zero Flask imports permitted in this module.

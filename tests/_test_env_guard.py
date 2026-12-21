@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Shared Test Environment Isolation Guard (TCQ-01).
 Scrubs host INTEGRITY_CMS_ADMIN_TOKEN during Flask test runs

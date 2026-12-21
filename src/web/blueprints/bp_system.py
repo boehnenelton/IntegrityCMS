@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: System Configuration, Export & Protected Factory Reset (Hardened).
 - Enforces ALLOWED_SITE_CONFIG_KEYS allowlist on POST /system/config (blocks mass assignment)

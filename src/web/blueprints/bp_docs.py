@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Document Taxonomy, Batch Import & E-Book Compiler (V476).
 Routes:

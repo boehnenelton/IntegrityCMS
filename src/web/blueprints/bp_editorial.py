@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Editorial Pages & Authors Management Workspace.
 Category hierarchy routes live in bp_editorial_categories.py (TDM-02).

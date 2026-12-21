@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 2 Domain: Canonical Static Site Route & Media URL Builders.
 Single source of truth for editorial, document, and project media relative URLs,

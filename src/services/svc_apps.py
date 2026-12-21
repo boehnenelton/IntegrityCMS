@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Standalone HTML5 Application Manager (Decomposed & Hardened).
 Enforces ZIP bomb limits (max files, max uncompressed bytes), symlink rejection,

@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 4 Service: Local Static Preview Server Manager (default port 8000).
 Serves the active site slot's build directory on a background daemon thread with

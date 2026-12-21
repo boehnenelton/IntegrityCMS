@@ -1,3 +1,4 @@
+# Domains: [global, python, data_bejson, branding, libraries_105]
 """
 Tier 5 Blueprint: Standalone HTML5 Applications
 (/apps-admin, /apps-admin/upload, /apps-admin/delete/<uuid>).
