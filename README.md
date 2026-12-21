@@ -5,7 +5,7 @@ IntegrityCMS is a multi-site static site generator and local web content managem
 ![Version](https://img.shields.io/badge/version-498-000000?style=flat-square)
 ![Package](https://img.shields.io/badge/package-PKG166-DE2626?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.10%2B-000000?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-300%20discovered-000000?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-301%20discovered-000000?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-DE2626?style=flat-square)
 
 ---
@@ -235,7 +235,7 @@ flowchart TD
 ├── storage/                           # Runtime data (auto-bootstrapped per slot)
 │   ├── exports/                       # Transient export staging
 │   └── tmp/                           # Logs & lock files
-└── tests/                             # 61 unittest modules (300 discovered test methods)
+└── tests/                             # 61 unittest modules (301 discovered test methods)
 ```
 
 ---
@@ -482,7 +482,7 @@ IntegrityCMS implements defense-in-depth protections verified by dedicated secur
 
 ## Testing & Verification
 
-Run the complete **61-module** test suite (**300** discovered unittest methods) from the repository root:
+Run the complete **61-module** test suite (**301** discovered unittest methods) from the repository root:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v

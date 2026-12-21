@@ -268,6 +268,12 @@
       "package_version": 165,
       "date": "2026-12-20",
       "summary": "Re-vendored src/lib/libraries_105/Lib_PY/ from libraries_105 V5.9.25 / PKG167 (Release 320) across all 8 vendored families (AI_Core, Core, EBook, Graphics, IntegrityCMS, Standards, Tax_Scaffolds, Taxonomies): 191 files (+7 added, -2 removed, 40 modified); verified 100% pass across full unit test suite, lint, and static build."
+    },
+    {
+      "version": 498,
+      "package_version": 166,
+      "date": "2026-12-20",
+      "summary": "Added _USPacificTZFallback with fromutc() fold disambiguation for Termux/missing-tzdata environments and test_us_pacific_tz_fallback_dst_boundaries() (301 tests total); fixed mobile topbar brand title clipping on <=480px screens in 00_base_chrome.css; ignored and untracked runtime storage/internal*/ and storage/site_registry/; rewrote README.md with V498 ground-truth architecture and 8 embedded 420p Playwright screenshots."
     }
   ],
   "Project_Modified_Date": "2026-12-19T07:52:00+00:00",
