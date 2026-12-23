@@ -11,14 +11,9 @@ from typing import Any
 import html
 from flask import Blueprint, current_app, request
 
-from src.lib import ensure_libraries_105
-
-ensure_libraries_105()
-from lib_bejson_IntegrityCMS_mtv_core import bejson_cms_list_archetypes
-
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
-from src.services.svc_lifecycle import get_dashboard_summary
+from src.services.svc_lifecycle import get_dashboard_summary, list_mtv_archetypes
 from src.web.ui_components import redirect_with_flash
 
 bp_archetypes = Blueprint("bp_archetypes", __name__)
@@ -29,7 +24,7 @@ def blueprints_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     installed = crud.list_records("ArchetypeRegistry")
-    catalog = bejson_cms_list_archetypes()
+    catalog = list_mtv_archetypes()
 
     rows_html = "".join(
         f"<tr><td><div class='row-actions'><form method='post' action='/blueprints/{html.escape(archetype.get('arch_id') or '')}/toggle' class='icms-inline-form'>{csrf_input()}"

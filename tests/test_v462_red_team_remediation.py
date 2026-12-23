@@ -82,7 +82,8 @@ class TestV462RedTeamRemediation(unittest.TestCase):
         hdrs = self._csrf_headers(client)
         resp = client.post("/system/config", data={"base_url": "javascript:alert(1)"}, headers=hdrs)
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("level=err", resp.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
         resp.close()
 
     def test_rt04_avif_magic_bytes_validated_on_upload(self) -> None:
@@ -153,7 +154,8 @@ class TestV462RedTeamRemediation(unittest.TestCase):
         hdrs = self._csrf_headers(client)
         resp = client.post(f"/editorial/categories/delete/{cat['record_uuid']}", headers=hdrs)
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("level=err", resp.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
         resp.close()
         reloaded_page = crud.get_record("PageRecord", page["record_uuid"])
         self.assertEqual(reloaded_page["page_cat_uuid_fk"], cat["record_uuid"])
@@ -175,7 +177,8 @@ class TestV462RedTeamRemediation(unittest.TestCase):
         hdrs = self._csrf_headers(client)
         resp = client.post(f"/media/delete/{brand_assets[0]['record_uuid']}", headers=hdrs)
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("level=err", resp.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
         resp.close()
 
 

@@ -143,18 +143,18 @@ def acquire_operation_lock(paths: CMSPaths, operation_name: str = "build") -> It
 
     for attempt in range(2):
         try:
-            fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            file_descriptor = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             if attempt == 0 and not is_operation_locked(paths):
                 continue
             raise OperationConflictError(f"Another operation is currently active ({lock_file.name}).")
         try:
-            os.write(fd, payload)
+            os.write(file_descriptor, payload)
         except BaseException:
-            os.close(fd)
+            os.close(file_descriptor)
             lock_file.unlink(missing_ok=True)
             raise
-        os.close(fd)
+        os.close(file_descriptor)
         break
 
     try:
@@ -322,14 +322,14 @@ def introspect_live_entities(paths: CMSPaths) -> List[Dict[str, Any]]:
         file_path_rel = row.get("file_path") or f"data/{name.lower()}.105.bejson"
         desc = row.get("description") or ""
         schema_ver = row.get("schema_version") or "1.0"
-        pk = row.get("primary_key") or ""
+        primary_key = row.get("primary_key") or ""
         doc = db.get_entity_doc(name)
         entities.append(
             {
                 "name": name,
                 "file_path": file_path_rel,
                 "description": desc,
-                "primary_key": pk,
+                "primary_key": primary_key,
                 "schema_version": schema_ver,
                 "format_version": doc.get("Format_Version", "105"),
                 "fields": list(doc.get("Fields", [])),
@@ -463,7 +463,7 @@ def bootstrap_cms(paths: CMSPaths, force_recreate: bool = False) -> Dict[str, An
 
 
 _MAX_RESET_BACKUPS = 2
-_RESET_BACKUP_DIRNAME = "reset_backups"
+RESET_BACKUP_DIRNAME = "reset_backups"
 
 
 def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
@@ -477,7 +477,7 @@ def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
     ]
 
 
-def _stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path]]:
+def stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path]]:
     """Atomically move (same-filesystem rename, no extra disk) live content aside; returns (original, stashed) pairs."""
     moved: List[tuple[Path, Path]] = []
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -488,13 +488,13 @@ def _stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Pat
                 os.replace(live_dir, stashed)
                 moved.append((live_dir, stashed))
     except OSError:
-        _restore_from_stash(moved)
+        restore_from_stash(moved)
         shutil.rmtree(backup_root, ignore_errors=True)
         raise
     return moved
 
 
-def _restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
+def restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
     for live_dir, stashed in moved:
         if live_dir.exists():
             shutil.rmtree(live_dir, ignore_errors=True)
@@ -502,7 +502,7 @@ def _restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
             os.replace(stashed, live_dir)
 
 
-def _prune_reset_backups(backups_dir: Path, keep: int = _MAX_RESET_BACKUPS) -> None:
+def prune_reset_backups(backups_dir: Path, keep: int = _MAX_RESET_BACKUPS) -> None:
     if not backups_dir.is_dir():
         return
     snapshots = sorted((entry for entry in backups_dir.iterdir() if entry.is_dir()), key=lambda entry: entry.name, reverse=True)
@@ -531,13 +531,13 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
 
         snapshot_live_schema_to_blueprint(paths)
 
-        backups_dir = paths.tmp_dir / _RESET_BACKUP_DIRNAME
+        backups_dir = paths.tmp_dir / RESET_BACKUP_DIRNAME
         backup_root = backups_dir / utc_stamp_compact()
         suffix = 1
         while backup_root.exists():
             backup_root = backups_dir / f"{utc_stamp_compact()}_{suffix}"
             suffix += 1
-        moved = _stash_for_reset(paths, backup_root)
+        moved = stash_for_reset(paths, backup_root)
 
         try:
             boot_info = bootstrap_cms(paths, force_recreate=True)
@@ -546,13 +546,13 @@ def factory_reset(paths: CMSPaths, preview_manager: Optional[Any] = None) -> Dic
                 raise RuntimeError(f"Factory Reset schema parity regression detected: {parity_diffs}")
         except BaseException:
             LOGGER.error("Factory reset failed; rolling back previous content for slot=%s", paths.site_key)
-            _restore_from_stash(moved)
+            restore_from_stash(moved)
             shutil.rmtree(backup_root, ignore_errors=True)
             raise
         if paths.builds_dir.exists():
             shutil.rmtree(paths.builds_dir, ignore_errors=True)
         clear_db_caches(paths.manifest_path)
-        _prune_reset_backups(backups_dir)
+        prune_reset_backups(backups_dir)
 
     return {
         "status": "reset_complete",
@@ -600,3 +600,10 @@ def get_dashboard_summary(paths: CMSPaths) -> Dict[str, Any]:
         "counts": counts,
         "archetypes": archetypes,
     }
+
+
+def list_mtv_archetypes() -> List[Dict[str, Any]]:
+    """Return the bundled Lib_PY/IntegrityCMS MTV archetype catalog via Tier 4."""
+    from lib_bejson_IntegrityCMS_mtv_core import bejson_cms_list_archetypes
+
+    return list(bejson_cms_list_archetypes())

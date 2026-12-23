@@ -173,6 +173,32 @@ def _ingest_single_file(
         return {"filename": safe_name or "(unnamed)", "status": "skipped", "error": str(exc)}
 
 
+def _validate_html_batch_limits(file_list: List[Tuple[str, bytes]]) -> None:
+    if not file_list:
+        raise ValueError("Please select at least one .html or .htm file to import.")
+    if len(file_list) > _MAX_BATCH_FILES:
+        raise ValueError(f"Batch exceeds maximum of {_MAX_BATCH_FILES} files.")
+    total_bytes = sum(len(payload or b"") for _, payload in file_list)
+    if total_bytes > _MAX_TOTAL_BYTES:
+        raise ValueError(f"Batch exceeds {_MAX_TOTAL_BYTES // (1024 * 1024)} MiB total size limit.")
+
+
+def _normalize_batch_import_options(
+    category_uuid: Optional[str],
+    author_uuid: Optional[str],
+    page_type: str,
+    page_status: str,
+    template_key: str,
+) -> Dict[str, Any]:
+    return {
+        "category_uuid": (category_uuid or "").strip() or None,
+        "author_uuid": (author_uuid or "").strip() or None,
+        "page_type": page_type if page_type in ALLOWED_IMPORT_PAGE_TYPES else "page",
+        "page_status": page_status if page_status in ALLOWED_IMPORT_STATUSES else "draft",
+        "template_key": validate_template_name(template_key or "scaffold_content_page.html"),
+    }
+
+
 def batch_import_html_pages(
     paths: CMSPaths,
     files: Iterable[Tuple[str, bytes]],
@@ -185,25 +211,9 @@ def batch_import_html_pages(
 ) -> Dict[str, Any]:
     """Ingest a batch of (filename, raw_bytes) HTML documents strictly into PageRecord."""
     file_list = list(files)
-    if not file_list:
-        raise ValueError("Please select at least one .html or .htm file to import.")
-    if len(file_list) > _MAX_BATCH_FILES:
-        raise ValueError(f"Batch exceeds maximum of {_MAX_BATCH_FILES} files.")
-    total_bytes = sum(len(payload or b"") for _, payload in file_list)
-    if total_bytes > _MAX_TOTAL_BYTES:
-        raise ValueError(f"Batch exceeds {_MAX_TOTAL_BYTES // (1024 * 1024)} MiB total size limit.")
-
-    norm_type = page_type if page_type in ALLOWED_IMPORT_PAGE_TYPES else "page"
-    norm_status = page_status if page_status in ALLOWED_IMPORT_STATUSES else "draft"
-    safe_template = validate_template_name(template_key or "scaffold_content_page.html")
-
-    options = {
-        "category_uuid": (category_uuid or "").strip() or None,
-        "author_uuid": (author_uuid or "").strip() or None,
-        "page_type": norm_type,
-        "page_status": norm_status,
-        "template_key": safe_template,
-    }
+    _validate_html_batch_limits(file_list)
+    options = _normalize_batch_import_options(category_uuid, author_uuid, page_type, page_status, template_key)
+    norm_type = options["page_type"]
 
     crud = EntityCRUDService(paths)
     results: List[Dict[str, Any]] = []

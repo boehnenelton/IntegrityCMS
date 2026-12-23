@@ -10,12 +10,14 @@ from __future__ import annotations
 from typing import Any
 
 import html
-from flask import Blueprint, current_app, jsonify, redirect, request, send_from_directory
+from urllib.parse import quote, urlencode
+from flask import Blueprint, Response, current_app, jsonify, redirect, request, send_from_directory
 
 from src.domain.dom_security import safe_int, sanitize_url
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_media import (
+    ALLOWED_MEDIA_EXTENSIONS,
     ALLOWED_RASTER_EXTENSIONS,
     MEDIA_DOMAINS,
     MEDIA_ROLES,
@@ -25,7 +27,19 @@ from src.services.svc_media import (
     is_external_media_url,
     thumbnail_filename,
 )
-from src.web.ui_components import paginate_items, redirect_with_flash, render_pagination_bar
+from src.services.svc_file_picker import (
+    MAX_ACCEPT_LEN,
+    generate_picker_thumbnail,
+    get_allowed_picker_roots,
+    list_picker_entries,
+)
+from src.web.ui_components import (
+    extract_single_upload,
+    paginate_items,
+    redirect_with_flash,
+    render_pagination_bar,
+    render_server_file_picker,
+)
 
 bp_media = Blueprint("bp_media", __name__)
 
@@ -183,7 +197,7 @@ def media_index() -> Any:
         '<div class="card"><h2>Upload Media Asset</h2>'
         '<p class="muted">Domain and role are assigned automatically from editor context (default: content / unassigned). Manage site favicon in <a href="/system">Site Settings</a>.</p>'
         '<form method="post" action="/media/upload" enctype="multipart/form-data">' + csrf_input() + ''
-        '<label>Media File</label><input type="file" name="file" required>'
+        + render_server_file_picker("file", label="Media File", required=True, button_label="Browse Media Files") +
         '<label>Caption</label><input type="text" name="caption" placeholder="Caption">'
         '<label class="icms-row--md icms-row--center icms-my-8">'
         '<input class="icms-check-input" type="checkbox" name="keep_unused" value="1"> Keep even if unused in HTML</label>'
@@ -226,15 +240,16 @@ def media_list_json() -> Any:
 @bp_media.route("/media/upload", methods=["POST"])
 def media_upload() -> Any:
     paths = current_app.config["CMS_PATHS"]
-    uploaded_file = request.files.get("file")
-    if uploaded_file and uploaded_file.filename:
-        domain = request.form.get("domain", "content")
-        keep_raw = request.form.get("keep_unused")
-        keep_unused = True if keep_raw == "1" else None
-        try:
+    try:
+        picked = extract_single_upload(paths, "file")
+        if picked:
+            filename, raw_bytes = picked
+            domain = request.form.get("domain", "content")
+            keep_raw = request.form.get("keep_unused")
+            keep_unused = True if keep_raw == "1" else None
             MediaService(paths).upload_bytes(
-                uploaded_file.filename,
-                uploaded_file.read(),
+                filename,
+                raw_bytes,
                 caption=request.form.get("caption", ""),
                 domain=domain,
                 role=request.form.get("role", "unassigned"),
@@ -242,8 +257,8 @@ def media_upload() -> Any:
                 assoc_entity=request.form.get("assoc_entity", ""),
                 assoc_uuid=request.form.get("assoc_uuid", ""),
             )
-        except ValueError as exc:
-            return redirect_with_flash("/media", str(exc), "err")
+    except ValueError as exc:
+        return redirect_with_flash("/media", str(exc), "err")
     return redirect("/media")
 
 
@@ -295,13 +310,14 @@ def media_delete(asset_uuid: str) -> Any:
 @bp_media.route("/media/replace/<theme_key>", methods=["POST"])
 def media_replace_backdrop(theme_key: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
-    uploaded_file = request.files.get("file")
-    if uploaded_file:
-        try:
-            MediaService(paths).swap_default_backdrop(theme_key, uploaded_file.read())
-        except ValueError as exc:
-            return redirect_with_flash("/media", str(exc), "err")
-        return redirect_with_flash("/media", f"Updated {theme_key} default backdrop.")
+    try:
+        picked = extract_single_upload(paths, "file")
+        if picked:
+            _, raw_bytes = picked
+            MediaService(paths).swap_default_backdrop(theme_key, raw_bytes)
+            return redirect_with_flash("/media", f"Updated {theme_key} default backdrop.")
+    except ValueError as exc:
+        return redirect_with_flash("/media", str(exc), "err")
     return redirect("/media")
 
 
@@ -324,3 +340,164 @@ def media_serve_thumb(fname: str) -> Any:
     resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+@bp_media.route("/media/fs-picker/list")
+def media_fs_picker_list() -> Any:
+    """Return confined directory entries from whitelisted server roots for the inline file picker."""
+    paths = current_app.config["CMS_PATHS"]
+    root_id = request.args.get("root", "").strip()
+    rel_path = request.args.get("path", "").strip()
+    accept_raw = request.args.get("accept", "").strip()
+    query_str = request.args.get("q", "").strip()
+    if len(accept_raw) > MAX_ACCEPT_LEN:
+        return jsonify({"ok": False, "error": "Accepted extension filter is too long."}), 400
+    accept_exts = [part.strip() for part in accept_raw.split(",") if part.strip()] if accept_raw else None
+    try:
+        payload = list_picker_entries(paths, root_id=root_id, rel_path=rel_path, accept_exts=accept_exts, query=query_str)
+        return jsonify(payload)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@bp_media.route("/media/fs-picker/thumb")
+def media_fs_picker_thumb() -> Any:
+    """Serve a sandboxed WebP thumbnail for a whitelisted raster image picker token."""
+    paths = current_app.config["CMS_PATHS"]
+    token = request.args.get("token", "").strip()
+    if not token:
+        return ("", 400)
+    try:
+        thumb_bytes = generate_picker_thumbnail(paths, token)
+    except (ValueError, OSError):
+        return ("", 404)
+    resp = Response(thumb_bytes, status=200, mimetype="image/webp")
+    resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def _format_file_size(size_bytes: int) -> str:
+    """Format byte size into a compact human-readable label."""
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    if size_bytes < 1048576:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes / 1048576:.1f} MB"
+
+
+def _render_file_browser_cards(listing: dict[str, Any]) -> str:
+    """Render server-side folder navigation and file import cards for /media/files."""
+    active_root = listing.get("active_root") or ""
+    cards: list[str] = []
+    for folder in listing.get("dirs") or []:
+        folder_qs = urlencode({"root": active_root, "path": folder["rel_path"]})
+        cards.append(
+            f'<a class="icms-fs-item" href="/media/files?{folder_qs}">'
+            '<div class="icms-fs-item__badge">DIR</div>'
+            f'<span class="icms-fs-item__name">{html.escape(folder["name"])}</span>'
+            '<span class="icms-fs-item__meta">Open Folder</span></a>'
+        )
+    for file_item in listing.get("files") or []:
+        token = file_item["token"]
+        if file_item.get("is_image"):
+            preview = (
+                f'<img class="icms-fs-item__thumb" loading="lazy" alt="{html.escape(file_item["name"], quote=True)}" '
+                f'src="/media/fs-picker/thumb?token={quote(token, safe="")}">'
+            )
+        else:
+            ext_label = (file_item.get("ext") or "FILE").lstrip(".") or "FILE"
+            preview = f'<div class="icms-fs-item__badge">{html.escape(ext_label)}</div>'
+        import_btn = ""
+        if (file_item.get("ext") or "").lower() in ALLOWED_MEDIA_EXTENSIONS:
+            import_btn = (
+                '<form method="post" action="/media/upload" class="icms-inline-form">'
+                f"{csrf_input()}"
+                f'<input type="hidden" name="file_picked" value="{html.escape(token, quote=True)}">'
+                '<button class="btn btn-red" type="submit">Import to Media</button></form>'
+            )
+        cards.append(
+            '<div class="icms-fs-item">'
+            f"{preview}"
+            f'<span class="icms-fs-item__name">{html.escape(file_item["name"])}</span>'
+            f'<span class="icms-fs-item__meta">{_format_file_size(int(file_item.get("size") or 0))}</span>'
+            f"{import_btn}</div>"
+        )
+    if not cards:
+        return '<p class="muted">No matching folders or files in this directory.</p>'
+    return f'<div class="icms-fs-grid">{"".join(cards)}</div>'
+
+
+@bp_media.route("/media/files")
+def media_file_browser() -> Any:
+    """Built-in server-rendered File Browser (zero browser File System API, zero native OS file picker)."""
+    paths = current_app.config["CMS_PATHS"]
+    root_id = request.args.get("root", "").strip()
+    rel_path = request.args.get("path", "").strip()
+    query_str = request.args.get("q", "").strip()
+    flash_msg = request.args.get("msg", "")
+    flash_level = request.args.get("level", "info")
+
+    try:
+        listing = list_picker_entries(paths, root_id=root_id, rel_path=rel_path, query=query_str)
+    except ValueError as exc:
+        if (root_id or rel_path) and get_allowed_picker_roots(paths):
+            return redirect_with_flash("/media/files", str(exc), "err")
+        error_body = (
+            '<div class="card"><h2>Built-In Server File Browser</h2>'
+            f'<p class="muted">{html.escape(str(exc))}</p>'
+            '<p class="muted">Configure <code>INTEGRITY_CMS_PICKER_ROOTS</code> or create a whitelisted media folder (Downloads, DCIM, Pictures, Documents, or imports/).</p>'
+            '<a class="btn" href="/media">Back to Media Library</a></div>'
+        )
+        return render_admin_shell(
+            "File Browser",
+            error_body,
+            get_dashboard_summary(paths),
+            breadcrumb="Dashboard / Media / File Browser",
+            flash_msg=str(exc),
+            flash_level="err",
+        )
+
+    active_root = listing["active_root"]
+    root_links = "".join(
+        f'<a class="icms-fs-root-btn{" is-active" if item["id"] == active_root else ""}" '
+        f'href="/media/files?{urlencode({"root": item["id"]})}">{html.escape(item["label"])}</a>'
+        for item in listing["roots"]
+    )
+    crumb_links = "".join(
+        f'<a class="icms-fs-crumb" href="/media/files?{urlencode({"root": active_root, "path": crumb["path"]})}">'
+        f'{html.escape(crumb["label"])} /</a>'
+        for crumb in listing["breadcrumbs"]
+    )
+    up_html = (
+        f'<a class="btn" href="/media/files?{urlencode({"root": active_root, "path": listing["parent_path"]})}">Up One Level</a>'
+        if listing["rel_path"]
+        else ""
+    )
+    body = (
+        '<div class="card"><h2>Built-In Server File Browser</h2>'
+        '<p class="muted">Browse whitelisted local folders directly on the Flask server with zero native OS file picker and zero browser File System API.</p>'
+        f'<div class="icms-fs-modal__roots icms-my-8">{root_links}</div>'
+        f'<div class="icms-fs-modal__crumbs icms-my-8">{crumb_links} {up_html}</div>'
+        '<form method="get" action="/media/files" class="icms-row--sm icms-my-8">'
+        f'<input type="hidden" name="root" value="{html.escape(active_root, quote=True)}">'
+        f'<input type="hidden" name="path" value="{html.escape(listing["rel_path"], quote=True)}">'
+        f'<input type="search" name="q" value="{html.escape(query_str, quote=True)}" placeholder="Filter filenames in this folder...">'
+        '<button class="btn" type="submit">Filter</button>'
+        '<a class="btn" href="/media">Back to Media Library</a></form>'
+        + (
+            '<p class="muted">Showing the first batch of matching items in this folder. Use the filter box to narrow results.</p>'
+            if listing.get("truncated")
+            else ""
+        )
+        + f'{_render_file_browser_cards(listing)}</div>'
+    )
+    return render_admin_shell(
+        "File Browser",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Media / File Browser",
+        flash_msg=flash_msg,
+        flash_level=flash_level,
+    )

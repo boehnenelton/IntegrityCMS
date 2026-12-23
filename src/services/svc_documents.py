@@ -13,11 +13,19 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+import secrets
+import shutil
 from pathlib import Path
+
+from src.lib import ensure_libraries_105
+
+ensure_libraries_105()
+from lib_bejson_EBook_orchestrator import orchestrate_ebook_compilation
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from src.domain.dom_security import format_byte_size, safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.domain.dom_security import format_byte_size, is_published_status, safe_int, sanitize_html, sanitize_slug, sanitize_url
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_import import derive_title_from_filename, extract_html_document
@@ -405,3 +413,66 @@ def render_doc_for_ebook_markdown(
         if compact:
             lines.append(compact[:4000])
     return "\n\n".join(lines) or f"Document format: {doc_fmt.upper()}"
+
+
+def _swap_directory_atomic(stage_dir: Path, target_dir: Path, prev_dir: Path) -> None:
+    had_existing = target_dir.exists()
+    if had_existing:
+        os.replace(target_dir, prev_dir)
+    try:
+        os.replace(stage_dir, target_dir)
+    except Exception:
+        if had_existing and prev_dir.exists() and not target_dir.exists():
+            os.replace(prev_dir, target_dir)
+        raise
+    if prev_dir.exists():
+        shutil.rmtree(prev_dir, ignore_errors=True)
+
+
+def compile_ebook_for_slot(paths: CMSPaths) -> Dict[str, Any]:
+    """Stage published DocumentRecords as Markdown and compile the slot E-Book compendium."""
+    from src.services.svc_lifecycle import acquire_operation_lock
+
+    with acquire_operation_lock(paths, operation_name="ebook_build"):
+        crud = EntityCRUDService(paths)
+        docs = [doc for doc in crud.list_records("DocumentRecord") if is_published_status(doc.get("doc_status"))]
+        if not docs:
+            raise ValueError("No published documents available to compile.")
+        site_config = {row["sys_key"]: row["sys_value"] for row in crud.list_records("SiteConfig")}
+        assets_by_uuid = {row["record_uuid"]: row for row in crud.list_records("MediaAsset")}
+
+        md_stage = paths.ebook_stage_dir
+        if md_stage.exists():
+            shutil.rmtree(md_stage)
+        md_stage.mkdir(parents=True, exist_ok=True)
+        md_files: List[str] = []
+        for doc in sorted(docs, key=lambda doc_record: safe_int(doc_record.get("doc_toc_order"), 0)):
+            body_doc = crud.read_body(doc["record_uuid"])
+            slug = sanitize_slug(doc.get("doc_slug"), fallback=sanitize_slug(doc["record_uuid"]))
+            asset_row = assets_by_uuid.get(doc.get("doc_asset_fk")) if doc.get("doc_asset_fk") else None
+            chapter_md = render_doc_for_ebook_markdown(doc, body_doc, asset_row)
+            md_file = paths.resolve_confined(f"{slug}.md", md_stage)
+            md_file.write_text(f"# {doc.get('doc_title') or slug}\n\n{chapter_md}\n", encoding="utf-8")
+            md_files.append(str(md_file))
+
+        ebook_root = paths.ebook_compiled_dir
+        ebook_root.parent.mkdir(parents=True, exist_ok=True)
+        token = secrets.token_hex(4)
+        ebook_stage = ebook_root.parent / f".ebook_stage_{token}"
+        ebook_prev = ebook_root.parent / f".ebook_prev_{token}"
+        ebook_stage.mkdir(parents=True, exist_ok=True)
+        try:
+            orchestrate_ebook_compilation(
+                markdown_files=md_files,
+                ebook_root_dir=str(ebook_stage),
+                taxonomy="documentation",
+                portal_title=site_config.get("site_title", "IntegrityCMS"),
+                portal_subtitle="Compiled E-Book Compendium",
+                theme=site_config.get("active_theme", "dark"),
+                move_legacy_files=False,
+            )
+            _swap_directory_atomic(ebook_stage, ebook_root, ebook_prev)
+        except Exception:
+            shutil.rmtree(ebook_stage, ignore_errors=True)
+            raise
+        return {"ok": True, "ebook_root": "build/ebook_compiled", "chapter_count": len(md_files)}

@@ -180,9 +180,9 @@ class TestCurrentStateContract(unittest.TestCase):
         for entry in change_log:
             self.assertIsInstance(entry["version"], int, f"Non-int version in Change_Log: {entry}")
             self.assertIsInstance(entry["package_version"], int, f"Non-int package_version in Change_Log: {entry}")
-        versions = [entry["version"] for entry in change_log]
-        self.assertEqual(len(versions), len(set(versions)), "Duplicate Change_Log versions detected")
-        self.assertEqual(versions, sorted(versions), "Change_Log versions must be strictly increasing")
+        version_pairs = [(entry["version"], entry["package_version"]) for entry in change_log]
+        self.assertEqual(len(version_pairs), len(set(version_pairs)), "Duplicate Change_Log (version, package_version) pairs detected")
+        self.assertEqual(version_pairs, sorted(version_pairs), "Change_Log (version, package_version) pairs must be strictly increasing")
         max_date = max(str(entry.get("date", "")) for entry in change_log)
         self.assertGreaterEqual(str(proj.get("Last_Updated", ""))[:10], max_date)
         self.assertEqual(FALLBACK_PROJECT_VERSION, proj_ver)

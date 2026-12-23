@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import html
 from typing import Any, List, Optional, Sequence, Tuple
-from urllib.parse import urlencode
-
 from flask import redirect, request
 
-from src.infra.inf_web_shell import csrf_input
+from src.infra.inf_paths import CMSPaths
+from src.infra.inf_web_shell import csrf_input, set_session_flash
+from src.services.svc_file_picker import resolve_picker_token, resolve_picker_tokens
 
 
 def wants_html_response() -> bool:
@@ -22,11 +22,21 @@ def wants_html_response() -> bool:
     return "text/html" in accept_hdr and not request.is_json
 
 
+def safe_local_redirect_target(target_url: str) -> str:
+    """Ensure redirect targets stay strictly local (single leading '/', no '//', '/\\', or schemes)."""
+    raw = str(target_url or "").strip()
+    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw):
+        return "/"
+    if not raw.startswith("/") or raw.startswith(("//", "/\\")) or "\\" in raw:
+        return "/"
+    return raw
+
+
 def redirect_with_flash(target_url: str, message_text: str, flash_level: str = "info") -> Any:
-    """Redirect to target_url with URL-encoded flash query parameters."""
-    query_string = urlencode({"msg": message_text, "level": flash_level})
-    sep = "&" if "?" in target_url else "?"
-    return redirect(f"{target_url}{sep}{query_string}")
+    """Store flash banner in Flask session and redirect cleanly to a verified local target_url."""
+    safe_target = safe_local_redirect_target(target_url)
+    set_session_flash(message_text, flash_level)
+    return redirect(safe_target)
 
 
 def render_select_options(
@@ -89,3 +99,90 @@ def render_pagination_bar(base_url: str, page: int, total_pages: int, total_item
         f"{next_html}"
         "</div>"
     )
+
+
+def render_server_file_picker(
+    field_name: str,
+    *,
+    label: str = "",
+    accept: str = "",
+    multiple: bool = False,
+    required: bool = False,
+    button_label: str = "Browse Server Files",
+) -> str:
+    """Render an inline Flask-backed file selector with zero native OS <input type='file'>."""
+    esc_field = html.escape(field_name, quote=True)
+    esc_accept = html.escape(accept, quote=True)
+    esc_btn = html.escape(button_label)
+    multi_flag = "1" if multiple else "0"
+    req_flag = "1" if required else "0"
+    label_html = f"<label>{html.escape(label)}</label>" if label else ""
+    return (
+        f"{label_html}"
+        f'<div class="icms-file-picker" data-file-picker="1" data-field-name="{esc_field}" '
+        f'data-accept="{esc_accept}" data-multiple="{multi_flag}" data-required="{req_flag}">'
+        f'<input type="hidden" name="{esc_field}_picked" value="" data-picker-input>'
+        '<div class="icms-row--sm icms-row--center">'
+        f'<button type="button" class="btn" data-picker-open>{esc_btn}</button>'
+        '<button type="button" class="btn icms-picker-clear" data-picker-clear hidden>Clear</button>'
+        '<span class="icms-picker-summary muted" data-picker-summary>No file selected</span>'
+        "</div></div>"
+    )
+
+
+def extract_single_upload(
+    paths: CMSPaths,
+    field_name: str,
+    *,
+    allowed_exts: Optional[Sequence[str]] = None,
+    max_bytes: int = 50 * 1024 * 1024,
+) -> Optional[Tuple[str, bytes]]:
+    """Extract one file from server-side picker token (`<field>_picked`) or multipart `request.files`."""
+    picked_token = (request.form.get(f"{field_name}_picked") or "").strip()
+    if picked_token:
+        return resolve_picker_token(paths, picked_token, allowed_exts=allowed_exts, max_bytes=max_bytes)
+    uploaded = request.files.get(field_name)
+    if not uploaded or not uploaded.filename:
+        return None
+    raw_bytes = uploaded.read(max_bytes + 1)
+    if len(raw_bytes) > max_bytes:
+        raise ValueError(f"Uploaded file '{uploaded.filename}' exceeds maximum allowed size.")
+    return uploaded.filename, raw_bytes
+
+
+def extract_multi_uploads(
+    paths: CMSPaths,
+    field_name: str,
+    *,
+    allowed_exts: Optional[Sequence[str]] = None,
+    max_bytes_per_file: int = 10 * 1024 * 1024,
+    max_total_bytes: int = 25 * 1024 * 1024,
+    max_files: int = 50,
+) -> List[Tuple[str, bytes]]:
+    """Extract multiple files from server-side picker tokens (`<field>_picked`) or multipart `request.files`."""
+    picked_raw = (request.form.get(f"{field_name}_picked") or "").strip()
+    if picked_raw:
+        return resolve_picker_tokens(
+            paths,
+            picked_raw,
+            allowed_exts=allowed_exts,
+            max_bytes_per_file=max_bytes_per_file,
+            max_total_bytes=max_total_bytes,
+            max_files=max_files,
+        )
+    uploads = [item for item in request.files.getlist(field_name) if item and item.filename]
+    if not uploads:
+        return []
+    if len(uploads) > max_files:
+        raise ValueError(f"Maximum {max_files} files per batch.")
+    file_pairs: List[Tuple[str, bytes]] = []
+    running_bytes = 0
+    for item in uploads:
+        chunk = item.read(max_bytes_per_file + 1)
+        if len(chunk) > max_bytes_per_file:
+            raise ValueError(f"Uploaded file '{item.filename}' exceeds maximum per-file size.")
+        running_bytes += len(chunk)
+        if running_bytes > max_total_bytes:
+            raise ValueError("Batch upload exceeds cumulative size limit.")
+        file_pairs.append((item.filename or "", chunk))
+    return file_pairs

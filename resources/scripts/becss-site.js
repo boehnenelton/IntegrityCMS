@@ -75,6 +75,59 @@
     true
   );
 
+
+  function copyTextToClipboard(textVal, doneCb) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(textVal).then(
+        function () {
+          doneCb(true);
+        },
+        function () {
+          doneCb(false);
+        }
+      );
+      return;
+    }
+    try {
+      var tempArea = document.createElement("textarea");
+      tempArea.value = textVal;
+      tempArea.setAttribute("readonly", "");
+      tempArea.style.position = "fixed";
+      tempArea.style.left = "-9999px";
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      var copiedOk = document.execCommand("copy");
+      document.body.removeChild(tempArea);
+      doneCb(Boolean(copiedOk));
+    } catch (err) {
+      void err;
+      doneCb(false);
+    }
+  }
+
+  function initCopyButtons() {
+    var btns = document.querySelectorAll("[data-copy-text]");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener("click", function (ev) {
+        var btn = ev.currentTarget;
+        var payload = btn.getAttribute("data-copy-text") || "";
+        if (!payload) {
+          return;
+        }
+        var origLabel = btn.getAttribute("data-copy-label") || btn.textContent || "Copy";
+        btn.setAttribute("data-copy-label", origLabel);
+        copyTextToClipboard(payload, function (ok) {
+          btn.textContent = ok ? "Copied" : "Copy Failed";
+          btn.classList.toggle("is-copied", ok);
+          window.setTimeout(function () {
+            btn.textContent = origLabel;
+            btn.classList.remove("is-copied");
+          }, 1800);
+        });
+      });
+    }
+  }
+
   function initImageFallbacks() {
     var imgs = document.querySelectorAll("img[data-fallback]");
     for (var i = 0; i < imgs.length; i++) {
@@ -224,12 +277,12 @@
     var activeFmt = "all";
 
     function applyFilter() {
-      var q = search ? (search.value || "").trim().toLowerCase() : "";
+      var queryText = search ? (search.value || "").trim().toLowerCase() : "";
       for (var i = 0; i < rows.length; i += 1) {
         var rowFmt = (rows[i].getAttribute("data-doc-format") || "").toLowerCase();
         var rowSearch = (rows[i].getAttribute("data-doc-search") || "").toLowerCase();
         var fmtOk = activeFmt === "all" || rowFmt === activeFmt;
-        var textOk = !q || rowSearch.indexOf(q) !== -1;
+        var textOk = !queryText || rowSearch.indexOf(queryText) !== -1;
         rows[i].hidden = !(fmtOk && textOk);
       }
     }
@@ -237,8 +290,8 @@
     for (var j = 0; j < buttons.length; j += 1) {
       buttons[j].addEventListener("click", function () {
         activeFmt = this.getAttribute("data-becss-doc-fmt") || "all";
-        for (var k = 0; k < buttons.length; k += 1) {
-          buttons[k].classList.toggle("is-active", buttons[k] === this);
+        for (var buttonIdx = 0; buttonIdx < buttons.length; buttonIdx += 1) {
+          buttons[buttonIdx].classList.toggle("is-active", buttons[buttonIdx] === this);
         }
         applyFilter();
       });
@@ -251,7 +304,7 @@
 
   function initProjectTabs() {
     var tabBars = document.querySelectorAll("[data-becss-project-tabs]");
-    for (var b = 0; b < tabBars.length; b += 1) {
+    for (var barIdx = 0; barIdx < tabBars.length; barIdx += 1) {
       (function (bar) {
         var hub = bar.closest("[data-becss-project-hub]") || document;
         var tabs = bar.querySelectorAll("[data-becss-tab-target]");
@@ -271,9 +324,9 @@
 
         function activateTab(targetId, updateHash) {
           var matched = false;
-          for (var p = 0; p < panels.length; p += 1) {
-            var isTarget = panels[p].getAttribute("data-becss-tab-panel") === targetId;
-            panels[p].hidden = !isTarget;
+          for (var panelIdx = 0; panelIdx < panels.length; panelIdx += 1) {
+            var isTarget = panels[panelIdx].getAttribute("data-becss-tab-panel") === targetId;
+            panels[panelIdx].hidden = !isTarget;
             if (isTarget) {
               matched = true;
             }
@@ -281,10 +334,10 @@
           if (!matched) {
             return;
           }
-          for (var t = 0; t < tabs.length; t += 1) {
-            var active = tabs[t].getAttribute("data-becss-tab-target") === targetId;
-            tabs[t].classList.toggle("is-active", active);
-            tabs[t].setAttribute("aria-selected", active ? "true" : "false");
+          for (var tabIdx = 0; tabIdx < tabs.length; tabIdx += 1) {
+            var active = tabs[tabIdx].getAttribute("data-becss-tab-target") === targetId;
+            tabs[tabIdx].classList.toggle("is-active", active);
+            tabs[tabIdx].setAttribute("aria-selected", active ? "true" : "false");
           }
           if (updateHash && window.history && window.history.replaceState) {
             try {
@@ -313,9 +366,9 @@
             return;
           }
           var idx = -1;
-          for (var k = 0; k < tabs.length; k += 1) {
-            if (tabs[k] === document.activeElement) {
-              idx = k;
+          for (var tabIdx = 0; tabIdx < tabs.length; tabIdx += 1) {
+            if (tabs[tabIdx] === document.activeElement) {
+              idx = tabIdx;
               break;
             }
           }
@@ -338,12 +391,13 @@
             activateTab(hashTarget, false);
           }
         }
-      })(tabBars[b]);
+      })(tabBars[barIdx]);
     }
   }
 
   function boot() {
     initImageFallbacks();
+    initCopyButtons();
     initTheme();
     initDrawer();
     initFeedSort();

@@ -3,10 +3,10 @@
 
 IntegrityCMS is a multi-site static site generator and local web content management system built on Python 3.10+, Flask, and BEJSON 105 / MFDB v1.40 multi-file databases. It manages up to ten isolated site slots (five internal, five external), compiles five content archetypes plus short-form bulletins through a deterministic eight-stage static build pipeline, and ships with a unified mobile-first admin interface alongside a Flask-free headless CLI.
 
-![Version](https://img.shields.io/badge/version-498-000000?style=flat-square)
-![Package](https://img.shields.io/badge/package-PKG166-DE2626?style=flat-square)
+![Version](https://img.shields.io/badge/version-509-000000?style=flat-square)
+![Package](https://img.shields.io/badge/package-PKG177-DE2626?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.10%2B-000000?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-301%20discovered-000000?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-338%20discovered-000000?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-DE2626?style=flat-square)
 
 ---
@@ -175,8 +175,8 @@ IntegrityCMS enforces a strict six-tier architecture verified by automated AST t
 flowchart TD
     T6["Tier 6: Entrypoints (cms_run.py, cms_cli.py, src/web/app.py)"]
     T5["Tier 5: Web Blueprints (15 CMS bp_*.py + 3 /mtv)"]
-    T4["Tier 4: Application Services (16 svc_*.py modules)"]
-    T3["Tier 3: Domain Engines & Schemas (12 dom_*.py modules)"]
+    T4["Tier 4: Application Services (17 svc_*.py modules)"]
+    T3["Tier 3: Domain Engines & Schemas (14 dom_*.py modules)"]
     T2["Tier 2: Infrastructure & Gateways (7 inf_*.py modules)"]
     T1["Tier 1: Bundled BEJSON 105 / MFDB v1.40 Core (src/lib/)"]
 
@@ -195,9 +195,9 @@ flowchart TD
 | --- | --- | ---: | --- | --- |
 | **Tier 1** | `src/lib/` | 8 vendored families | Bundled BEJSON 105SF core, MFDB v1.40 engine, `ResilientPIDLock`, `scaffold_fluff_linter`, e-book & graphics helpers | Zero application imports |
 | **Tier 2** | `src/infra/` | 7 | `CMSPaths` confinement, `DB105Gateway`, `inf_logging`, `SecretVaultResolver`, `inf_time` (UTC/Pacific), `inf_version`, `inf_web_shell` | No business/build orchestration |
-| **Tier 3** | `src/domain/` | 12 | 17-entity `site_master` + 2-entity `site_registry` schemas, security sanitizers, bulletins, projects, home/reusable widgets, strategy renderers, SEO/theme/token engines | Zero Flask imports; pure domain logic |
-| **Tier 4** | `src/services/` | 16 | Multi-site slot router, 8-stage static builder (`svc_site_builder`, `svc_build_assets`, `svc_build_feeds`), CRUD, CLI CRUD, documents, projects, media, apps, import, snapshot, GitHub, Cloudflare, preview server, lifecycle | Zero Flask imports; lock-guarded I/O |
-| **Tier 5** | `src/web/blueprints/` | 15 (+ 3 `/mtv`) | 15 CMS admin blueprints + 3 bundled `/mtv` scaffold blueprints (99 total routes including 4 app-level endpoints) | Delegates all mutations to Tier 4 |
+| **Tier 3** | `src/domain/` | 14 | 17-entity `site_master` + 2-entity `site_registry` schemas, security sanitizers, bulletins, projects, home/reusable widgets, strategy renderers, SEO/theme/token engines | Zero Flask imports; pure domain logic |
+| **Tier 4** | `src/services/` | 17 | Multi-site slot router, 8-stage static builder (`svc_site_builder`, `svc_build_assets`, `svc_build_feeds`), CRUD, CLI CRUD, documents, projects, media, apps, import, snapshot, GitHub, Cloudflare, preview server, lifecycle | Zero Flask imports; lock-guarded I/O |
+| **Tier 5** | `src/web/blueprints/` | 15 (+ 3 `/mtv`) | 15 CMS admin blueprints + 3 bundled `/mtv` scaffold blueprints (105 total routes including 7 app-level endpoints) | Delegates all mutations to Tier 4 |
 | **Tier 6** | `cms_run.py`, `cms_cli.py`, `src/web/app.py` | 3 | Process bootstrap, non-loopback auth gate, Flask app factory, CLI argument parsing and dispatch | Thin composition roots |
 
 ---
@@ -225,10 +225,10 @@ flowchart TD
 │           │   └── skeletons/         # 00_base_chrome.css .. 05_home_widgets.css
 │           └── templates/             # 14 root scaffold_*.html + skeletons/<taxonomy>/{feed,page}.html
 ├── src/
-│   ├── domain/                        # Tier 3: 12 dom_*.py modules
+│   ├── domain/                        # Tier 3: 14 dom_*.py modules
 │   ├── infra/                         # Tier 2: 7 inf_*.py modules
 │   ├── lib/                           # Tier 1: Bundled libraries_105 (8 families)
-│   ├── services/                      # Tier 4: 16 svc_*.py modules
+│   ├── services/                      # Tier 4: 17 svc_*.py modules
 │   └── web/
 │       ├── app.py                     # Tier 6: Flask app factory & error handlers
 │       ├── ui_components.py           # Shared table, flash & content-negotiation helpers
@@ -236,7 +236,7 @@ flowchart TD
 ├── storage/                           # Runtime data (auto-bootstrapped per slot)
 │   ├── exports/                       # Transient export staging
 │   └── tmp/                           # Logs & lock files
-└── tests/                             # 61 unittest modules (301 discovered test methods)
+└── tests/                             # 68 unittest modules (334 discovered test methods)
 ```
 
 ---
@@ -398,11 +398,11 @@ resources/themes/default/
 
 ## Admin Web Interface & Route Matrix
 
-`create_app()` (`src/web/app.py`) exposes **99 routes** (excluding Flask `static`): 4 app-level endpoints, 15 CMS admin blueprints, and 3 bundled `/mtv` scaffold builder blueprints.
+`create_app()` (`src/web/app.py`) exposes **105 routes** (excluding Flask `static`): 7 app-level endpoints, 15 CMS admin blueprints, and 3 bundled `/mtv` scaffold builder blueprints.
 
 | Group | Module | Routes | Primary Responsibilities |
 | --- | --- | ---: | --- |
-| App Core | `src/web/app.py` | 4 | `/health`, `/favicon.ico`, `/admin-assets/admin.css`, `/admin-assets/admin.js` |
+| App Core | `src/web/app.py` | 7 | `/health`, `/ready`, `/login`, `/logout`, `/favicon.ico`, `/admin-assets/admin.css`, `/admin-assets/admin.js` |
 | Dashboard | `bp_dashboard.py` | 4 | `/` KPI overview, `/nav`, `/social`, `/ads` CRUD |
 | Sites & Build Config | `bp_sites.py` | 6 | `/sites`, `/sites/switch`, `/sites/rename`, `/build-config`, `/build-config/theme-pack`, `/build-config/taxonomies` |
 | Archetypes | `bp_archetypes.py` | 3 | `/blueprints`, `/blueprints/<arch_id>/toggle`, `/blueprints/custom/new` |
@@ -415,7 +415,7 @@ resources/themes/default/
 | Portfolio | `bp_portfolio.py` | 12 | `/projects` CRUD, GitHub sync/import, sub-pages CRUD, per-project media upload/serve/delete |
 | Video Hub | `bp_video_hub.py` | 2 | `/videos`, `/videos/playlists` |
 | Standalone Apps | `bp_apps.py` | 3 | `/apps-admin`, `/apps-admin/upload`, `/apps-admin/delete/<app_uuid>` |
-| Media Library | `bp_media.py` | 9 | `/media`, `list.json`, `upload`, `register-url`, `toggle-keep`, `delete`, `replace/<theme_key>`, `asset/<path:fname>`, `thumb/<fname>` |
+| Media Library | `bp_media.py` | 12 | `/media`, `list.json`, `upload`, `register-url`, `toggle-keep`, `delete`, `replace/<theme_key>`, `asset/<path:fname>`, `thumb/<fname>` |
 | Publisher | `bp_publisher.py` | 10 | `/publish`, `build`, `log`, `download-zip`, `theme`, `skeletons`, `preview/{start,stop,open}`, `cloudflare` |
 | System | `bp_system.py` | 8 | `/system`, `config`, `favicon`, `export/<target>`, `snapshot/{download,restore}`, `reset`, `reset/confirm` |
 | MTV Blueprints | `blueprints_bp` (`/mtv`) | 3 | `/mtv/`, `/mtv/archetype/<archetype_id>`, `/mtv/api/instantiate` |
@@ -468,7 +468,7 @@ python3 cms_cli.py [--root DIR] [--site SLOT_KEY] <subcommand> [options]
 
 ## Security Hardening Controls
 
-IntegrityCMS implements defense-in-depth protections verified by dedicated security test modules (`test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v483_redteam_top3_hardening.py`, and `test_v489_redteam_integrity_audit.py`):
+IntegrityCMS implements defense-in-depth protections verified by dedicated security test modules (`test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v483_redteam_top3_hardening.py`, `test_v489_redteam_integrity_audit.py`, and `test_v500_red_team_remediation.py`):
 
 - **Non-Loopback Auth Gate & Rate Limiting**: `cms_run.py` refuses non-loopback binding without `INTEGRITY_CMS_ADMIN_TOKEN` and refuses `--debug` on non-loopback hosts. Auth failures are throttled per Flask app via a bounded `AuthRateLimiter`.
 - **DNS-Rebinding & Host Validation**: Configures `TRUSTED_HOSTS` automatically for the bind host (and local interfaces on wildcard binds); untrusted `Host` headers return HTTP `400`.
@@ -483,7 +483,7 @@ IntegrityCMS implements defense-in-depth protections verified by dedicated secur
 
 ## Testing & Verification
 
-Run the complete **61-module** test suite (**301** discovered unittest methods) from the repository root:
+Run the complete **68-module** test suite (**334** discovered unittest methods) from the repository root:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
@@ -497,7 +497,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 | **Core Schema & MFDB** | `test_phase1_infra_schema.py`, `test_v320_sf_and_becss.py`, `test_current_state_contract.py` | MFDB v1.40 deep verification, FK enforcement, BEJSON 105SF compatibility, version-ledger parity, current-state release contract |
 | **Templates, Themes & Builder** | `test_phase2_templates_themes.py`, `test_phase3_builder_cli.py`, `test_v4_becss_mobile_overhaul.py`, `test_v450_cohesion_design_remediation.py`, `test_v484_cohesion_design_and_breadcrumbs.py` | Theme CSS composition, zero-curvature BECSS compliance, 8-stage static build, asset pruning, SEO feeds, universal breadcrumbs, CLI commands |
 | **Content Archetypes & Widgets** | `test_v472_batch_html_import.py`, `test_v473_cli_crud.py`, `test_v474_document_taxonomy.py`, `test_v478_projects_taxonomy.py`, `test_v480_bulletins_widget_only_nav.py`, `test_v481_authors_taxonomy.py`, `test_v482_home_custom_html_article.py`, `test_v485_reusable_widgets_and_post_slot.py` | Editorial batch import, headless CLI CRUD, documents taxonomy & e-book build, projects multi-page hubs, bulletins widget, author profiles, reusable widgets |
-| **Security & Hardening** | `test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v489_redteam_integrity_audit.py` | CSRF, CSP, XSS, ZIP bombs, symlink confinement, atomic locks, recovery mode, secret redaction, snapshot backup/restore safety |
+| **Security & Hardening** | `test_red_team_remediation.py`, `test_rta_security_hardening.py`, `test_v456_red_team_hardening.py`, `test_v462_red_team_remediation.py`, `test_v468_audit_hardening.py`, `test_v489_redteam_integrity_audit.py`, `test_v500_red_team_remediation.py` | CSRF, CSP, XSS, ZIP bombs, symlink confinement, atomic locks, recovery mode, secret redaction, snapshot backup/restore safety |
 | **Browser E2E** | `test_playwright_e2e.py`, `test_ui_tables_taxonomies_browser.py` | Live Chromium verification across Desktop (`1280x800`) and Mobile Portrait (`360x780`), zero console/page errors, zero HTTP >= 400, zero horizontal overflow |
 
 ---
@@ -506,4 +506,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 
 - **Author**: Elton Boehnen · `boehnenelton2024@gmail.com` · `boehnenelton2024.pages.dev` · `github.com/boehnenelton`
 - **License**: **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`)
-- **Tracker Metadata**: `IntegrityCMS` · Version `498` · Package `PKG166`
+- **Tracker Metadata**: `IntegrityCMS` · Version `509` · Package `PKG177`

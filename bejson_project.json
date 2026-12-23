@@ -1,14 +1,14 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 498,
-  "Package_Version": 166,
-  "Versioned_UUID": "eb41da26-36fc-40a7-95e3-7723277c4b75",
-  "Archive_Filename": "IntegrityCMS-V498-PKG166.zip",
-  "Updated_At": "2026-12-20T23:55:00Z",
+  "Project_Version": 509,
+  "Package_Version": 177,
+  "Versioned_UUID": "03e96a43-4b88-4ab8-bcfd-2a04d0035925",
+  "Archive_Filename": "IntegrityCMS-V508-PKG176.zip",
+  "Updated_At": "2026-12-22T16:12:00-08:00",
   "Entrypoint_Relational_IDs": {
-    "cms_run.py": "4a69d35c-8f74-41a9-8571-fc013d7df3d9",
-    "cms_cli.py": "c411c5fd-2efc-423a-9bb7-0081bf7bd19a",
-    "src/web/app.py": "ef2a21c6-c70d-4d3e-b4ed-f103746ac7c4"
+    "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
+    "cms_cli.py": "b34a2b34-5e40-4f5d-83c2-f7d6d7a88d1d",
+    "src/web/app.py": "b791ed69-95ba-433b-9cc3-47159f0c940f"
   },
   "Change_Log": [
     {
@@ -274,10 +274,76 @@
       "package_version": 166,
       "date": "2026-12-20",
       "summary": "Added _USPacificTZFallback with fromutc() fold disambiguation for Termux/missing-tzdata environments and test_us_pacific_tz_fallback_dst_boundaries() (301 tests total); fixed mobile topbar brand title clipping on <=480px screens in 00_base_chrome.css; ignored and untracked runtime storage/internal*/ and storage/site_registry/; rewrote README.md with V498 ground-truth architecture and 8 embedded 420p Playwright screenshots."
+    },
+    {
+      "version": 499,
+      "package_version": 167,
+      "date": "2026-12-20",
+      "summary": "Projects Integration Remediation (P1-P4) + Copy Clone Repo Command: added project_status lifecycle (published/draft/archived) with build/media/widget filtering and project_created_at timestamping; added headless `cms_cli.py projects` CRUD and `--project` on `pages create|update`; added `featured_projects` homepage widget and `project_select` dropdown in /home-editor; added relational doc_project_uuid_fk and bulletin_project_uuid_fk links rendered on project hubs plus project sitemap <lastmod>; integrated CSP-safe Copy Clone Repo Command bar (`git clone <url>`) in project banners, GitHub widgets, and becss-site.js; updated test_w06 for dual-version monotonic pairs; added test_v499_projects_integration.py (62 modules / 305 discovered tests)."
+    },
+    {
+      "version": 500,
+      "package_version": 168,
+      "date": "2026-12-20",
+      "summary": "Red-Team Security Audit & Remediation (RT-01 through RT-05): hardened build_git_clone_command() against shell metacharacters, credentials, queries, and traversal (RT-01); hardened sanitize_url() and sanitize_embed_url() against /\\evil.com protocol-relative redirects, DEL 0x7f, and user:pass@host credentials (RT-02); replaced shutil.copytree(..., symlinks=False) in svc_build_assets.py with confined symlink-skipping walker and confined favicon lookup plus symlink-safe snapshot walking (RT-03); bounded projects_media_upload() reads and enforced as_attachment=True for non-allowlisted files in projects_media_serve() (RT-04); added local-path open-redirect guard in redirect_with_flash() (RT-05); added tests/test_v500_red_team_remediation.py (63 modules / 310 discovered tests)."
+    },
+    {
+      "version": 501,
+      "package_version": 169,
+      "date": "2026-12-20",
+      "summary": "Implemented #15 Server-Side Root-Whitelisted File Picker (B-09 / R-17) replacing all native <input type='file'> controls across all 6 admin upload blueprints (Media, Editorial, Docs, Projects, Standalone Apps, System) to prevent Android/Termux LMK background kills: added Tier 4 src/services/svc_file_picker.py with root whitelist (INTEGRITY_CMS_PICKER_ROOTS + Phone/Desktop defaults), secret-dir/file denylist, symlink rejection, path confinement, and pruned WebP thumbnail cache; added GET /media/fs-picker/list and GET /media/fs-picker/thumb on bp_media.py; added reusable render_server_file_picker(), extract_single_upload(), and extract_multi_uploads() in src/web/ui_components.py preserving multipart backward compatibility; added CSP-safe inline modal browser in admin-shell.js and tokenized BECSS styles in admin-shell.css; added tests/test_v501_server_file_picker.py (64 modules / 313 discovered tests)."
+    },
+    {
+      "version": 502,
+      "package_version": 170,
+      "date": "2026-12-20",
+      "summary": "Added built-in server-rendered File Browser page (GET /media/files) linked directly in the Admin sidebar under Assets & Site: pure Flask HTML folder navigation, root switcher tabs, clickable breadcrumbs, filename filter, lazy WebP thumbnails, and one-click CSRF-protected Import to Media actions with zero browser File System API (showOpenFilePicker/showDirectoryPicker/webkitdirectory) and zero native <input type='file'> controls; added regression test in tests/test_v501_server_file_picker.py (64 modules / 314 discovered tests)."
+    },
+    {
+      "version": 503,
+      "package_version": 171,
+      "date": "2026-12-20",
+      "summary": "File Picker Red-Team Audit Remediation (FP-01..FP-05): (1) removed broad default roots (home, android_shared, project), blocked OS system roots in INTEGRITY_CMS_PICKER_ROOTS, and expanded secret/database filename & extension denylists; (2) added atomic O_NOFOLLOW/O_NONBLOCK + S_ISREG regular-file reads preventing TOCTOU symlink swaps and FIFO worker hangs; (3) eliminated /media/files infinite 302 redirect loop when no roots exist and sanitized OSError path disclosures; (4) replaced full-directory scandir sort with bounded streaming scan (_MAX_SCAN_ENTRIES=2000) + truncated flag, added Image.DecompressionBombError handling, atomic temp+os.replace thumbnail writes, and Cache-Control: no-store on /media/fs-picker/thumb; (5) enforced query parameter length bounds and truncation notices (64 modules / 315 discovered tests)."
+    },
+    {
+      "version": 504,
+      "package_version": 172,
+      "date": "2026-12-21",
+      "summary": "Security & Privacy Polish Wave: (1) added browser /login and /logout session cookie auth exchanging INTEGRITY_CMS_ADMIN_TOKEN into an HMAC-bound session marker with rate limiting, CSRF token rotation, and automatic browser redirect; (2) migrated admin flash banners from URL query strings to signed Flask session storage (set_session_flash/pop_session_flash) blocking ?msg= link spoofing; (3) added opt-in orientation-safe EXIF/GPS metadata stripping on photo uploads (strip_exif_on_upload SiteConfig toggle in /system + strip_raster_exif_bytes()); (4) restricted sandboxed video iframes in sanitize_embed_url() to an explicit host allowlist (YouTube/youtube-nocookie/Vimeo + optional INTEGRITY_CMS_EMBED_HOSTS); (5) added tests/test_v504_security_privacy_polish.py (65 modules / 319 discovered tests)."
+    },
+    {
+      "version": 505,
+      "package_version": 173,
+      "date": "2026-12-21",
+      "summary": "Editable Video Embed Host Allowlist & Expanded Defaults: expanded ALLOWED_VIDEO_EMBED_HOSTS with Rumble, Odysee, Twitch, and Dailymotion; added SiteConfig key video_embed_hosts with strict hostname normalization (normalize_video_embed_hosts()) in /system and wired per-site extra_hosts into dom_strategy_renderers.py (65 modules / 319 discovered tests)."
+    },
+    {
+      "version": 506,
+      "package_version": 174,
+      "date": "2026-12-21",
+      "summary": "Audit #13 Logging, Observability & Diagnostics Remediation (OBS-01..OBS-08): UTC time.gmtime log timestamps, contextvars req_id/slot correlation filter, /ready operational readiness probe (200/503), X-Response-Time-Ms & slow/error request logging, structured 8-stage static build telemetry, aggregated loop warnings, sanitized picker OSError logs, CLI file logging, and propagate=False (327 tests)."
+    },
+    {
+      "version": 507,
+      "package_version": 175,
+      "date": "2026-12-21",
+      "summary": "Cohesion Audit & Top-3 Weakest Parts Remediation (COH-01..COH-03): decomposed 1,389-line dom_strategy_renderers.py into dom_render_context.py + dom_portfolio_renderer.py + dom_strategy_renderers.py; eliminated all 7 private cross-module imports with public service/UI/auth contracts; removed Tier 5 -> Tier 1 lib_bejson_* bypasses from bp_archetypes.py and bp_docs.py via Tier 4 wrappers; reduced CC hotspots in svc_import.py and bp_editorial.py (331 tests)."
+    },
+    {
+      "version": 508,
+      "package_version": 176,
+      "date": "2026-12-21",
+      "summary": "Self-Describing Variable Name Remediation (Categories A-D): renamed all 22 cryptic CLI subparser variables in cms_cli.py, 6 non-index single-letter JS variables in becss-site.js, 16 cryptic 2-char Python locals (ch, st, pk, fd, fp), and 10 single-letter-prefixed Python locals (b_*, p_item, d_dir, b_dir, w_*) across src/, enforced by permanent AST gate in tests/test_v508_descriptive_var_names.py (334 tests)."
+    },
+    {
+      "version": 509,
+      "package_version": 177,
+      "date": "2026-12-22",
+      "summary": "Hostile Audit Hygiene Remediation: removed redundant self-assignment in svc_lifecycle.py, deduplicated wildcard stderr warning in cms_run.py, deduplicated req_id/slot fields in app.py error logs, synced README live module/route counts, added V509 regression gate."
     }
   ],
   "Project_Modified_Date": "2026-12-19T07:52:00+00:00",
-  "Last_Updated": "2026-12-20T14:38:00Z",
+  "Last_Updated": "2026-12-22",
   "Version_Ledger": [
     {
       "version": 482,

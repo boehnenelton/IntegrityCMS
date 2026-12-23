@@ -11,7 +11,8 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
-from src.infra.inf_time import effective_page_timestamp, pacific_sort_key, utc_now_iso
+import time
+from src.infra.inf_time import effective_page_timestamp, format_pacific_date, pacific_sort_key, utc_now_iso
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -21,6 +22,7 @@ ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
+from src.domain.dom_projects import is_project_published
 from src.domain.dom_home_widgets import (
     parse_home_layout_config,
     render_home_custom_section,
@@ -34,12 +36,12 @@ from src.domain.dom_seo_generator import (
     generate_rss_xml,
     generate_sitemap_xml,
 )
+from src.domain.dom_portfolio_renderer import PortfolioRenderer
 from src.domain.dom_strategy_renderers import (
     AppsRenderer,
     BuildContext,
     DocumentRenderer,
     EditorialRenderer,
-    PortfolioRenderer,
     TAXONOMY_SKELETONS,
     VideoHubRenderer,
 )
@@ -93,7 +95,7 @@ def _copy_incremental_safe(builds_dir: Path, staging_dir: Path) -> None:
 
 
 def _prune_stale_incremental_html(staging_dir: Path, written_html_paths: List[Path]) -> None:
-    emitted_set = {Path(p_item).resolve() for p_item in written_html_paths}
+    emitted_set = {Path(project_item).resolve() for project_item in written_html_paths}
     for html_cand in list(staging_dir.rglob("*.html")):
         if html_cand.is_symlink():
             html_cand.unlink(missing_ok=True)
@@ -164,21 +166,32 @@ class StaticSiteBuilder:
         log_lines: List[str] = []
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
 
+        build_start = time.perf_counter()
+        LOGGER.info(
+            "Static build started slot=%s clean=%s prune_unused_assets=%s",
+            self.paths.site_key,
+            clean,
+            prune_unused_assets,
+        )
         with acquire_operation_lock(self.paths, operation_name="static_build"):
             self.paths.build_log_path.write_text("", encoding="utf-8")
             with self.db.write_lock():
                 verify_errors = self._stage1_verify(log_lines)
                 if verify_errors:
+                    duration_ms = round((time.perf_counter() - build_start) * 1000.0, 2)
+                    LOGGER.warning(
+                        "Static build aborted at Stage 1 slot=%s errors=%d duration_ms=%.2f",
+                        self.paths.site_key,
+                        len(verify_errors),
+                        duration_ms,
+                    )
                     return {"ok": False, "stage": 1, "verify_errors": verify_errors, "log": log_lines}
                 snapshot = self._stage3_load_snapshot(log_lines)
-            active_theme = snapshot["active_theme"]
-            theme_pack = snapshot["theme_pack"]
-            apps_enabled = snapshot["archetypes"].get("apps", True)
 
             self._prepare_build_parent_dir()
             staging_dir = Path(tempfile.mkdtemp(prefix=".build_staging_", dir=str(self.paths.builds_dir.parent)))
             try:
-                return self._execute_staged_build(
+                result = self._execute_staged_build(
                     snapshot=snapshot,
                     staging_dir=staging_dir,
                     clean=clean,
@@ -188,6 +201,24 @@ class StaticSiteBuilder:
             finally:
                 if staging_dir.exists():
                     shutil.rmtree(staging_dir, ignore_errors=True)
+            duration_ms = round((time.perf_counter() - build_start) * 1000.0, 2)
+            if result.get("ok"):
+                LOGGER.info(
+                    "Static build completed slot=%s ok=True duration_ms=%.2f pages=%d pruned=%d",
+                    self.paths.site_key,
+                    duration_ms,
+                    int(result.get("pages_emitted", 0)),
+                    len(result.get("pruned_assets") or ()),
+                )
+            else:
+                LOGGER.warning(
+                    "Static build aborted at Stage 8 slot=%s ok=False duration_ms=%.2f fluff=%d tokens=%d",
+                    self.paths.site_key,
+                    duration_ms,
+                    len(result.get("fluff_violations") or ()),
+                    len(result.get("token_violations") or ()),
+                )
+            return result
 
     def _prepare_build_parent_dir(self) -> None:
         parent_dir = self.paths.builds_dir.parent
@@ -231,6 +262,7 @@ class StaticSiteBuilder:
             active_project_slugs={
                 snapshot["build_ctx"].project_slug(proj["record_uuid"])
                 for proj in snapshot.get("projects", [])
+                if is_project_published(proj)
             },
         )
         emitted = self._stage4_render_archetypes(snapshot, log_lines)
@@ -328,6 +360,7 @@ class StaticSiteBuilder:
 
         assets_by_uuid = {asset["record_uuid"]: asset for asset in assets}
         pages_by_project = self._group_published_pages_by_project(pages)
+        bulletins_by_project = self._group_published_bulletins_by_project(bulletins)
 
         build_ctx = BuildContext(
             templates_dir=self.paths.theme_templates_dir(theme_pack),
@@ -370,6 +403,7 @@ class StaticSiteBuilder:
             "specs_by_doc": {spec["spec_doc_uuid_fk"]: spec for spec in specs if spec.get("spec_doc_uuid_fk")},
             "projects": projects,
             "pages_by_project": pages_by_project,
+            "bulletins_by_project": bulletins_by_project,
             "videos": videos,
             "playlists": playlists,
             "apps": apps,
@@ -387,6 +421,24 @@ class StaticSiteBuilder:
         for proj_pages in grouped.values():
             proj_pages.sort(
                 key=lambda row: pacific_sort_key(effective_page_timestamp(row)),
+                reverse=True,
+            )
+        return grouped
+
+    @staticmethod
+    def _group_published_bulletins_by_project(bulletins: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+        grouped: Dict[str, List[Dict[str, Any]]] = {}
+        for bulletin_record in bulletins:
+            if not is_published_status(bulletin_record.get("bulletin_status")):
+                continue
+            proj_uuid = bulletin_record.get("bulletin_project_uuid_fk")
+            if proj_uuid:
+                grouped.setdefault(proj_uuid, []).append(bulletin_record)
+        for proj_bulletins in grouped.values():
+            proj_bulletins.sort(
+                key=lambda row: pacific_sort_key(
+                    row.get("bulletin_updated_at") or row.get("bulletin_created_at") or ""
+                ),
                 reverse=True,
             )
         return grouped
@@ -465,7 +517,14 @@ class StaticSiteBuilder:
         if archetypes.get("documentation", True):
             emitted.update(DocumentRenderer().render(build_ctx, snapshot["documents"], snapshot["specs_by_doc"]))
         if archetypes.get("portfolio", True):
-            emitted.update(PortfolioRenderer().render(build_ctx, snapshot["projects"], snapshot["pages_by_project"]))
+            emitted.update(
+                PortfolioRenderer().render(
+                    build_ctx,
+                    snapshot["projects"],
+                    snapshot["pages_by_project"],
+                    bulletins_by_project=snapshot.get("bulletins_by_project"),
+                )
+            )
         if archetypes.get("video_hub", True):
             emitted.update(VideoHubRenderer().render(build_ctx, snapshot["videos"], snapshot["playlists"]))
         if archetypes.get("apps", True):
@@ -656,6 +715,18 @@ class StaticSiteBuilder:
             for item in syndication_items
             if item.get("url") and item.get("date")
         }
+        build_ctx: BuildContext = snapshot["build_ctx"]
+        for proj in snapshot.get("projects", []):
+            if not is_project_published(proj):
+                continue
+            proj_date = format_pacific_date(proj.get("project_created_at") or "")[0]
+            if not proj_date or proj_date == "0000-00-00":
+                continue
+            proj_slug = build_ctx.project_slug(proj["record_uuid"])
+            prefix = f"projects/{proj_slug}/"
+            for route in sitemap_routes:
+                if route.startswith(prefix):
+                    route_lastmods.setdefault(route, proj_date)
         (out_root / "sitemap.xml").write_text(
             generate_sitemap_xml(base_url, sitemap_routes, route_lastmods=route_lastmods), encoding="utf-8"
         )

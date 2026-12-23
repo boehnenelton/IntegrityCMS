@@ -72,7 +72,8 @@ class TestV481AuthorsTaxonomy(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(bad_avatar.status_code, 302)
-        self.assertIn("level=err", bad_avatar.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Create valid author with avatar & mixed valid/malicious links
         create_resp = client.post(

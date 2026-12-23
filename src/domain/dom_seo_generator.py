@@ -39,7 +39,7 @@ def _safe_robots_policy(policy: str) -> str:
     raw_lines = [line.strip() for line in str(policy or "").replace("\r", "\n").splitlines() if line.strip()]
     safe_lines = [
         line for line in raw_lines
-        if not any(ord(ch) < 32 for ch in line)
+        if not any(ord(char) < 32 for char in line)
         and (line.startswith("#") or line.lower().startswith(_ALLOWED_ROBOTS_PREFIXES))
     ]
     return "\n".join(safe_lines) if safe_lines else "User-agent: *\nAllow: /"

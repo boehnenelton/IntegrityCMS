@@ -11,20 +11,24 @@ Tier 5/6 Web Application Factory for IntegrityCMS (Hardened).
 
 from __future__ import annotations
 
-# RELATIONAL_ID: ef2a21c6-c70d-4d3e-b4ed-f103746ac7c4
+# RELATIONAL_ID: b791ed69-95ba-433b-9cc3-47159f0c940f
 from src.infra.inf_version import get_project_version
 
 VERSION = get_project_version()
 
+import hmac
 import html
 import logging
 import os
 import secrets
 import socket
+import tempfile
 import threading
+import time
+from pathlib import Path
 from typing import Optional
 
-from flask import Flask, Response, g, jsonify, request
+from flask import Flask, Response, abort, g, jsonify, redirect, request, session
 from werkzeug.exceptions import HTTPException
 
 from src.lib import ensure_libraries_105
@@ -35,13 +39,18 @@ from web.routes.custom_builder import custom_builder_bp as mtv_custom_builder_bp
 from web.routes.exporter import exporter_bp as mtv_exporter_bp
 
 from src.infra.inf_db_105 import MFDBCoreError
-from src.infra.inf_logging import configure_logging
+from src.infra.inf_logging import configure_logging, reset_log_context, set_log_context
 from src.infra.inf_paths import CMSPaths
-from src.infra.inf_secrets import load_or_create_session_secret
-
-LOGGER = logging.getLogger(__name__)
-from src.infra.inf_web_shell import register_auth_guard, render_admin_shell
-from src.services.svc_lifecycle import OperationConflictError
+from src.infra.inf_secrets import SecretVaultResolver, load_or_create_session_secret
+from src.infra.inf_web_shell import (
+    clear_session_authentication,
+    mark_session_authenticated,
+    register_auth_guard,
+    render_admin_shell,
+    render_login_page,
+    set_session_flash,
+)
+from src.services.svc_lifecycle import OperationConflictError, is_operation_locked
 from src.services.svc_preview_server import PreviewServerManager
 from src.services.svc_site_registry import SiteRegistryService
 from src.web.blueprints.bp_apps import bp_apps
@@ -59,8 +68,10 @@ from src.web.blueprints.bp_sites import bp_sites
 from src.web.blueprints.bp_system import bp_system
 from src.web.blueprints.bp_video_hub import bp_video_hub
 from src.web.blueprints.bp_widgets import bp_widgets
-from src.web.ui_components import wants_html_response
+from src.web.ui_components import safe_local_redirect_target, redirect_with_flash, wants_html_response
 
+LOGGER = logging.getLogger(__name__)
+SLOW_REQUEST_THRESHOLD_MS = 500.0
 
 
 def _probe_outbound_local_ip() -> str:
@@ -69,7 +80,8 @@ def _probe_outbound_local_ip() -> str:
             probe.connect(("192.0.2.1", 80))
             local_ip = str(probe.getsockname()[0]).strip().lower()
             return "" if local_ip == "0.0.0.0" else local_ip
-    except OSError:
+    except OSError as exc:
+        LOGGER.debug("Outbound local IP probe unavailable: %s", type(exc).__name__)
         return ""
 
 
@@ -91,10 +103,132 @@ def _enumerate_local_bind_hosts() -> list[str]:
             discovered.add(hostname)
             for addr_info in socket.getaddrinfo(hostname, None):
                 _add_ip_variants(discovered, str(addr_info[4][0]))
-    except OSError:
-        pass
+    except OSError as exc:
+        LOGGER.debug("Local hostname resolution unavailable: %s", type(exc).__name__)
     _add_ip_variants(discovered, _probe_outbound_local_ip())
     return sorted(discovered)
+
+
+def _probe_tmp_writable(tmp_dir: Path) -> bool:
+    """Verify the active slot tmp/ directory exists and accepts atomic writes."""
+    try:
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=str(tmp_dir), prefix=".ready_probe_", delete=True) as probe:
+            probe.write(b"ok")
+            probe.flush()
+        return True
+    except OSError:
+        return False
+
+
+def _log_request_outcome(method: str, path: str, status_code: int, duration_ms: float) -> None:
+    """Emit structured latency/error telemetry for non-static HTTP responses."""
+    if path.startswith("/admin-assets/") or path == "/favicon.ico":
+        return
+    if duration_ms >= SLOW_REQUEST_THRESHOLD_MS:
+        LOGGER.warning("Slow request %s %s status=%d duration_ms=%.2f", method, path, status_code, duration_ms)
+        return
+    if status_code >= 500:
+        LOGGER.error("HTTP %d %s %s duration_ms=%.2f", status_code, method, path, duration_ms)
+        return
+    if status_code >= 400:
+        LOGGER.warning("HTTP %d %s %s duration_ms=%.2f", status_code, method, path, duration_ms)
+
+
+def _register_request_hooks(app: Flask) -> None:
+    """Attach request correlation IDs, contextvars logging bindings, and latency telemetry."""
+
+    @app.before_request
+    def _assign_request_id():
+        g.request_id = secrets.token_hex(8)
+        g.req_start = time.perf_counter()
+        with app.config["CMS_STATE_LOCK"]:
+            active_paths = app.config["CMS_PATHS"]
+            g.cms_paths = active_paths
+            g.preview_manager = app.config.get("PREVIEW_MANAGER")
+        g._log_ctx_tokens = set_log_context(req_id=g.request_id, slot=active_paths.site_key)
+
+    @app.after_request
+    def _attach_request_telemetry(response: Response):
+        req_id = getattr(g, "request_id", "")
+        if req_id:
+            response.headers["X-Request-ID"] = req_id
+        start_ts = getattr(g, "req_start", None)
+        if start_ts is not None:
+            duration_ms = round((time.perf_counter() - start_ts) * 1000.0, 2)
+            response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
+            _log_request_outcome(request.method, request.path, response.status_code, duration_ms)
+        return response
+
+    @app.teardown_request
+    def _clear_request_log_context(_exc: Optional[BaseException]) -> None:
+        reset_log_context(getattr(g, "_log_ctx_tokens", None))
+        g._log_ctx_tokens = None
+
+
+def _register_health_routes(app: Flask) -> None:
+    """Register liveness (/health) and readiness (/ready) operational probes."""
+
+    @app.route("/health")
+    def _health_check():
+        active_paths = app.config["CMS_PATHS"]
+        return jsonify({"ok": True, "version": VERSION, "active_slot": active_paths.site_key})
+
+    @app.route("/ready")
+    def _readiness_check():
+        with app.config["CMS_STATE_LOCK"]:
+            active_paths = app.config["CMS_PATHS"]
+            registry = app.config.get("SITE_REGISTRY")
+        manifest_exists = active_paths.manifest_path.is_file()
+        tmp_writable = _probe_tmp_writable(active_paths.tmp_dir)
+        recovery_mode = bool(getattr(registry, "recovery_notice", "")) if registry is not None else False
+        operation_locked = is_operation_locked(active_paths)
+        ready = manifest_exists and tmp_writable and not recovery_mode
+        payload = {
+            "ok": ready,
+            "ready": ready,
+            "version": VERSION,
+            "active_slot": active_paths.site_key,
+            "checks": {
+                "manifest_exists": manifest_exists,
+                "tmp_writable": tmp_writable,
+                "recovery_mode": recovery_mode,
+                "operation_locked": operation_locked,
+            },
+        }
+        return jsonify(payload), (200 if ready else 503)
+
+
+def _register_auth_routes(app: Flask) -> None:
+    """Register browser /login and /logout session authentication routes."""
+
+    @app.route("/login", methods=["GET", "POST"])
+    def _admin_login():
+        expected_token = SecretVaultResolver().resolve_pointer("ENV:INTEGRITY_CMS_ADMIN_TOKEN") or ""
+        next_target = safe_local_redirect_target(request.values.get("next", "/"))
+        if request.method == "GET":
+            return Response(render_login_page(next_path=next_target, token_configured=bool(expected_token)), mimetype="text/html")
+        if not expected_token:
+            return redirect("/")
+        limiter = app.extensions.get("cms_auth_rate_limiter")
+        client_ip = str(request.remote_addr or "unknown")
+        if limiter is not None and limiter.is_limited(client_ip):
+            abort(429)
+        supplied = str(request.form.get("admin_token", "") or "").strip()
+        if supplied and hmac.compare_digest(supplied, expected_token):
+            if limiter is not None:
+                limiter.clear_failures(client_ip)
+            mark_session_authenticated(session, expected_token)
+            set_session_flash("Signed in to IntegrityCMS.")
+            return redirect(next_target)
+        if limiter is not None:
+            limiter.record_failure(client_ip)
+        return redirect_with_flash("/login", "Invalid admin token.", "err")
+
+    @app.route("/logout", methods=["POST"])
+    def _admin_logout():
+        clear_session_authentication(session)
+        return redirect_with_flash("/login", "Signed out.")
 
 
 def create_app(paths: Optional[CMSPaths] = None, bind_host: Optional[str] = None) -> Flask:
@@ -127,27 +261,10 @@ def create_app(paths: Optional[CMSPaths] = None, bind_host: Optional[str] = None
 
     configure_logging(resolved_paths)
     register_auth_guard(app, resolved_paths)
-
-    @app.before_request
-    def _assign_request_id():
-        g.request_id = secrets.token_hex(8)
-        with app.config["CMS_STATE_LOCK"]:
-            g.cms_paths = app.config["CMS_PATHS"]
-            g.preview_manager = app.config.get("PREVIEW_MANAGER")
-
-    @app.after_request
-    def _attach_request_id(response: Response):
-        req_id = getattr(g, "request_id", "")
-        if req_id:
-            response.headers["X-Request-ID"] = req_id
-        return response
-
+    _register_request_hooks(app)
     _register_error_handlers(app)
-
-    @app.route("/health")
-    def _health_check():
-        active_paths = app.config["CMS_PATHS"]
-        return jsonify({"ok": True, "version": VERSION, "active_slot": active_paths.site_key})
+    _register_auth_routes(app)
+    _register_health_routes(app)
 
     @app.route("/favicon.ico")
     def _favicon_no_content():
@@ -190,10 +307,8 @@ def _register_error_handlers(app: Flask) -> None:
 
     def _log_error(label: str, exc: Exception) -> None:
         LOGGER.warning(
-            "%s req_id=%s slot=%s %s %s: %s",
+            "%s %s %s: %s",
             label,
-            getattr(g, "request_id", "-"),
-            app.config["CMS_PATHS"].site_key,
             request.method,
             request.path,
             exc,
@@ -223,10 +338,8 @@ def _register_error_handlers(app: Flask) -> None:
             raise exc
         req_id = getattr(g, "request_id", "-")
         LOGGER.error(
-            "Unhandled %s req_id=%s slot=%s %s %s",
+            "Unhandled %s %s %s",
             type(exc).__name__,
-            req_id,
-            app.config["CMS_PATHS"].site_key,
             request.method,
             request.path,
             exc_info=exc,

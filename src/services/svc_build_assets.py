@@ -68,6 +68,62 @@ def promote_staging_dir(staging_dir: Path, target_build_dir: Path) -> None:
         shutil.rmtree(prev_dir, ignore_errors=True)
 
 
+def _filter_safe_subdirs(
+    cur_path: Path,
+    dirnames: List[str],
+    is_top_level: bool,
+    skip_set: Set[str],
+    allowed_top_dirs: Set[str] | None,
+) -> List[str]:
+    """Return non-hidden, non-symlink subdirectory names matching top-level filter rules."""
+    kept: List[str] = []
+    for dirname in dirnames:
+        if dirname.startswith(".") or (cur_path / dirname).is_symlink():
+            continue
+        if is_top_level and dirname in skip_set:
+            continue
+        if is_top_level and allowed_top_dirs is not None and dirname not in allowed_top_dirs:
+            continue
+        kept.append(dirname)
+    return kept
+
+
+def _copy_single_confined_file(paths: CMSPaths, src_root: Path, dst_root: Path, src_file: Path) -> None:
+    """Copy one non-symlink file after verifying both source and destination confinement."""
+    if src_file.is_symlink() or not src_file.is_file():
+        return
+    rel_file = src_file.relative_to(src_root)
+    try:
+        paths.resolve_confined(str(rel_file), src_root)
+        dest_file = paths.resolve_confined(str(rel_file), dst_root)
+    except ValueError:
+        return
+    dest_file.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src_file, dest_file)
+
+
+def _copy_tree_confined_no_symlinks(
+    paths: CMSPaths,
+    src_root: Path,
+    dst_root: Path,
+    skip_top_dirs: Set[str] | None = None,
+    allowed_top_dirs: Set[str] | None = None,
+) -> None:
+    """Copy regular files from src_root to dst_root while strictly skipping symlinks and hidden paths."""
+    if not src_root.exists() or src_root.is_symlink():
+        return
+    skip_set = skip_top_dirs or set()
+    for current_dir, dirnames, filenames in os.walk(src_root, followlinks=False):
+        cur_path = Path(current_dir)
+        is_top = cur_path == src_root
+        dirnames[:] = _filter_safe_subdirs(cur_path, dirnames, is_top, skip_set, allowed_top_dirs)
+        if is_top and allowed_top_dirs is not None:
+            continue
+        for filename in filenames:
+            if not filename.startswith("."):
+                _copy_single_confined_file(paths, src_root, dst_root, cur_path / filename)
+
+
 def copy_storage_assets_and_favicon(
     paths: CMSPaths,
     out_root: Path,
@@ -76,18 +132,7 @@ def copy_storage_assets_and_favicon(
     active_project_slugs: Set[str] | None = None,
 ) -> None:
     """Copy non-thumbnail storage assets, default branding backdrops, and favicon."""
-    if paths.assets_dir.exists():
-        for asset_path in paths.assets_dir.rglob("*"):
-            if not asset_path.is_file() or asset_path.is_symlink():
-                continue
-            rel_path = asset_path.relative_to(paths.assets_dir)
-            if any(part.startswith(".") for part in rel_path.parts):
-                continue
-            if rel_path.parts and rel_path.parts[0] == "_thumbs":
-                continue
-            dest_file = out_assets / rel_path
-            dest_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(asset_path, dest_file)
+    _copy_tree_confined_no_symlinks(paths, paths.assets_dir, out_assets, skip_top_dirs={"_thumbs"})
 
     branding_out = out_assets / "branding"
     branding_out.mkdir(parents=True, exist_ok=True)
@@ -97,11 +142,15 @@ def copy_storage_assets_and_favicon(
             shutil.copy2(brand_file, dest_path)
 
     for asset_row in assets:
-        if (asset_row.get("asset_role") or "") == "favicon" and asset_row.get("asset_filename"):
-            fav_src = out_assets / asset_row["asset_filename"]
-            if fav_src.is_file():
-                shutil.copy2(fav_src, out_root / "favicon.ico")
-                break
+        if (asset_row.get("asset_role") or "") != "favicon" or not asset_row.get("asset_filename"):
+            continue
+        try:
+            fav_src = paths.resolve_confined(str(asset_row["asset_filename"]), out_assets)
+        except ValueError:
+            continue
+        if fav_src.is_file() and not fav_src.is_symlink():
+            shutil.copy2(fav_src, out_root / "favicon.ico")
+            break
 
     copy_project_media_subdirs(paths, out_root, active_project_slugs=active_project_slugs)
 
@@ -112,21 +161,12 @@ def copy_project_media_subdirs(
     active_project_slugs: Set[str] | None = None,
 ) -> None:
     """Copy isolated per-project media subdirs for active projects into build/projects/<slug>/media/."""
-    projects_src = paths.projects_media_dir
-    if not projects_src.exists():
-        return
-    out_projects = out_root / "projects"
-    for media_file in projects_src.rglob("*"):
-        if not media_file.is_file() or media_file.is_symlink():
-            continue
-        rel_path = media_file.relative_to(projects_src)
-        if any(part.startswith(".") for part in rel_path.parts):
-            continue
-        if active_project_slugs is not None and (not rel_path.parts or rel_path.parts[0] not in active_project_slugs):
-            continue
-        dest_file = out_projects / rel_path
-        dest_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(media_file, dest_file)
+    _copy_tree_confined_no_symlinks(
+        paths,
+        paths.projects_media_dir,
+        out_root / "projects",
+        allowed_top_dirs=active_project_slugs,
+    )
 
 
 def materialize_theme_and_assets(
@@ -155,7 +195,7 @@ def materialize_theme_and_assets(
         dst_apps = out_root / "standalone_apps"
         if dst_apps.exists():
             shutil.rmtree(dst_apps)
-        shutil.copytree(paths.standalone_apps_dir, dst_apps, symlinks=False)
+        _copy_tree_confined_no_symlinks(paths, paths.standalone_apps_dir, dst_apps)
 
     css_text = compose_theme_css(paths.theme_styles_dir(theme_pack), active_theme)
     (out_root / "style.css").write_text(css_text, encoding="utf-8")

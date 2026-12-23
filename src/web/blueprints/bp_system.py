@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
-from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, normalize_base_url
+from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, normalize_base_url, normalize_video_embed_hosts
 from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
 from src.infra.inf_time import utc_stamp_compact
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
@@ -29,7 +29,7 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_media import MediaService, thumbnail_filename
 from src.services.svc_lifecycle import OperationConflictError, acquire_operation_lock, factory_reset, get_dashboard_summary
 from src.services.svc_snapshot import create_slot_snapshot_chunked_105, populate_slot_snapshot_zip_stream, restore_slot_snapshot
-from src.web.ui_components import redirect_with_flash, wants_html_response
+from src.web.ui_components import extract_single_upload, redirect_with_flash, render_server_file_picker, wants_html_response
 
 LOGGER = logging.getLogger(__name__)
 bp_system = Blueprint("bp_system", __name__)
@@ -56,12 +56,25 @@ def system_index() -> Any:
         f'<label>Site Title</label><input type="text" name="site_title" value="{html.escape(cfg.get("site_title", ""))}">'
         f'<label>Site Description</label><input type="text" name="site_description" value="{html.escape(cfg.get("site_description", ""))}">'
         f'<label>Base URL</label><input type="text" name="base_url" value="{html.escape(cfg.get("base_url", ""))}">'
+        '<label>Photo Privacy (EXIF / GPS Stripping on Upload)</label>'
+        '<select name="strip_exif_on_upload">'
+        f'<option value="false"{" selected" if str(cfg.get("strip_exif_on_upload", "false")).lower() not in ("1", "true", "yes", "on") else ""}>Disabled (Keep Original Metadata)</option>'
+        f'<option value="true"{" selected" if str(cfg.get("strip_exif_on_upload", "false")).lower() in ("1", "true", "yes", "on") else ""}>Enabled (Strip EXIF &amp; GPS, Preserve Orientation)</option>'
+        '</select>'
+        '<label>Allowed Video Embed Hosts (Extra Domains, comma-separated)</label>'
+        f'<input type="text" name="video_embed_hosts" value="{html.escape(cfg.get("video_embed_hosts", ""))}" placeholder="e.g. peertube.example.com, video.mydomain.org">'
+        '<p class="muted">Built-in defaults already allow YouTube, youtube-nocookie, Vimeo, Rumble, Odysee, Twitch, and Dailymotion.</p>'
         '<button class="btn btn-red" type="submit">Save SiteConfig</button></form></div>'
         '<div class="card"><h2>Site Favicon</h2>'
         f'{fav_status}'
         '<form method="post" action="/system/favicon" enctype="multipart/form-data">' + csrf_input() + ''
-        '<label>Favicon Image (ICO, PNG, WebP, JPG, GIF)</label>'
-        '<input type="file" name="file" accept=".ico,.png,.webp,.jpg,.jpeg,.gif" required>'
+        + render_server_file_picker(
+            "file",
+            label="Favicon Image (ICO, PNG, WebP, JPG, GIF)",
+            accept=".ico,.png,.webp,.jpg,.jpeg,.gif",
+            required=True,
+            button_label="Browse Favicon Image",
+        ) +
         '<button class="btn btn-red" type="submit">Upload Site Favicon</button></form></div>'
         '<div class="card"><h2>Slot Snapshot Backup &amp; Restore</h2>'
         f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. '
@@ -70,8 +83,13 @@ def system_index() -> Any:
         '<button class="btn" type="submit" name="format" value="bejson">Download BEJSON 105a Snapshot (CLI_Chunker)</button> '
         '<button class="btn" type="submit" name="format" value="zip">Download ZIP Snapshot</button></form>'
         '<form method="post" action="/system/snapshot/restore" enctype="multipart/form-data">' + csrf_input() + ''
-        '<label>Restore Snapshot (.105a.bejson, .105sf.bejson, .zip)</label>'
-        '<input type="file" name="snapshot_file" accept=".bejson,.txt,.zip" required>'
+        + render_server_file_picker(
+            "snapshot_file",
+            label="Restore Snapshot (.105a.bejson, .105sf.bejson, .zip)",
+            accept=".bejson,.txt,.zip",
+            required=True,
+            button_label="Browse Snapshot File",
+        ) +
         f'<label>Type active slot key (<code>{html.escape(paths.site_key)}</code>) to confirm restore</label>'
         f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" required>'
         '<label class="icms-check-chip"><input type="checkbox" name="confirm_restore" value="yes" required> Confirm replacing active slot content</label>'
@@ -97,11 +115,12 @@ def system_index() -> Any:
 @bp_system.route("/system/favicon", methods=["POST"])
 def system_favicon_upload() -> Any:
     paths = current_app.config["CMS_PATHS"]
-    uploaded_file = request.files.get("file")
-    if not uploaded_file or not uploaded_file.filename:
-        return redirect_with_flash("/system", "Please select a favicon image file.", "err")
     try:
-        MediaService(paths).set_site_favicon(uploaded_file.filename, uploaded_file.read())
+        picked = extract_single_upload(paths, "file", max_bytes=10 * 1024 * 1024)
+        if not picked:
+            return redirect_with_flash("/system", "Please select a favicon image file.", "err")
+        picked_name, raw_bytes = picked
+        MediaService(paths).set_site_favicon(picked_name, raw_bytes)
     except ValueError as exc:
         return redirect_with_flash("/system", str(exc), "err")
     return redirect_with_flash("/system", "Updated site favicon.")
@@ -123,7 +142,12 @@ def system_config_save() -> Any:
             return redirect_with_flash("/system", str(exc), "err")
     if "robots_policy" in allowed_updates:
         raw_policy = str(allowed_updates["robots_policy"] or "").replace("\r", "")
-        allowed_updates["robots_policy"] = "".join(ch for ch in raw_policy if ch == "\n" or ord(ch) >= 32)
+        allowed_updates["robots_policy"] = "".join(char for char in raw_policy if char == "\n" or ord(char) >= 32)
+    if "strip_exif_on_upload" in allowed_updates:
+        raw_strip = str(allowed_updates["strip_exif_on_upload"] or "").strip().lower()
+        allowed_updates["strip_exif_on_upload"] = "true" if raw_strip in ("1", "true", "yes", "on") else "false"
+    if "video_embed_hosts" in allowed_updates:
+        allowed_updates["video_embed_hosts"] = normalize_video_embed_hosts(allowed_updates["video_embed_hosts"])
     crud.set_site_configs(allowed_updates, group="identity")
     return redirect_with_flash("/system", "Saved SiteConfig.")
 
@@ -264,12 +288,13 @@ def system_snapshot_restore() -> Any:
     typed_slot = (request.form.get("confirm_slot_key") or "").strip()
     if request.form.get("confirm_restore") != "yes" or typed_slot != paths.site_key:
         return redirect_with_flash("/system", f"Restore requires typing active slot key ({paths.site_key}) and checking confirmation.", "err")
-    uploaded = request.files.get("snapshot_file")
-    if not uploaded or not uploaded.filename:
-        return redirect_with_flash("/system", "Please select a snapshot file to restore.", "err")
     try:
+        picked = extract_single_upload(paths, "snapshot_file")
+        if not picked:
+            return redirect_with_flash("/system", "Please select a snapshot file to restore.", "err")
+        picked_name, raw_bytes = picked
         preview_mgr = current_app.config.get("PREVIEW_MANAGER")
-        res = restore_slot_snapshot(paths, uploaded.read(), uploaded.filename, preview_manager=preview_mgr)
+        res = restore_slot_snapshot(paths, raw_bytes, picked_name, preview_manager=preview_mgr)
     except OperationConflictError as exc:
         return redirect_with_flash("/system", str(exc), "err")
     except ValueError as exc:

@@ -13,20 +13,11 @@ Routes:
 from __future__ import annotations
 
 import html
-import os
-import secrets
-import shutil
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from flask import Blueprint, current_app, jsonify, request
 
-from src.lib import ensure_libraries_105
-
-ensure_libraries_105()
-from lib_bejson_EBook_orchestrator import orchestrate_ebook_compilation
-
-from src.domain.dom_security import is_published_status, safe_int, sanitize_slug
+from src.domain.dom_security import safe_int
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_documents import (
     ALLOWED_DOC_FORMATS,
@@ -39,15 +30,21 @@ from src.services.svc_documents import (
     batch_ingest_documents,
     cleanup_unused_doc_asset,
     ingest_document_file,
-    render_doc_for_ebook_markdown,
+    compile_ebook_for_slot,
     upsert_specification_metadata,
     validate_external_doc_url,
     validate_parent_doc,
 )
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_projects import ProjectService
-from src.services.svc_lifecycle import acquire_operation_lock, get_dashboard_summary
-from src.web.ui_components import redirect_with_flash, render_select_options
+from src.services.svc_lifecycle import get_dashboard_summary
+from src.web.ui_components import (
+    extract_multi_uploads,
+    extract_single_upload,
+    redirect_with_flash,
+    render_select_options,
+    render_server_file_picker,
+)
 
 bp_docs = Blueprint("bp_docs", __name__)
 
@@ -90,6 +87,15 @@ def _doc_parent_options(crud: EntityCRUDService, selected_uuid: str = "", exclud
     return render_select_options(pairs, selected_value=selected_uuid)
 
 
+def _doc_project_options(crud: EntityCRUDService, selected_uuid: str = "") -> str:
+    projects = sorted(
+        crud.list_records("ProjectShowcase"),
+        key=lambda item: (item.get("project_title") or item.get("project_slug") or "").lower(),
+    )
+    pairs = [(row["record_uuid"], row.get("project_title") or row["record_uuid"]) for row in projects]
+    return render_select_options(pairs, selected_value=selected_uuid)
+
+
 def _render_doc_metadata_fieldset(crud: EntityCRUDService, rec: Dict[str, Any], spec: Dict[str, Any]) -> str:
     cat_opts = _doc_category_options(crud, selected_uuid=str(rec.get("doc_cat_uuid_fk") or ""))
     parent_opts = _doc_parent_options(
@@ -97,6 +103,7 @@ def _render_doc_metadata_fieldset(crud: EntityCRUDService, rec: Dict[str, Any], 
         selected_uuid=str(rec.get("doc_parent_doc_fk") or ""),
         exclude_uuid=str(rec.get("record_uuid") or ""),
     )
+    proj_opts = _doc_project_options(crud, selected_uuid=str(rec.get("doc_project_uuid_fk") or ""))
     fmt_opts = render_select_options(_DOC_FORMAT_CHOICES, selected_value=str(rec.get("doc_format") or "markdown"))
     status_opts = render_select_options(_DOC_STATUS_CHOICES, selected_value=str(rec.get("doc_status") or "published"))
     return (
@@ -107,6 +114,7 @@ def _render_doc_metadata_fieldset(crud: EntityCRUDService, rec: Dict[str, Any], 
         f'<label>Summary / Description</label><input type="text" name="doc_summary" value="{html.escape(str(rec.get("doc_summary") or ""))}">'
         f'<label>Category</label><select name="doc_cat_uuid_fk"><option value="">General (None)</option>{cat_opts}</select>'
         f'<label>Parent Document (optional hierarchy)</label><select name="doc_parent_doc_fk"><option value="">Top-Level (None)</option>{parent_opts}</select>'
+        f'<label>Linked Project (optional)</label><select name="doc_project_uuid_fk"><option value="">None</option>{proj_opts}</select>'
         f'<label>Format (auto-overridden on file upload)</label><select name="doc_format">{fmt_opts}</select>'
         f'<label>Status</label><select name="doc_status">{status_opts}</select>'
         f'<label>TOC Order</label><input type="number" name="doc_toc_order" value="{safe_int(rec.get("doc_toc_order"), 0)}">'
@@ -152,8 +160,12 @@ def _render_doc_form(
         f'<label class="icms-check-chip"><input type="radio" name="doc_source_mode" value="external"{external_checked}> Link External Document URL</label>'
         '</fieldset>'
         f'<div data-doc-panel="import"{import_hidden}>'
-        '<label>Upload Document File (optional for inline Markdown)</label>'
-        '<input type="file" name="doc_file" accept=".md,.markdown,.pdf,.html,.htm,.txt,.json,.bejson,.csv,.xml,.yaml,.yml,.zip">'
+        + render_server_file_picker(
+            "doc_file",
+            label="Select Document File (optional for inline Markdown)",
+            accept=".md,.markdown,.pdf,.html,.htm,.txt,.json,.bejson,.csv,.xml,.yaml,.yml,.zip",
+            button_label="Browse Document Files",
+        ) +
         '<p class="muted" data-doc-detected-format></p>'
         f'{asset_note}</div>'
         f'<div data-doc-panel="external"{external_hidden}>'
@@ -176,6 +188,15 @@ def _validate_doc_category(crud: EntityCRUDService, raw_cat_uuid: str) -> Option
     return cleaned_cat
 
 
+def _validate_doc_project(crud: EntityCRUDService, raw_project_uuid: str) -> Optional[str]:
+    cleaned_proj = (raw_project_uuid or "").strip()
+    if not cleaned_proj:
+        return None
+    if crud.get_record("ProjectShowcase", cleaned_proj) is None:
+        raise ValueError("Selected project does not exist.")
+    return cleaned_proj
+
+
 def _resolve_doc_source_payload(
     paths,
     source_mode: str,
@@ -195,10 +216,10 @@ def _resolve_doc_source_payload(
             "body_markdown": submitted_md,
             "body_html": None,
         }
-    uploaded = request.files.get("doc_file")
-    if uploaded and uploaded.filename:
-        raw_bytes = uploaded.read(MAX_SINGLE_DOC_BYTES + 1)
-        ingested = ingest_document_file(paths, uploaded.filename, raw_bytes, title_override=title)
+    picked = extract_single_upload(paths, "doc_file", max_bytes=MAX_SINGLE_DOC_BYTES)
+    if picked:
+        picked_name, raw_bytes = picked
+        ingested = ingest_document_file(paths, picked_name, raw_bytes, title_override=title)
         return {
             "doc_title": title or ingested["doc_title"],
             "doc_summary": summary or ingested["doc_summary"],
@@ -237,6 +258,7 @@ def _extract_doc_submission(
     if status not in ALLOWED_DOC_STATUSES:
         raise ValueError(f"Invalid document status: {status!r}")
     cat_uuid = _validate_doc_category(crud, request.form.get("doc_cat_uuid_fk", ""))
+    proj_uuid = _validate_doc_project(crud, request.form.get("doc_project_uuid_fk", ""))
     parent_uuid = validate_parent_doc(
         crud,
         request.form.get("doc_parent_doc_fk", str(existing_rec.get("doc_parent_doc_fk") or "")),
@@ -267,6 +289,7 @@ def _extract_doc_submission(
         "doc_toc_order": safe_int(request.form.get("doc_toc_order"), 0),
         "doc_cat_uuid_fk": cat_uuid,
         "doc_parent_doc_fk": parent_uuid,
+        "doc_project_uuid_fk": proj_uuid,
         "doc_status": status,
         "body_markdown": resolved["body_markdown"],
         "body_html": resolved["body_html"],
@@ -414,18 +437,6 @@ def docs_delete(record_uuid: str) -> Any:
     return redirect_with_flash("/docs-admin", "Deleted document.")
 
 
-def _read_batch_doc_uploads(uploads: List[Any]) -> List[tuple[str, bytes]]:
-    file_pairs: List[tuple[str, bytes]] = []
-    running_bytes = 0
-    for item in uploads:
-        chunk = item.read(MAX_SINGLE_DOC_BYTES + 1)
-        running_bytes += len(chunk)
-        if running_bytes > MAX_BATCH_DOC_BYTES:
-            raise ValueError("Batch upload exceeds cumulative 25.0 MB limit.")
-        file_pairs.append((item.filename, chunk))
-    return file_pairs
-
-
 def _render_batch_import_report(summary: Dict[str, Any]) -> str:
     result_rows = []
     for entry in summary["results"]:
@@ -451,13 +462,16 @@ def docs_batch_import() -> Any:
     flash_level = request.args.get("level", "info")
 
     if request.method == "POST":
-        uploads = [item for item in request.files.getlist("doc_files") if item and item.filename]
-        if not uploads:
-            return redirect_with_flash("/docs-admin/batch-import", "Select at least one document file to import.", "err")
-        if len(uploads) > MAX_BATCH_DOC_FILES:
-            return redirect_with_flash("/docs-admin/batch-import", f"Maximum {MAX_BATCH_DOC_FILES} files per batch.", "err")
         try:
-            file_pairs = _read_batch_doc_uploads(uploads)
+            file_pairs = extract_multi_uploads(
+                paths,
+                "doc_files",
+                max_bytes_per_file=MAX_SINGLE_DOC_BYTES,
+                max_total_bytes=MAX_BATCH_DOC_BYTES,
+                max_files=MAX_BATCH_DOC_FILES,
+            )
+            if not file_pairs:
+                return redirect_with_flash("/docs-admin/batch-import", "Select at least one document file to import.", "err")
             summary = batch_ingest_documents(
                 paths,
                 file_pairs,
@@ -477,8 +491,14 @@ def docs_batch_import() -> Any:
     form_html = (
         '<div class="card"><h2>Batch Import Documents</h2>'
         '<form method="post" enctype="multipart/form-data">' + csrf_input() + ''
-        '<label>Select Document Files (PDF, MD, HTML, TXT, BEJSON, JSON)</label>'
-        '<input type="file" name="doc_files" multiple required accept=".md,.markdown,.pdf,.html,.htm,.txt,.json,.bejson,.csv,.xml,.yaml,.yml">'
+        + render_server_file_picker(
+            "doc_files",
+            label="Select Document Files (PDF, MD, HTML, TXT, BEJSON, JSON)",
+            accept=".md,.markdown,.pdf,.html,.htm,.txt,.json,.bejson,.csv,.xml,.yaml,.yml",
+            multiple=True,
+            required=True,
+            button_label="Browse Document Files",
+        ) +
         f'<label>Category</label><select name="doc_cat_uuid_fk"><option value="">General (None)</option>{cat_opts}</select>'
         f'<label>Status</label><select name="doc_status">{status_opts}</select>'
         '<label>Default Author (optional)</label><input type="text" name="spec_author" placeholder="Elton Boehnen">'
@@ -499,63 +519,8 @@ def docs_batch_import() -> Any:
 @bp_docs.route("/docs-admin/ebook/build", methods=["POST"])
 def docs_ebook_build() -> Any:
     paths = current_app.config["CMS_PATHS"]
-    with acquire_operation_lock(paths, "ebook_build"):
-        crud = EntityCRUDService(paths)
-        site_config = crud.get_site_config_map()
-        docs = [
-            row for row in crud.list_records("DocumentRecord")
-            if is_published_status(row.get("doc_status"))
-        ]
-        if not docs:
-            return jsonify({"ok": False, "error": "No published documents available to compile."}), 400
-        assets_by_uuid = {row["record_uuid"]: row for row in crud.list_records("MediaAsset")}
-
-        md_stage = paths.ebook_stage_dir
-        if md_stage.exists():
-            shutil.rmtree(md_stage)
-        md_stage.mkdir(parents=True, exist_ok=True)
-        md_files: list[str] = []
-        for doc in sorted(docs, key=lambda doc_record: safe_int(doc_record.get("doc_toc_order"), 0)):
-            body_doc = crud.read_body(doc["record_uuid"])
-            slug = sanitize_slug(doc.get("doc_slug"), fallback=sanitize_slug(doc["record_uuid"]))
-            asset_row = assets_by_uuid.get(doc.get("doc_asset_fk")) if doc.get("doc_asset_fk") else None
-            chapter_md = render_doc_for_ebook_markdown(doc, body_doc, asset_row)
-            md_file = paths.resolve_confined(f"{slug}.md", md_stage)
-            md_file.write_text(f"# {doc.get('doc_title') or slug}\n\n{chapter_md}\n", encoding="utf-8")
-            md_files.append(str(md_file))
-
-        ebook_root = paths.ebook_compiled_dir
-        ebook_root.parent.mkdir(parents=True, exist_ok=True)
-        token = secrets.token_hex(4)
-        ebook_stage = ebook_root.parent / f".ebook_stage_{token}"
-        ebook_prev = ebook_root.parent / f".ebook_prev_{token}"
-        ebook_stage.mkdir(parents=True, exist_ok=True)
-        try:
-            orchestrate_ebook_compilation(
-                markdown_files=md_files,
-                ebook_root_dir=str(ebook_stage),
-                taxonomy="documentation",
-                portal_title=site_config.get("site_title", "IntegrityCMS"),
-                portal_subtitle="Compiled E-Book Compendium",
-                theme=site_config.get("active_theme", "dark"),
-                move_legacy_files=False,
-            )
-            _swap_directory_atomic(ebook_stage, ebook_root, ebook_prev)
-        except Exception:
-            shutil.rmtree(ebook_stage, ignore_errors=True)
-            raise
-        return jsonify({"ok": True, "ebook_root": "build/ebook_compiled", "chapter_count": len(md_files)})
-
-
-def _swap_directory_atomic(stage_dir: Path, target_dir: Path, prev_dir: Path) -> None:
-    had_existing = target_dir.exists()
-    if had_existing:
-        os.replace(target_dir, prev_dir)
     try:
-        os.replace(stage_dir, target_dir)
-    except Exception:
-        if had_existing and prev_dir.exists() and not target_dir.exists():
-            os.replace(prev_dir, target_dir)
-        raise
-    if prev_dir.exists():
-        shutil.rmtree(prev_dir, ignore_errors=True)
+        result = compile_ebook_for_slot(paths)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify(result)

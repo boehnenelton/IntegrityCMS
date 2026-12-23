@@ -14,7 +14,7 @@ from flask import Blueprint, current_app, request
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_lifecycle import get_dashboard_summary
-from src.web.ui_components import redirect_with_flash
+from src.web.ui_components import extract_single_upload, redirect_with_flash, render_server_file_picker
 
 bp_apps = Blueprint("bp_apps", __name__)
 
@@ -35,7 +35,7 @@ def apps_index() -> Any:
         '<form method="post" action="/apps-admin/upload" enctype="multipart/form-data">' + csrf_input() + ''
         '<label>App Name</label><input type="text" name="app_name" required>'
         '<label>Description</label><input type="text" name="app_description">'
-        '<label>HTML or ZIP Bundle</label><input type="file" name="file" required>'
+        + render_server_file_picker("file", label="HTML or ZIP Bundle", accept=".html,.htm,.zip", required=True) +
         '<button class="btn btn-red" type="submit">Upload App</button></form></div>'
         f'<div class="card">{render_scroll_table(["Actions", "Name", "Slug"], rows_html, empty_message="No standalone apps uploaded.")}</div>'
     )
@@ -45,16 +45,20 @@ def apps_index() -> Any:
 @bp_apps.route("/apps-admin/upload", methods=["POST"])
 def apps_upload() -> Any:
     paths = current_app.config["CMS_PATHS"]
-    uploaded_file = request.files.get("file")
     name = request.form.get("app_name", "").strip()
-    if uploaded_file and uploaded_file.filename and name:
-        StandaloneAppsService(paths).upload_app_bundle(
-            app_name=name,
-            raw_bytes=uploaded_file.read(),
-            filename=uploaded_file.filename,
-            description=request.form.get("app_description", ""),
-            entry_file=request.form.get("app_entry_file", "index.html"),
-        )
+    try:
+        picked = extract_single_upload(paths, "file", allowed_exts=[".html", ".htm", ".zip"])
+        if picked and name:
+            filename, raw_bytes = picked
+            StandaloneAppsService(paths).upload_app_bundle(
+                app_name=name,
+                raw_bytes=raw_bytes,
+                filename=filename,
+                description=request.form.get("app_description", ""),
+                entry_file=request.form.get("app_entry_file", "index.html"),
+            )
+    except ValueError as exc:
+        return redirect_with_flash("/apps-admin", str(exc), "err")
     return redirect_with_flash("/apps-admin", "Standalone apps updated.")
 
 

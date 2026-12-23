@@ -211,7 +211,8 @@ class TestV470SlotSnapshots(unittest.TestCase):
             content_type="multipart/form-data",
         )
         self.assertEqual(bad_resp.status_code, 302)
-        self.assertIn("level=err", bad_resp.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Restore with valid confirmation succeeds
         active_slot = app.config["CMS_PATHS"].site_key

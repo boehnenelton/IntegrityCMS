@@ -38,7 +38,13 @@ from src.web.blueprints.bp_editorial_categories import (
     get_editorial_categories,
     render_category_options,
 )
-from src.web.ui_components import redirect_with_flash, render_select_options
+from src.web.ui_components import (
+    extract_multi_uploads,
+    extract_single_upload,
+    redirect_with_flash,
+    render_select_options,
+    render_server_file_picker,
+)
 
 bp_editorial = Blueprint("bp_editorial", __name__)
 
@@ -128,16 +134,17 @@ def _handle_inline_page_upload(
     featured_fk: Optional[str],
     og_fk: Optional[str],
 ) -> Tuple[Optional[str], Optional[str]]:
-    uploaded_file = request.files.get("inline_media_file")
-    if not uploaded_file or not uploaded_file.filename:
+    picked = extract_single_upload(paths, "inline_media_file")
+    if not picked:
         return featured_fk, og_fk
+    picked_name, picked_bytes = picked
     target = (request.form.get("inline_media_target") or "featured").strip().lower()
     domain = "seo" if target == "og" else "content"
     role = "og_default" if target == "og" else ("attachment" if target == "companion" else "featured")
     keep_unused = True if target in ("og", "companion") else None
     result = MediaService(paths).upload_bytes(
-        uploaded_file.filename,
-        uploaded_file.read(),
+        picked_name,
+        picked_bytes,
         caption=request.form.get("inline_media_caption", ""),
         domain=domain,
         role=role,
@@ -235,7 +242,7 @@ def _render_page_form(
         '<div class="icms-subbox">'
         '<label>Inline Upload &amp; Attach Media (optional)</label>'
         '<div class="icms-row">'
-        '<div class="icms-col"><input type="file" name="inline_media_file"></div>'
+        '<div class="icms-col">' + render_server_file_picker("inline_media_file", button_label="Browse Media Files") + '</div>'
         '<div class="icms-col"><select name="inline_media_target">'
         '<option value="featured">Attach as Featured (content)</option>'
         '<option value="og">Attach as SEO / OG Image (seo)</option>'
@@ -251,6 +258,16 @@ def _render_page_form(
     )
 
 
+def _page_matches_query(page_record: Dict[str, Any], normalized_query: str) -> bool:
+    if not normalized_query:
+        return True
+    blob = " ".join(
+        str(page_record.get(key) or "")
+        for key in ("page_title", "page_slug", "page_excerpt")
+    ).lower()
+    return normalized_query in blob
+
+
 def _filter_page_records(
     page_records: List[Dict[str, Any]],
     search_query: str,
@@ -260,28 +277,18 @@ def _filter_page_records(
     project_filter: str = "",
 ) -> List[Dict[str, Any]]:
     normalized_query = search_query.strip().lower()
-    matched_pages: List[Dict[str, Any]] = []
-    for page_record in page_records:
-        if status_filter and (page_record.get("page_status") or "draft") != status_filter:
-            continue
-        if type_filter and (page_record.get("page_type") or "blog") != type_filter:
-            continue
-        if category_filter and (page_record.get("page_cat_uuid_fk") or "") != category_filter:
-            continue
-        if project_filter and (page_record.get("page_project_uuid_fk") or "") != project_filter:
-            continue
-        if normalized_query:
-            searchable_blob = " ".join(
-                [
-                    str(page_record.get("page_title") or ""),
-                    str(page_record.get("page_slug") or ""),
-                    str(page_record.get("page_excerpt") or ""),
-                ]
-            ).lower()
-            if normalized_query not in searchable_blob:
-                continue
-        matched_pages.append(page_record)
-    return matched_pages
+    exact_checks = (
+        ("page_status", "draft", status_filter),
+        ("page_type", "blog", type_filter),
+        ("page_cat_uuid_fk", "", category_filter),
+        ("page_project_uuid_fk", "", project_filter),
+    )
+    return [
+        rec
+        for rec in page_records
+        if all((rec.get(field) or default) == expected for field, default, expected in exact_checks if expected)
+        and _page_matches_query(rec, normalized_query)
+    ]
 
 
 def _build_editorial_status_tabs(all_pages: List[Dict[str, Any]], status_filter: str) -> str:
@@ -844,9 +851,8 @@ def editorial_import_html() -> Any:
     flash_level = "info"
 
     if request.method == "POST":
-        uploads = request.files.getlist("html_files")
-        file_pairs = [(item.filename or "", item.read()) for item in uploads if item and item.filename]
         try:
+            file_pairs = extract_multi_uploads(paths, "html_files", allowed_exts=[".html", ".htm"])
             report = batch_import_html_pages(
                 paths,
                 file_pairs,
@@ -877,8 +883,14 @@ def editorial_import_html() -> Any:
         '<p class="muted">Upload one or more <code>.html</code> / <code>.htm</code> files. '
         'Titles derive from <code>&lt;title&gt;</code>, first <code>&lt;h1&gt;</code>, or filename; bodies are sanitized automatically.</p>'
         '<form method="post" action="/editorial/import-html" enctype="multipart/form-data">' + csrf_input() + ''
-        '<label>HTML Files (.html, .htm)</label>'
-        '<input type="file" name="html_files" accept=".html,.htm" multiple required>'
+        + render_server_file_picker(
+            "html_files",
+            label="HTML Files (.html, .htm)",
+            accept=".html,.htm",
+            multiple=True,
+            required=True,
+            button_label="Browse HTML Files",
+        ) +
         f'<label>Category</label><select name="page_cat_uuid_fk"><option value="">Default (Uncategorized)</option>{cat_opts}</select>'
         f'<label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{author_opts}</select>'
         f'<label>Page Type</label><select name="page_type">{type_opts}</select>'

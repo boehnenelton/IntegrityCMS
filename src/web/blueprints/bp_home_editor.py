@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 import json
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from flask import Blueprint, current_app, request
 
@@ -21,7 +21,7 @@ from src.domain.dom_home_widgets import (
     parse_home_layout_config,
     widgets_for_slot_size,
 )
-from src.domain.dom_security import safe_int
+from src.domain.dom_security import safe_int, sanitize_slug
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
@@ -42,6 +42,23 @@ def _editorial_pages(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
     pages = list(crud_service.list_records("PageRecord"))
     pages.sort(key=lambda page_item: (page_item.get("page_title") or page_item.get("page_slug") or "").lower())
     return pages
+
+
+def _project_records(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
+    projects = list(crud_service.list_records("ProjectShowcase"))
+    projects.sort(key=lambda proj_item: (proj_item.get("project_title") or proj_item.get("project_slug") or "").lower())
+    return projects
+
+
+def _project_select_options(projects: Optional[List[Dict[str, Any]]]) -> List[Tuple[str, str]]:
+    proj_opts: List[Tuple[str, str]] = [("", "-- All / None --")]
+    for proj in projects or []:
+        proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(proj["record_uuid"]))
+        proj_title = proj.get("project_title") or proj_slug
+        proj_status = (proj.get("project_status") or "published").strip().lower()
+        suffix = "" if proj_status in ("", "published") else f" ({proj_status})"
+        proj_opts.append((proj_slug, f"{proj_title} ({proj_slug}){suffix}"))
+    return proj_opts
 
 
 def _render_custom_section_card(
@@ -92,31 +109,43 @@ def _render_select_html(name: str, options: List[Tuple[str, str]], selected_valu
     return f'<select name="{html.escape(name, quote=True)}">{"".join(option_parts)}</select>'
 
 
+def _render_param_control(
+    field_name: str,
+    field_type: str,
+    param_spec: Dict[str, Any],
+    current_val: str,
+    editorial_cats: List[Dict[str, Any]],
+    projects: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    if field_type == "textarea":
+        return f'<textarea name="{html.escape(field_name, quote=True)}" rows="3">{html.escape(current_val)}</textarea>'
+    if field_type == "select":
+        return _render_select_html(field_name, list(param_spec.get("options", [])), current_val)
+    if field_type == "editorial_category":
+        cat_opts = [("", "All Editorial Pages")] + [
+            (cat["record_uuid"], cat.get("cat_name") or cat.get("cat_slug") or "")
+            for cat in editorial_cats
+        ]
+        return _render_select_html(field_name, cat_opts, current_val)
+    if field_type == "project_select":
+        return _render_select_html(field_name, _project_select_options(projects), current_val)
+    if field_type == "number":
+        return f'<input type="number" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
+    return f'<input type="text" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
+
+
 def _render_param_field(
     prefix: str,
     param_spec: Dict[str, Any],
     current_values: Dict[str, str],
     editorial_cats: List[Dict[str, Any]],
+    projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     field_name = f"{prefix}__{param_spec['name']}"
     field_label = html.escape(param_spec["label"])
     field_type = param_spec.get("type", "text")
     current_val = current_values.get(param_spec["name"], param_spec.get("default", ""))
-
-    if field_type == "textarea":
-        control = f'<textarea name="{html.escape(field_name, quote=True)}" rows="3">{html.escape(current_val)}</textarea>'
-    elif field_type == "select":
-        control = _render_select_html(field_name, list(param_spec.get("options", [])), current_val)
-    elif field_type == "editorial_category":
-        cat_opts = [("", "All Editorial Pages")] + [
-            (cat["record_uuid"], cat.get("cat_name") or cat.get("cat_slug") or "")
-            for cat in editorial_cats
-        ]
-        control = _render_select_html(field_name, cat_opts, current_val)
-    elif field_type == "number":
-        control = f'<input type="number" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
-    else:
-        control = f'<input type="text" name="{html.escape(field_name, quote=True)}" value="{html.escape(current_val, quote=True)}">'
+    control = _render_param_control(field_name, field_type, param_spec, current_val, editorial_cats, projects)
     return f'<div class="icms-mb-12"><label>{field_label}</label>{control}</div>'
 
 
@@ -128,13 +157,14 @@ def _render_slot_editor_card(
     current_values: Dict[str, str],
     editorial_cats: List[Dict[str, Any]],
     extra_header_html: str = "",
+    projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     widget_choices = [(key, spec["label"]) for key, spec in widgets_for_slot_size(slot_size)]
     type_select = _render_select_html(f"{prefix}_widget_type", widget_choices, selected_type)
     active_spec = HOME_WIDGET_REGISTRY.get(selected_type, {})
     desc_text = html.escape(active_spec.get("description") or "")
     fields_html = "".join(
-        _render_param_field(prefix, param_spec, current_values, editorial_cats)
+        _render_param_field(prefix, param_spec, current_values, editorial_cats, projects=projects)
         for param_spec in active_spec.get("params", [])
     )
     return (
@@ -166,6 +196,7 @@ def home_editor_index() -> Any:
     layout_cfg = parse_home_layout_config(crud.get_site_config_map())
     editorial_cats = _editorial_categories(crud)
     editorial_pages = _editorial_pages(crud)
+    project_records = _project_records(crud)
 
     top_checked = " checked" if layout_cfg["top_enabled"] else ""
     top_toggle = (
@@ -181,6 +212,7 @@ def home_editor_index() -> Any:
         layout_cfg["top_config"],
         editorial_cats,
         extra_header_html=top_toggle,
+        projects=project_records,
     )
     left_card = _render_slot_editor_card(
         "Zone 2A: Left 4x4 Widget Space",
@@ -189,6 +221,7 @@ def home_editor_index() -> Any:
         layout_cfg["mid_left_type"],
         layout_cfg["mid_left_config"],
         editorial_cats,
+        projects=project_records,
     )
     right_card = _render_slot_editor_card(
         "Zone 2B: Right 4x4 Widget Space",
@@ -197,6 +230,7 @@ def home_editor_index() -> Any:
         layout_cfg["mid_right_type"],
         layout_cfg["mid_right_config"],
         editorial_cats,
+        projects=project_records,
     )
 
     mode_select = _render_select_html(

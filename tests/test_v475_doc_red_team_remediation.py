@@ -93,7 +93,8 @@ class TestV475DocRedTeamRemediation(unittest.TestCase):
     def test_rta_d03_delete_checks_existence_and_cleans_up_pdf_asset(self) -> None:
         missing_resp = self.client.post("/docs-admin/delete/00000000-0000-4000-8000-000000000099", headers=self.headers)
         self.assertEqual(missing_resp.status_code, 302)
-        self.assertIn("level=err", missing_resp.headers.get("Location", ""))
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         self.client.post(
             "/docs-admin/new",
@@ -230,8 +231,10 @@ class TestV475DocRedTeamRemediation(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("level=err", resp.headers.get("Location", ""))
-        self.assertIn("category", resp.headers.get("Location", "").lower())
+        with self.client.session_transaction() as sess:
+            flash = sess.get("_cms_flash", {})
+            self.assertEqual(flash.get("level"), "err")
+            self.assertIn("category", str(flash.get("msg", "")).lower())
 
 
 if __name__ == "__main__":

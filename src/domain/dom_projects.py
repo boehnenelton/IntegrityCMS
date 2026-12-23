@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import markdown
@@ -20,6 +20,72 @@ from src.infra.inf_time import effective_page_timestamp, format_pacific_date, fo
 
 MAX_EXTERNAL_LINKS = 40
 MAX_SUB_PAGES = 30
+VALID_PROJECT_STATUSES = ("published", "draft", "archived")
+
+
+def normalize_project_status(raw_status: Any, default: str = "published") -> str:
+    """Normalize project lifecycle status to published, draft, or archived."""
+    cleaned = str(raw_status or "").strip().lower()
+    return cleaned if cleaned in VALID_PROJECT_STATUSES else default
+
+
+def is_project_published(project_record: Optional[Dict[str, Any]]) -> bool:
+    """Return True when a ProjectShowcase record should be publicly emitted (legacy blank = published)."""
+    if not isinstance(project_record, dict):
+        return False
+    raw = str(project_record.get("project_status") or "").strip().lower()
+    return raw in ("", "published")
+
+
+_SAFE_REPO_HOST_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+_SAFE_REPO_PATH_RE = re.compile(r"^/[A-Za-z0-9._/~-]+$")
+
+
+def build_git_clone_command(repo_url: str) -> str:
+    """Build a shell-safe `git clone <url>` command for an http(s) repository link, or empty string."""
+    safe_url = sanitize_url(str(repo_url or "").strip(), allow_relative=False, default="")
+    if not safe_url:
+        return ""
+    owner_repo = parse_github_owner_repo(safe_url)
+    if owner_repo:
+        return f"git clone https://github.com/{owner_repo}.git"
+    parsed = urlparse(safe_url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    if scheme not in ("http", "https") or not host or "@" in parsed.netloc:
+        return ""
+    if parsed.query or parsed.fragment or parsed.params or not _SAFE_REPO_HOST_RE.match(host):
+        return ""
+    try:
+        port_num = parsed.port
+    except ValueError:
+        return ""
+    clean_path = parsed.path.rstrip("/")
+    if not _SAFE_REPO_PATH_RE.match(clean_path) or ".." in clean_path.split("/"):
+        return ""
+    port_suffix = f":{port_num}" if port_num else ""
+    canonical = f"{scheme}://{host}{port_suffix}{clean_path}"
+    if not canonical.endswith(".git"):
+        canonical = f"{canonical}.git"
+    return f"git clone {canonical}"
+
+
+def render_clone_repo_bar(repo_url: str) -> str:
+    """Render a CSP-safe clone command bar with a Copy button when a repo link is configured."""
+    clone_cmd = build_git_clone_command(repo_url)
+    if not clone_cmd:
+        return ""
+    esc_cmd = escape_user_text(clone_cmd)
+    esc_attr = escape_user_text(clone_cmd, quote=True)
+    return (
+        '<div class="becss-clone-bar" role="group" aria-label="Clone repository">'
+        f'<code class="becss-clone-bar__cmd">{esc_cmd}</code>'
+        f'<button type="button" class="becss-copy-clone-btn" data-copy-text="{esc_attr}" '
+        'aria-label="Copy git clone command">Copy Clone</button>'
+        "</div>"
+    )
 MAX_LABEL_LEN = 120
 MAX_TITLE_LEN = 160
 MAX_PATH_LEN = 300
@@ -430,6 +496,7 @@ def render_github_repo_widget(
         f'<div class="becss-gh-widget__badges">{"".join(badges)}</div>'
         '</div>'
         f'{desc_html}{stats_html}{topics_html}'
+        f'{render_clone_repo_bar(base_url)}'
         '<div class="becss-gh-widget__links">'
         f'<a class="becss-project-link-pill" href="{esc_base}" target="_blank" rel="noopener noreferrer">Repo ({esc_repo})</a>'
         f'<a class="becss-project-link-pill" href="{esc_base}/issues" target="_blank" rel="noopener noreferrer">Issues</a>'

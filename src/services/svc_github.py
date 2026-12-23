@@ -58,11 +58,11 @@ def _sanitize_github_error(exc: Exception) -> str:
 class _GitHubOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse redirects that leave https://api.github.com so the Authorization bearer is never replayed elsewhere."""
 
-    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # type: ignore[override]
+    def redirect_request(self, req: Any, response_stream: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # type: ignore[override]
         target = urlparse(newurl)
         if target.scheme.lower() != "https" or (target.hostname or "").lower() != _GH_API_HOST:
-            raise urllib.error.HTTPError(newurl, code, "Cross-host redirect refused", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+            raise urllib.error.HTTPError(newurl, code, "Cross-host redirect refused", headers, response_stream)
+        return super().redirect_request(req, response_stream, code, msg, headers, newurl)
 
 
 def _clip_text(value: Any) -> str:

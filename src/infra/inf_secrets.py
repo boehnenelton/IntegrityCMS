@@ -36,7 +36,7 @@ def load_or_create_session_secret(storage_dir: Path) -> str:
     secret_path = storage_dir / SESSION_SECRET_FILENAME
     for _attempt in range(2):
         try:
-            fd = os.open(str(secret_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            file_descriptor = os.open(str(secret_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             try:
                 existing = secret_path.read_text(encoding="utf-8").strip()
@@ -52,9 +52,9 @@ def load_or_create_session_secret(storage_dir: Path) -> str:
             break
         try:
             fresh = secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
-            handle = os.fdopen(fd, "w", encoding="utf-8")
+            handle = os.fdopen(file_descriptor, "w", encoding="utf-8")
         except BaseException:
-            os.close(fd)
+            os.close(file_descriptor)
             raise
         with handle:
             handle.write(fresh)

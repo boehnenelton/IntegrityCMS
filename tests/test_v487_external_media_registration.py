@@ -144,7 +144,8 @@ class TestV487ExternalMediaRegistration(unittest.TestCase):
             },
         )
         self.assertEqual(bad_resp.status_code, 302)
-        self.assertIn("level=err", bad_resp.headers["Location"])
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Register external image via UI
         ext_img_url = "https://cdn.example.org/photos/banner.webp"
@@ -159,7 +160,8 @@ class TestV487ExternalMediaRegistration(unittest.TestCase):
             },
         )
         self.assertEqual(ok_resp.status_code, 302)
-        self.assertIn("Registered+external+media+URL", ok_resp.headers["Location"])
+        with self.client.session_transaction() as sess:
+            self.assertIn("Registered external media URL", str(sess.get("_cms_flash", {}).get("msg", "")))
 
         # /media/list.json exposes external asset with uniform metadata
         list_resp = self.client.get("/media/list.json?type=image")

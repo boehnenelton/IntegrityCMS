@@ -41,10 +41,10 @@ from src.infra.inf_paths import CMSPaths
 from src.infra.inf_time import utc_now_iso, utc_stamp_compact
 from src.infra.inf_version import get_project_version
 from src.services.svc_lifecycle import (
-    _RESET_BACKUP_DIRNAME,
-    _prune_reset_backups,
-    _restore_from_stash,
-    _stash_for_reset,
+    RESET_BACKUP_DIRNAME,
+    prune_reset_backups,
+    restore_from_stash,
+    stash_for_reset,
     acquire_operation_lock,
 )
 
@@ -80,16 +80,22 @@ def _slot_dir_pairs(paths: CMSPaths) -> List[Tuple[str, Path]]:
 def _iter_slot_files(paths: CMSPaths) -> List[Tuple[str, Path]]:
     collected: List[Tuple[str, Path]] = []
     for root_name, src_dir in _slot_dir_pairs(paths):
-        if not src_dir.exists():
+        if not src_dir.exists() or src_dir.is_symlink():
             continue
-        for candidate in sorted(src_dir.rglob("*")):
-            if candidate.is_symlink() or not candidate.is_file():
-                continue
-            rel_parts = candidate.relative_to(src_dir).parts
-            if any(part.startswith(".") for part in rel_parts):
-                continue
-            rel_posix = "/".join((root_name, *rel_parts))
-            collected.append((rel_posix, candidate))
+        for current_dir, dirnames, filenames in os.walk(src_dir, followlinks=False):
+            cur_path = Path(current_dir)
+            dirnames[:] = sorted(
+                dirname for dirname in dirnames if not dirname.startswith(".") and not (cur_path / dirname).is_symlink()
+            )
+            for filename in sorted(filenames):
+                if filename.startswith("."):
+                    continue
+                candidate = cur_path / filename
+                if candidate.is_symlink() or not candidate.is_file():
+                    continue
+                rel_parts = candidate.relative_to(src_dir).parts
+                rel_posix = "/".join((root_name, *rel_parts))
+                collected.append((rel_posix, candidate))
     return collected
 
 
@@ -387,7 +393,7 @@ def _swap_staged_into_live(paths: CMSPaths, stage_dir: Path, moved: List[Tuple[P
             raise RuntimeError(f"Post-restore MFDB verification failed: {live_errors}")
     except BaseException:
         LOGGER.error("Snapshot restore failed; rolling back live slot=%s", paths.site_key)
-        _restore_from_stash(moved)
+        restore_from_stash(moved)
         shutil.rmtree(backup_root, ignore_errors=True)
         raise
 
@@ -412,15 +418,15 @@ def restore_slot_snapshot(
         try:
             _stage_and_verify_snapshot(paths, entries, stage_dir)
             _stop_preview_safely(preview_manager)
-            backups_dir = paths.tmp_dir / _RESET_BACKUP_DIRNAME
+            backups_dir = paths.tmp_dir / RESET_BACKUP_DIRNAME
             backup_root = _unique_backup_root(backups_dir)
             with DB105Gateway(paths).write_lock():
-                moved = _stash_for_reset(paths, backup_root)
+                moved = stash_for_reset(paths, backup_root)
                 if paths.builds_dir.exists():
                     shutil.rmtree(paths.builds_dir)
                 _swap_staged_into_live(paths, stage_dir, moved, backup_root)
             clear_db_caches(paths.manifest_path)
-            _prune_reset_backups(backups_dir)
+            prune_reset_backups(backups_dir)
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
 

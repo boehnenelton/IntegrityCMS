@@ -244,7 +244,8 @@ class SiteRegistryService:
             return False
         try:
             return (resolved / "site_master" / "105a.mfdb.bejson").exists()
-        except OSError:
+        except OSError as exc:
+            LOGGER.debug("Unable to stat slot manifest for %s: %s", resolved.name, type(exc).__name__)
             return False
 
     def mark_slot_initialized(self, slot_key: str) -> None:
@@ -390,11 +391,11 @@ class SiteRegistryService:
                 if key not in EXTERNAL_SLOT_KEYS:
                     continue
                 slot_base = self.base_paths.resolve_confined(key, ext_root)
-                d_dir = slot_base / "data"
-                b_dir = slot_base / "build"
-                is_init = (d_dir / "site_master" / "105a.mfdb.bejson").exists()
-                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_data_dir", str(d_dir))
-                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_build_dir", str(b_dir))
+                data_dir = slot_base / "data"
+                build_dir = slot_base / "build"
+                is_init = (data_dir / "site_master" / "105a.mfdb.bejson").exists()
+                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_data_dir", str(data_dir))
+                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_build_dir", str(build_dir))
                 mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_is_initialized", is_init)
 
     def configure_build_mode(

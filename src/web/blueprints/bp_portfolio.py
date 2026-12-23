@@ -14,8 +14,10 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, current_app, jsonify, request, send_file
 
 from src.domain.dom_projects import (
+    MAX_BODY_CHARS,
     PROJECT_MEDIA_SLOTS,
     format_external_links_text,
+    normalize_project_status,
     parse_external_links_text,
     parse_project_meta,
 )
@@ -24,8 +26,14 @@ from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scrol
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_github import GitHubPortfolioService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.services.svc_media import ALLOWED_RASTER_EXTENSIONS
 from src.services.svc_projects import ProjectService
-from src.web.ui_components import redirect_with_flash, wants_html_response
+from src.web.ui_components import (
+    extract_single_upload,
+    redirect_with_flash,
+    render_server_file_picker,
+    wants_html_response,
+)
 
 bp_portfolio = Blueprint("bp_portfolio", __name__)
 
@@ -117,6 +125,11 @@ def _render_project_form(
     meta = parse_project_meta(rec.get("project_spec_meta_json") or "")
     bindings = meta.get("bindings") or {}
     cat_opts = _select_options(categories, "cat_name", rec.get("project_cat_uuid_fk") or "", "-- None --")
+    current_status = normalize_project_status(rec.get("project_status") or "published")
+    status_opts = "".join(
+        f'<option value="{opt}"{" selected" if opt == current_status else ""}>{opt.title()}</option>'
+        for opt in ("published", "draft", "archived")
+    )
     links_text = format_external_links_text(meta["external_links"])
     action_attr = f' action="{html.escape(action_url)}"' if action_url else ""
     bindings_html = _render_optional_bindings_fields(rec, bindings, documents)
@@ -126,6 +139,7 @@ def _render_project_form(
         + f'<label>Slug</label><input type="text" name="project_slug" value="{html.escape(rec.get("project_slug") or "")}">'
         + f'<label>Subtitle / Summary</label><input type="text" name="project_sub" value="{html.escape(rec.get("project_sub") or "")}">'
         + f'<label>Era</label><input type="text" name="project_era" value="{html.escape(rec.get("project_era") or "105")}">'
+        + f'<label>Status</label><select name="project_status">{status_opts}</select>'
         + f'<label>Tech Stack (CSV)</label><input type="text" name="project_tech_stack" value="{html.escape(rec.get("project_tech_stack") or "")}">'
         + f'<label>Category</label><select name="project_cat_uuid_fk">{cat_opts}</select>'
         + f'<label>GitHub URL (Legacy / Sync)</label><input type="url" name="project_github_url" value="{html.escape(rec.get("project_github_url") or "")}">'
@@ -178,7 +192,7 @@ def _render_project_media_card(
         '<p>Stored per project outside the shared Media Library. Bind optional banner, icon, logo, header, separator, or README file.</p>'
         f'<form method="post" action="/projects/{safe_uuid}/media/upload" enctype="multipart/form-data">{csrf_input()}'
         f'<label>Media Slot</label><select name="slot_key">{slot_opts}</select>'
-        '<label>File</label><input type="file" name="file" required>'
+        + render_server_file_picker("file", label="File", accept=".png,.jpg,.jpeg,.webp,.gif,.ico,.avif,.md,.txt,.markdown", required=True) +
         '<button class="btn btn-red" type="submit">Upload Project Media</button></form>'
         f"{table_html}</div>"
     )
@@ -293,6 +307,7 @@ def _render_projects_overview_table(
             f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
             f"</div></td>"
             f"<td>{html.escape(project_record.get('project_title') or '')}</td>"
+            f"<td>{html.escape(normalize_project_status(project_record.get('project_status') or 'published'))}</td>"
             f"<td>{html.escape(version_label)}</td>"
             f"<td>{html.escape(cat_label)}</td>"
             f"<td>{len(meta['sub_pages'])}</td>"
@@ -302,7 +317,7 @@ def _render_projects_overview_table(
     return (
         '<div class="card"><h2>All Projects</h2>'
         + render_scroll_table(
-            ["Actions", "Title", "Version", "Category", "Sub-Pages", "Links", "Posts"],
+            ["Actions", "Title", "Status", "Version", "Category", "Sub-Pages", "Links", "Posts"],
             "".join(rows_html_parts),
             empty_message="No projects yet.",
         )
@@ -414,6 +429,7 @@ def projects_new() -> Any:
                 overview_md=request.form.get("overview_md", ""),
                 external_links=parse_external_links_text(request.form.get("external_links_text", "")),
                 bindings=_extract_bindings_from_form(request.form),
+                project_status=request.form.get("project_status", "published"),
             )
             return redirect_with_flash(_manager_url(created["record_uuid"]), "Project created.")
         except ValueError as exc:
@@ -461,6 +477,7 @@ def projects_edit(record_uuid: str) -> Any:
                 overview_md=request.form.get("overview_md", ""),
                 external_links=parse_external_links_text(request.form.get("external_links_text", "")),
                 bindings=_extract_bindings_from_form(request.form),
+                project_status=request.form.get("project_status"),
             )
             return redirect_with_flash(_manager_url(record_uuid), "Project updated.")
         except ValueError as exc:
@@ -490,20 +507,26 @@ def projects_delete(record_uuid: str) -> Any:
     return redirect_with_flash("/projects", "Project deleted.")
 
 
+_MAX_PROJECT_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
+_INLINE_PROJECT_MEDIA_EXTENSIONS = ALLOWED_RASTER_EXTENSIONS | {".md", ".txt", ".markdown"}
+
+
 @bp_portfolio.route("/projects/<record_uuid>/media/upload", methods=["POST"])
 def projects_media_upload(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     svc = ProjectService(paths)
     slot_key = request.form.get("slot_key", "").strip()
-    uploaded = request.files.get("file")
-    if not uploaded or not uploaded.filename:
-        return redirect_with_flash(_manager_url(record_uuid), "Please select a file to upload.", "err")
+    read_limit = MAX_BODY_CHARS if slot_key.lower() == "project_readme_file" else _MAX_PROJECT_IMAGE_UPLOAD_BYTES
     try:
+        picked = extract_single_upload(paths, "file", max_bytes=read_limit)
+        if not picked:
+            return redirect_with_flash(_manager_url(record_uuid), "Please select a file to upload.", "err")
+        picked_name, raw_bytes = picked
         res = svc.upload_project_media(
             project_uuid=record_uuid,
             slot_key=slot_key,
-            original_name=uploaded.filename,
-            raw_bytes=uploaded.read(),
+            original_name=picked_name,
+            raw_bytes=raw_bytes,
         )
         return redirect_with_flash(
             _manager_url(record_uuid),
@@ -538,7 +561,8 @@ def projects_media_serve(project_slug: str, filename: str) -> Any:
         abort(404)
     ext = target.suffix.lower()
     mime_override = "text/plain; charset=utf-8" if ext in {".md", ".txt", ".markdown"} else None
-    resp = send_file(target, mimetype=mime_override)
+    force_download = ext not in _INLINE_PROJECT_MEDIA_EXTENSIONS
+    resp = send_file(target, mimetype=mime_override, as_attachment=force_download)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Content-Security-Policy"] = "sandbox"
     resp.headers["Cache-Control"] = "no-store"

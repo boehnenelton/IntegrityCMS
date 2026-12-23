@@ -182,7 +182,7 @@ class TestRTASecurityHardening(unittest.TestCase):
 
     def test_rta07_legacy_admin_token_fallback_in_cms_run(self) -> None:
         cms_run_src = (self.project_root / "cms_run.py").read_text(encoding="utf-8")
-        self.assertIn("_resolve_admin_token", cms_run_src)
+        self.assertIn("resolve_admin_token", cms_run_src)
 
         env = dict(os.environ)
         env.pop("INTEGRITY_CMS_ADMIN_TOKEN", None)

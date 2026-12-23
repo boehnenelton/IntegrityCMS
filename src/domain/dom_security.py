@@ -9,6 +9,7 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import html
+import os
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -52,6 +53,8 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "base_url",
         "robots_policy",
         "theme_pack",
+        "strip_exif_on_upload",
+        "video_embed_hosts",
     }
 )
 
@@ -323,15 +326,20 @@ def validate_external_build_root(raw_path: str, cms_root: Path) -> Path:
 
 
 def sanitize_url(url: Any, allow_relative: bool = True, default: str = "#") -> str:
-    """Allow only http://, https://, or safe relative URLs. Blocks javascript:/data:/vbscript:."""
+    """Allow only http://, https://, or safe relative URLs. Blocks javascript:/data:/vbscript:/credentials."""
     raw = str(url or "").strip()
-    if not raw or any(ord(ch) < 32 for ch in raw):
+    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw):
         return default
     parsed = urlparse(raw)
     scheme = parsed.scheme.lower()
-    if scheme in ("http", "https") and parsed.netloc:
+    if scheme in ("http", "https") and parsed.hostname and "@" not in parsed.netloc and "\\" not in parsed.netloc:
         return raw
-    if scheme == "" and allow_relative and not raw.startswith("//") and not raw.startswith("\\"):
+    if (
+        scheme == ""
+        and allow_relative
+        and not raw.startswith(("//", "\\", "/\\"))
+        and "\\" not in raw
+    ):
         return raw
     return default
 
@@ -351,7 +359,7 @@ def normalize_base_url(raw_url: Any) -> str:
     cleaned = str(raw_url or "").strip()
     if not cleaned:
         return ""
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned) or _BASE_URL_FORBIDDEN_RE.search(cleaned):
+    if any(ord(char) < 32 or ord(char) == 127 for char in cleaned) or _BASE_URL_FORBIDDEN_RE.search(cleaned):
         raise ValueError("Base URL contains forbidden characters.")
     parsed = urlparse(cleaned)
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
@@ -365,13 +373,62 @@ def normalize_base_url(raw_url: Any) -> str:
     return cleaned.rstrip("/")
 
 
-def sanitize_embed_url(url: Any, default: str = "about:blank") -> str:
-    """Allow only https:// URLs for external video iframes."""
+ALLOWED_VIDEO_EMBED_HOSTS = frozenset(
+    {
+        "youtube.com",
+        "www.youtube.com",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
+        "player.vimeo.com",
+        "vimeo.com",
+        "www.vimeo.com",
+        "rumble.com",
+        "www.rumble.com",
+        "odysee.com",
+        "www.odysee.com",
+        "player.twitch.tv",
+        "dailymotion.com",
+        "www.dailymotion.com",
+        "geo.dailymotion.com",
+    }
+)
+_EMBED_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+
+
+def normalize_video_embed_hosts(raw_hosts: Any) -> str:
+    """Normalize a comma-separated list of extra video embed hostnames into clean lowercase hostnames."""
+    cleaned: List[str] = []
+    seen: set[str] = set()
+    for part in str(raw_hosts or "").replace("\n", ",").split(","):
+        candidate = part.strip().lower().removeprefix("https://").removeprefix("http://").split("/", 1)[0].split(":", 1)[0]
+        if candidate and candidate not in seen and _EMBED_HOST_RE.match(candidate):
+            seen.add(candidate)
+            cleaned.append(candidate)
+    return ", ".join(cleaned)
+
+
+def get_allowed_video_embed_hosts(extra_hosts: Optional[str] = None) -> frozenset[str]:
+    """Return built-in video iframe hosts plus INTEGRITY_CMS_EMBED_HOSTS and optional SiteConfig hosts."""
+    combined_raw = ",".join(
+        item for item in (os.environ.get("INTEGRITY_CMS_EMBED_HOSTS", ""), str(extra_hosts or "")) if item.strip()
+    )
+    extra = {part.strip() for part in normalize_video_embed_hosts(combined_raw).split(",") if part.strip()}
+    return ALLOWED_VIDEO_EMBED_HOSTS | extra
+
+
+def sanitize_embed_url(url: Any, default: str = "about:blank", extra_hosts: Optional[str] = None) -> str:
+    """Allow only credential-free https:// URLs on allowlisted video embed hosts."""
     raw = str(url or "").strip()
-    if not raw or any(ord(ch) < 32 for ch in raw):
+    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw):
         return default
     parsed = urlparse(raw)
-    if parsed.scheme.lower() == "https" and parsed.netloc:
+    hostname = (parsed.hostname or "").strip().lower()
+    if (
+        parsed.scheme.lower() == "https"
+        and hostname in get_allowed_video_embed_hosts(extra_hosts=extra_hosts)
+        and "@" not in parsed.netloc
+        and "\\" not in parsed.netloc
+    ):
         return raw
     return default
 

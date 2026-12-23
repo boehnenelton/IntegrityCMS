@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 from src.domain.dom_security import sanitize_filename_stem, sanitize_slug, sanitize_url
 from src.infra.inf_time import utc_now_iso
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths, write_bytes_atomic
@@ -214,7 +214,33 @@ def _validate_avif_bytes(safe_name: str, raw_bytes: bytes) -> None:
         raise ValueError(f"Uploaded file '{safe_name}' is not a valid AVIF image.")
 
 
-def _validate_media_upload(safe_name: str, raw_bytes: bytes) -> None:
+_EXIF_STRIP_FORMATS = {
+    ".jpg": ("JPEG", {"quality": 92, "optimize": True}),
+    ".jpeg": ("JPEG", {"quality": 92, "optimize": True}),
+    ".png": ("PNG", {"optimize": True}),
+    ".webp": ("WEBP", {"quality": 90}),
+}
+
+
+def strip_raster_exif_bytes(safe_name: str, raw_bytes: bytes) -> bytes:
+    """Strip EXIF, GPS, and camera metadata from JPEG/PNG/WebP uploads while preserving visual orientation."""
+    ext_lower = Path(safe_name).suffix.lower()
+    fmt_spec = _EXIF_STRIP_FORMATS.get(ext_lower)
+    if fmt_spec is None:
+        return raw_bytes
+    pil_format, save_kwargs = fmt_spec
+    with Image.open(io.BytesIO(raw_bytes)) as src_img:
+        transposed = ImageOps.exif_transpose(src_img)
+        if pil_format == "JPEG" and transposed.mode not in ("RGB", "L"):
+            transposed = transposed.convert("RGB")
+        clean_img = transposed.copy()
+        clean_img.info.clear()
+        buf = io.BytesIO()
+        clean_img.save(buf, format=pil_format, **save_kwargs)
+        return buf.getvalue()
+
+
+def validate_media_upload(safe_name: str, raw_bytes: bytes) -> None:
     """Enforce extension allowlist and verify magic bytes/structure to block stored XSS and mislabeled files."""
     ext = Path(safe_name).suffix.lower()
     if ext in FORBIDDEN_ACTIVE_EXTENSIONS or ext not in ALLOWED_MEDIA_EXTENSIONS:
@@ -302,12 +328,19 @@ class MediaService:
         keep_unused: bool | None = None,
         assoc_entity: str = "",
         assoc_uuid: str = "",
+        strip_exif: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Validate extension/magic bytes, dedup by (SHA-256, domain), store under assets/<domain>/, and register."""
         clean_domain = normalize_media_domain(domain)
         clean_role = normalize_media_role(role)
         safe_name = _safe_filename(original_name)
-        _validate_media_upload(safe_name, raw_bytes)
+        validate_media_upload(safe_name, raw_bytes)
+        should_strip = strip_exif
+        if should_strip is None:
+            cfg_val = str(self.crud.get_site_config_map().get("strip_exif_on_upload", "false") or "").strip().lower()
+            should_strip = cfg_val in ("1", "true", "yes", "on")
+        if should_strip:
+            raw_bytes = strip_raster_exif_bytes(safe_name, raw_bytes)
         media_type = classify_media_type(safe_name, raw_bytes)
         retain_flag = (clean_domain in RETAINED_DOMAINS) if keep_unused is None else bool(keep_unused)
 
@@ -549,7 +582,7 @@ class MediaService:
         ext = Path(safe_name).suffix.lower()
         if ext not in ALLOWED_RASTER_EXTENSIONS or ext == ".avif":
             raise ValueError("Favicon must be a PNG, ICO, WebP, JPG, or GIF image.")
-        _validate_media_upload(safe_name, raw_bytes)
+        validate_media_upload(safe_name, raw_bytes)
 
         branding_dir = self.paths.branding_assets_dir
         branding_dir.mkdir(parents=True, exist_ok=True)

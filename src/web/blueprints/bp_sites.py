@@ -29,7 +29,7 @@ bp_sites = Blueprint("bp_sites", __name__)
 
 def _safe_next_url(raw_next: str, fallback: str = "/sites") -> str:
     cleaned = str(raw_next or "").strip()
-    if not cleaned or "\\" in cleaned or any(ord(ch) < 32 for ch in cleaned):
+    if not cleaned or "\\" in cleaned or any(ord(char) < 32 for char in cleaned):
         return fallback
     if not cleaned.startswith("/") or cleaned.startswith("//"):
         return fallback

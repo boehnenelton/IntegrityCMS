@@ -102,7 +102,7 @@ def widgets_index() -> Any:
     for slot_key, slot_meta in PAGE_WIDGET_SLOTS.items():
         slot_state = slots_cfg[slot_key]
         choices: List[Tuple[str, str]] = [("none", "Disabled / None")] + [
-            (w_key, w_spec["label"]) for w_key, w_spec in widgets_for_page_slot(slot_key)
+            (widget_key, widget_spec["label"]) for widget_key, widget_spec in widgets_for_page_slot(slot_key)
         ]
         checked = " checked" if slot_state["enabled"] else ""
         select_html = _render_select(f"slot_{slot_key}_widget", choices, slot_state["widget_key"])

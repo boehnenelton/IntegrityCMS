@@ -344,7 +344,8 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         ):
             err_resp = self._post("/publish/preview/open", {})
             self.assertEqual(err_resp.status_code, 302)
-            self.assertIn("level=err", err_resp.headers.get("Location", ""))
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
 
     def test_theme_bundle_default_folder_and_custom_pack_redirection(self) -> None:

@@ -12,7 +12,7 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.domain.dom_bulletins import BULLETIN_PAGE_SIZE, render_bulletin_home_component
-from src.domain.dom_projects import parse_project_meta, render_github_repo_widget, render_project_bulletin_feed
+from src.domain.dom_projects import is_project_published, parse_project_meta, render_github_repo_widget, render_project_bulletin_feed
 from src.domain.dom_routes import editorial_page_route
 from src.infra.inf_time import effective_page_timestamp, format_pacific_date, format_pacific_display_date, format_pacific_display_timestamp
 from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_html, sanitize_slug, sanitize_url
@@ -270,6 +270,8 @@ def _find_project_by_slug(build_ctx: Any, project_slug: str) -> Optional[Dict[st
     if not wanted:
         return None
     for proj in (getattr(build_ctx, "projects_by_uuid", {}) or {}).values():
+        if not is_project_published(proj):
+            continue
         if build_ctx.project_slug(proj["record_uuid"]) == wanted:
             return proj
     return None
@@ -284,13 +286,24 @@ def _render_project_bulletin_feed(
     project_slug = (params.get("project_slug") or "").strip()
     limit = max(1, min(20, safe_int(params.get("limit"), 10)))
     target_proj = _find_project_by_slug(build_ctx, project_slug) if project_slug else None
-    if target_proj:
-        matched = [row for row in published_pages if row.get("page_project_uuid_fk") == target_proj["record_uuid"]]
-        default_heading = f"{target_proj.get('project_title') or 'Project'} Updates"
-        archive_href = f"projects/{build_ctx.project_slug(target_proj['record_uuid'])}/index.html"
-        archive_label = "Project Hub"
+    if project_slug:
+        if target_proj:
+            matched = [row for row in published_pages if row.get("page_project_uuid_fk") == target_proj["record_uuid"]]
+            default_heading = f"{target_proj.get('project_title') or 'Project'} Updates"
+            archive_href = f"projects/{build_ctx.project_slug(target_proj['record_uuid'])}/index.html"
+            archive_label = "Project Hub"
+        else:
+            matched = []
+            default_heading = "Project Updates"
+            archive_href = "projects/index.html"
+            archive_label = "All Projects"
     else:
-        matched = [row for row in published_pages if row.get("page_project_uuid_fk")]
+        published_proj_uuids = {
+            uuid_key
+            for uuid_key, proj_rec in (getattr(build_ctx, "projects_by_uuid", {}) or {}).items()
+            if is_project_published(proj_rec)
+        }
+        matched = [row for row in published_pages if row.get("page_project_uuid_fk") in published_proj_uuids]
         default_heading = "Project Updates"
         archive_href = "projects/index.html"
         archive_label = "All Projects"
@@ -329,6 +342,57 @@ def _render_github_repo_widget(
     if not widget_html:
         return "", []
     return f'<div data-home-slot="{escape_user_text(slot_id, quote=True)}">{widget_html}</div>', []
+
+
+def _render_featured_projects(
+    slot_id: str,
+    params: Dict[str, str],
+    build_ctx: Any,
+    _published_pages: List[Dict[str, Any]],
+) -> Tuple[str, List[str]]:
+    heading = escape_user_text((params.get("heading") or "Featured Projects").strip())
+    max_items = max(1, min(12, safe_int(params.get("max_items"), 4)))
+    published_projects = [
+        proj
+        for proj in (getattr(build_ctx, "projects_by_uuid", {}) or {}).values()
+        if is_project_published(proj)
+    ]
+    published_projects.sort(
+        key=lambda item: (
+            str(item.get("project_created_at") or ""),
+            (item.get("project_title") or "").lower(),
+        ),
+        reverse=True,
+    )
+    cards: List[str] = []
+    for proj in published_projects[:max_items]:
+        proj_slug = build_ctx.project_slug(proj["record_uuid"])
+        proj_href = escape_user_text(f"projects/{proj_slug}/index.html", quote=True)
+        proj_title = escape_user_text(proj.get("project_title") or "Untitled Project")
+        proj_sub = escape_user_text(proj.get("project_sub") or "")
+        era = escape_user_text(proj.get("project_era") or "")
+        era_html = f'<span class="becss-badge">Era {era}</span> ' if era else ""
+        sub_html = f'<p class="becss-home-cta__body">{proj_sub}</p>' if proj_sub else ""
+        cards.append(
+            '<li class="becss-home-news-rail__item">'
+            f'{era_html}<a class="becss-home-news-rail__link" href="{proj_href}">{proj_title}</a>'
+            f"{sub_html}"
+            "</li>"
+        )
+    list_block = (
+        f'<ul class="becss-home-news-rail__list">{"".join(cards)}</ul>'
+        if cards
+        else '<p class="becss-home-cta__body">No published projects yet.</p>'
+    )
+    markup = (
+        f'<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        '<span class="becss-badge">PROJECTS</span>'
+        f'<h2 class="becss-home-cta__title">{heading}</h2>'
+        f"{list_block}"
+        '<div class="becss-home-cta__actions"><a class="becss-home-cta__link" href="projects/index.html">All Projects &rarr;</a></div>'
+        "</article>"
+    )
+    return markup, []
 
 
 def _render_none(
@@ -423,13 +487,23 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
         ],
         "renderer": _render_custom_html_card,
     },
+    "featured_projects": {
+        "label": "Featured Projects Grid (8x3 / 4x4)",
+        "description": "Showcase list of published projects with direct links to each project hub.",
+        "compatible_slots": ("8x3", "4x4"),
+        "params": [
+            {"name": "heading", "label": "Widget Heading", "type": "text", "default": "Featured Projects"},
+            {"name": "max_items", "label": "Max Projects (1-12)", "type": "number", "default": "4"},
+        ],
+        "renderer": _render_featured_projects,
+    },
     "project_bulletin_feed": {
         "label": "Project-Scoped Bulletin Feed (8x3 / 4x4)",
         "description": "Compact scrollable bulletin feed of editorial posts bound to a project (or all project-bound posts).",
         "compatible_slots": ("8x3", "4x4"),
         "params": [
             {"name": "heading", "label": "Widget Heading", "type": "text", "default": "Project Updates"},
-            {"name": "project_slug", "label": "Project Slug (blank = all projects)", "type": "text", "default": ""},
+            {"name": "project_slug", "label": "Project (blank = all projects)", "type": "project_select", "default": ""},
             {"name": "limit", "label": "Max Posts (1-20)", "type": "number", "default": "10"},
         ],
         "renderer": _render_project_bulletin_feed,
@@ -440,7 +514,7 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
         "compatible_slots": ("4x4", "8x3"),
         "params": [
             {"name": "heading", "label": "Heading (Optional)", "type": "text", "default": ""},
-            {"name": "project_slug", "label": "Project Slug (Optional)", "type": "text", "default": ""},
+            {"name": "project_slug", "label": "Project (Optional)", "type": "project_select", "default": ""},
             {"name": "repo_url", "label": "GitHub Repo URL (Optional override)", "type": "text", "default": ""},
         ],
         "renderer": _render_github_repo_widget,

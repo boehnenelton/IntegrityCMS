@@ -216,7 +216,8 @@ class TestV468AuditHardening(unittest.TestCase):
         resp = client.post("/system/config", data={"base_url": 'https://x.com/"><script>'},
                            headers={"Origin": "http://localhost", "X-CSRF-Token": tok})
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("err", resp.headers["Location"])
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
 
 if __name__ == "__main__":

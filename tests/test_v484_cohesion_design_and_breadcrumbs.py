@@ -52,7 +52,9 @@ class TestV484CohesionDesignAndBreadcrumbs(unittest.TestCase):
             self.assertIn('<a class="nav-link is-active" href="/nav" aria-current="page">Navigation &amp; Ads</a>', html_text)
 
         for path in ("/apps-admin", "/blueprints", "/blueprints/custom/new", "/videos", "/videos/playlists"):
-            res = self.client.get(f"{path}?msg=Cohesion+Check+OK&level=info")
+            with self.client.session_transaction() as sess:
+                sess["_cms_flash"] = {"msg": "Cohesion Check OK", "level": "info"}
+            res = self.client.get(path)
             self.assertEqual(res.status_code, 200)
             self.assertIn("Cohesion Check OK", res.get_data(as_text=True))
 

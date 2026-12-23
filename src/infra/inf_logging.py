@@ -1,8 +1,9 @@
 # Domains: [global, python, data_bejson, branding, libraries_105]
 """
-Tier 2 Infrastructure: Structured Application Logging & Secret Redaction (LOG-01 / LOG-06).
+Tier 2 Infrastructure: Structured Application Logging & Secret Redaction (LOG-01 / LOG-06 / OBS-01 / OBS-08).
 Configures a rotating file sink under per-slot tmp/integrity_cms.log plus stderr output,
-with idempotent setup across repeated create_app() invocations.
+with UTC timestamps (time.gmtime), contextvars-backed req_id/slot correlation, and
+idempotent setup across repeated create_app() invocations.
 Zero Flask imports permitted in this module.
 """
 
@@ -10,6 +11,8 @@ from __future__ import annotations
 
 import logging
 import os
+import time
+from contextvars import ContextVar, Token
 from logging.handlers import RotatingFileHandler
 from typing import Optional
 
@@ -17,9 +20,36 @@ from src.infra.inf_paths import CMSPaths
 
 DEFAULT_LOG_MAX_BYTES = 2 * 1024 * 1024
 DEFAULT_LOG_BACKUP_COUNT = 3
-LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
+LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] req=%(req_id)s slot=%(slot)s %(message)s"
 LOG_DATEFMT = "%Y-%m-%dT%H:%M:%SZ"
 _HANDLER_MARKER = "_integrity_cms_handler"
+_FILTER_MARKER = "_integrity_cms_context_filter"
+
+_LOG_REQ_ID: ContextVar[str] = ContextVar("integrity_cms_req_id", default="-")
+_LOG_SLOT: ContextVar[str] = ContextVar("integrity_cms_slot", default="-")
+
+
+class _ContextFilter(logging.Filter):
+    """Inject active request ID and site slot into every log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.req_id = _LOG_REQ_ID.get()
+        record.slot = _LOG_SLOT.get()
+        return True
+
+
+def set_log_context(req_id: str = "-", slot: str = "-") -> tuple[Token[str], Token[str]]:
+    """Bind request ID and site slot to the active execution context for structured logs."""
+    return (_LOG_REQ_ID.set(req_id or "-"), _LOG_SLOT.set(slot or "-"))
+
+
+def reset_log_context(tokens: Optional[tuple[Token[str], Token[str]]]) -> None:
+    """Restore previous logging contextvar bindings."""
+    if not tokens:
+        return
+    req_token, slot_token = tokens
+    _LOG_REQ_ID.reset(req_token)
+    _LOG_SLOT.reset(slot_token)
 
 
 def redact_secret(text: str, secret: Optional[str]) -> str:
@@ -34,6 +64,20 @@ def _close_handler_quietly(handler: logging.Handler) -> None:
         handler.close()
     except OSError:
         pass
+
+
+def _build_utc_formatter() -> logging.Formatter:
+    formatter = logging.Formatter(LOG_FORMAT, datefmt=LOG_DATEFMT)
+    formatter.converter = time.gmtime
+    return formatter
+
+
+def _ensure_context_filter(target: logging.Logger | logging.Handler) -> None:
+    has_filter = any(getattr(flt, _FILTER_MARKER, False) for flt in target.filters)
+    if not has_filter:
+        ctx_filter = _ContextFilter()
+        setattr(ctx_filter, _FILTER_MARKER, True)
+        target.addFilter(ctx_filter)
 
 
 def configure_logging(
@@ -51,7 +95,9 @@ def configure_logging(
 
     pkg_logger = logging.getLogger("src")
     pkg_logger.setLevel(numeric_level)
-    formatter = logging.Formatter(LOG_FORMAT, datefmt=LOG_DATEFMT)
+    pkg_logger.propagate = False
+    _ensure_context_filter(pkg_logger)
+    formatter = _build_utc_formatter()
 
     has_stream = any(
         getattr(handler, _HANDLER_MARKER, "") == "stream"
@@ -61,6 +107,7 @@ def configure_logging(
         stream_handler = logging.StreamHandler()
         stream_handler.setLevel(numeric_level)
         stream_handler.setFormatter(formatter)
+        _ensure_context_filter(stream_handler)
         setattr(stream_handler, _HANDLER_MARKER, "stream")
         pkg_logger.addHandler(stream_handler)
 
@@ -88,6 +135,7 @@ def configure_logging(
         )
         file_handler.setLevel(numeric_level)
         file_handler.setFormatter(formatter)
+        _ensure_context_filter(file_handler)
         setattr(file_handler, _HANDLER_MARKER, "file")
         pkg_logger.addHandler(file_handler)
 

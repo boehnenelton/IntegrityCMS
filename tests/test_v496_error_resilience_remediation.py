@@ -158,7 +158,7 @@ class TestV496ErrorResilienceRemediation(unittest.TestCase):
         csrf_tok = match.group(1)
 
         with mock.patch(
-            "src.web.blueprints.bp_docs.orchestrate_ebook_compilation",
+            "src.services.svc_documents.orchestrate_ebook_compilation",
             side_effect=RuntimeError("ebook boom"),
         ):
             resp = client.post("/docs-admin/ebook/build", data={"_csrf_token": csrf_tok})

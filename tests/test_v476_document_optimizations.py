@@ -132,7 +132,8 @@ class TestV476DocumentOptimizations(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(self_resp.status_code, 302)
-        self.assertIn("level=err", self_resp.headers.get("Location", ""))
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Create child referencing parent
         self.client.post(

@@ -11,11 +11,13 @@ import argparse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.domain.dom_projects import VALID_PROJECT_STATUSES, normalize_project_status
 from src.domain.dom_security import sanitize_slug, validate_template_name
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms
 from src.services.svc_media import MediaService
+from src.services.svc_projects import ProjectService
 from src.services.svc_documents import (
     ALLOWED_DOC_STATUSES,
     MAX_SINGLE_DOC_BYTES,
@@ -45,6 +47,19 @@ def _resolve_page(crud: EntityCRUDService, identifier: str) -> Optional[Dict[str
         return direct
     for row in crud.list_records("PageRecord"):
         if str(row.get("page_slug") or "") == needle:
+            return row
+    return None
+
+
+def _resolve_project(crud: EntityCRUDService, identifier: str) -> Optional[Dict[str, Any]]:
+    needle = (identifier or "").strip()
+    if not needle:
+        return None
+    direct = crud.get_record("ProjectShowcase", needle)
+    if direct is not None:
+        return direct
+    for row in crud.list_records("ProjectShowcase"):
+        if str(row.get("project_slug") or "") == needle:
             return row
     return None
 
@@ -106,6 +121,14 @@ def _pages_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
     template_key = validate_template_name(args.template or "scaffold_content_page.html")
     body_md = _read_body_argument(args) or ""
 
+    project_fk: Optional[str] = None
+    raw_project = (getattr(args, "project", None) or "").strip()
+    if raw_project:
+        proj_rec = _resolve_project(crud, raw_project)
+        if proj_rec is None:
+            return 1, {"ok": False, "error": f"Project not found: {raw_project!r}"}
+        project_fk = proj_rec["record_uuid"]
+
     with crud.db.write_lock():
         slug = _unique_slug(crud, page_type, args.slug or title)
         created = crud.create_record(
@@ -118,7 +141,7 @@ def _pages_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
                 "page_author_uuid_fk": None,
                 "page_featured_asset_fk": None,
                 "page_og_asset_fk": None,
-                "page_project_uuid_fk": None,
+                "page_project_uuid_fk": project_fk,
                 "page_template_key": template_key,
                 "page_excerpt": (args.excerpt or "").strip(),
                 "page_topical_links_json": "[]",
@@ -143,6 +166,16 @@ def _pages_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
         updates["page_status"] = args.status
     if args.excerpt is not None:
         updates["page_excerpt"] = args.excerpt.strip()
+    raw_project = getattr(args, "project", None)
+    if raw_project is not None:
+        cleaned_project = raw_project.strip()
+        if not cleaned_project:
+            updates["page_project_uuid_fk"] = None
+        else:
+            proj_rec = _resolve_project(crud, cleaned_project)
+            if proj_rec is None:
+                return 1, {"ok": False, "error": f"Project not found: {cleaned_project!r}"}
+            updates["page_project_uuid_fk"] = proj_rec["record_uuid"]
     target_type = updates.get("page_type", record.get("page_type", "page"))
     if args.slug is not None:
         updates["page_slug"] = _unique_slug(crud, target_type, args.slug, exclude_uuid=record["record_uuid"])
@@ -365,7 +398,6 @@ def _docs_delete(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namesp
         return 1, {"ok": False, "error": f"Document not found: {args.identifier}"}
     old_asset_fk = record.get("doc_asset_fk")
     crud.delete_record("DocumentRecord", record["record_uuid"])
-    from src.services.svc_projects import ProjectService
     ProjectService(paths).detach_deleted_document(record["record_uuid"])
     cleanup_unused_doc_asset(paths, crud, old_asset_fk)
     return 0, {"ok": True, "deleted_uuid": record["record_uuid"], "doc_slug": record.get("doc_slug")}
@@ -389,4 +421,113 @@ def run_cli_docs(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[s
             return _docs_delete(paths, crud, args)
         return 1, {"ok": False, "error": f"Unknown docs action: {action}"}
     except ValueError as exc:
+        return 1, {"ok": False, "error": str(exc)}
+
+
+def _projects_list(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    rows = crud.list_records("ProjectShowcase")
+    status_filter = (getattr(args, "status", None) or "").strip().lower()
+    if status_filter:
+        rows = [row for row in rows if normalize_project_status(row.get("project_status") or "published") == status_filter]
+    query = (getattr(args, "search", None) or "").strip().lower()
+    if query:
+        rows = [
+            row
+            for row in rows
+            if query in str(row.get("project_title") or "").lower()
+            or query in str(row.get("project_slug") or "").lower()
+        ]
+    return 0, {"ok": True, "count": len(rows), "projects": rows}
+
+
+def _projects_get(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_project(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+    return 0, {"ok": True, "project": record}
+
+
+def _projects_create(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    title = (args.title or "").strip()
+    if not title:
+        return 1, {"ok": False, "error": "Project --title is required."}
+    status = (args.status or "published").strip().lower()
+    if status not in VALID_PROJECT_STATUSES:
+        return 1, {"ok": False, "error": f"Invalid project status: {status!r}"}
+    repo_url = (getattr(args, "repo", "") or "").strip()
+    bindings = {"project_repo": repo_url} if repo_url else None
+    created = ProjectService(paths).create_project(
+        title=title,
+        slug=(args.slug or "").strip(),
+        subtitle=(args.subtitle or "").strip(),
+        era=(args.era or "105").strip(),
+        tech_stack=(args.tech_stack or "").strip(),
+        github_url=repo_url,
+        demo_url=(args.demo or "").strip(),
+        overview_md=(args.overview or "").strip(),
+        bindings=bindings,
+        project_status=status,
+    )
+    return 0, {"ok": True, "project": created}
+
+
+def _pick_str(override_val: Optional[str], existing_val: Any, default: str = "") -> str:
+    return override_val if override_val is not None else str(existing_val or default)
+
+
+def _projects_update(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_project(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+    status = args.status.strip().lower() if args.status is not None else None
+    if status is not None and status not in VALID_PROJECT_STATUSES:
+        return 1, {"ok": False, "error": f"Invalid project status: {status!r}"}
+    repo_url = _pick_str(args.repo, record.get("project_github_url")).strip()
+    bindings = {"project_repo": repo_url} if args.repo is not None else None
+    updated = ProjectService(paths).update_project(
+        project_uuid=record["record_uuid"],
+        title=_pick_str(args.title, record.get("project_title")),
+        slug=_pick_str(args.slug, record.get("project_slug")),
+        subtitle=_pick_str(args.subtitle, record.get("project_sub")),
+        era=_pick_str(args.era, record.get("project_era"), "105"),
+        tech_stack=_pick_str(args.tech_stack, record.get("project_tech_stack")),
+        cat_uuid_fk=record.get("project_cat_uuid_fk"),
+        featured_asset_fk=record.get("project_featured_asset_fk"),
+        github_url=repo_url,
+        demo_url=_pick_str(args.demo, record.get("project_demo_url")),
+        overview_md=args.overview,
+        bindings=bindings,
+        project_status=status,
+    )
+    return 0, {"ok": True, "project": updated}
+
+
+def _projects_delete(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    if not args.confirm:
+        return 2, {"ok": False, "error": "Refusing to delete project without --confirm flag."}
+    record = _resolve_project(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+    ProjectService(paths).delete_project(record["record_uuid"])
+    return 0, {"ok": True, "deleted_uuid": record["record_uuid"], "slug": record.get("project_slug", "")}
+
+
+def run_cli_projects(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Dispatch headless `cms_cli.py projects <action>` commands."""
+    _ensure_slot_bootstrapped(paths)
+    crud = EntityCRUDService(paths)
+    action = args.projects_action
+    try:
+        if action == "list":
+            return _projects_list(crud, args)
+        if action == "get":
+            return _projects_get(crud, args)
+        if action == "create":
+            return _projects_create(paths, args)
+        if action == "update":
+            return _projects_update(paths, crud, args)
+        if action == "delete":
+            return _projects_delete(paths, crud, args)
+        return 1, {"ok": False, "error": f"Unknown projects action: {action}"}
+    except (OSError, ValueError) as exc:
         return 1, {"ok": False, "error": str(exc)}

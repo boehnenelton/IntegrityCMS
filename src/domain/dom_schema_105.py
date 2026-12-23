@@ -216,6 +216,7 @@ def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]
                 _field_descriptor("ProjectShowcase", "project_demo_url", "string"),
                 _field_descriptor("ProjectShowcase", "project_spec_meta_json", "string"),
                 _field_descriptor("ProjectShowcase", "project_created_at", "string"),
+            _field_descriptor("ProjectShowcase", "project_status", "string"),
             ],
         ),
     ]
@@ -236,6 +237,7 @@ def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]
                 _field_descriptor("BulletinRecord", "bulletin_status", "string"),
                 _field_descriptor("BulletinRecord", "bulletin_created_at", "string"),
                 _field_descriptor("BulletinRecord", "bulletin_updated_at", "string"),
+            _field_descriptor("BulletinRecord", "bulletin_project_uuid_fk", "string", "ProjectShowcase", "null"),
             ],
         ),
         (
@@ -280,6 +282,7 @@ def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]
                 _field_descriptor("DocumentRecord", "doc_summary", "string"),
                 _field_descriptor("DocumentRecord", "doc_status", "string"),
                 _field_descriptor("DocumentRecord", "doc_created_at", "string"),
+            _field_descriptor("DocumentRecord", "doc_project_uuid_fk", "string", "ProjectShowcase", "null"),
             ],
         ),
         (
@@ -346,13 +349,13 @@ def get_canonical_entities() -> List[Dict[str, Any]]:
     """Return the 16 canonical Format 105 entity definitions for site_master."""
     specs = _core_cms_entity_specs() + _archetype_entity_specs()
     entities: List[Dict[str, Any]] = []
-    for name, pk, desc, fields in specs:
+    for name, primary_key, desc, fields in specs:
         entities.append(
             {
                 "name": name,
                 "file_path": f"data/{name.lower()}.105.bejson",
                 "description": desc,
-                "primary_key": pk,
+                "primary_key": primary_key,
                 "schema_version": "1.0",
                 "format_version": "105",
                 "fields": fields,

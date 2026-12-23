@@ -176,7 +176,8 @@ class TestV479ProjectsRedTeamAudit(unittest.TestCase):
             headers={"Accept": "text/html"},
         )
         self.assertEqual(resp_html.status_code, 302)
-        self.assertIn("level=err", resp_html.headers.get("Location", ""))
+        with client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # JSON API submit returns 400 JSON
         resp_json = client.post(

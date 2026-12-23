@@ -7,12 +7,13 @@ Refuses non-loopback host binding unless ENV:INTEGRITY_CMS_ADMIN_TOKEN is config
 
 from __future__ import annotations
 
-# RELATIONAL_ID: 4a69d35c-8f74-41a9-8571-fc013d7df3d9
+# RELATIONAL_ID: 5fe2d852-932f-4f87-a525-434efed99ce0
 from src.infra.inf_version import get_project_version
 
 VERSION = get_project_version()
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -23,9 +24,10 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
-from src.infra.inf_web_shell import _resolve_admin_token
+from src.infra.inf_web_shell import resolve_admin_token
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+LOGGER = logging.getLogger("src.cms_run")
 
 
 def main() -> int:
@@ -36,32 +38,34 @@ def main() -> int:
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
 
-    if args.host not in _LOOPBACK_HOSTS:
-        if args.debug:
-            print(
-                "Refusing to run with --debug on a non-loopback host.",
-                file=sys.stderr,
-            )
-            return 2
-        resolver = SecretVaultResolver()
-        token = _resolve_admin_token(resolver)
-        if not token:
-            print(
-                "Refusing to bind non-loopback host without INTEGRITY_CMS_ADMIN_TOKEN configured.",
-                file=sys.stderr,
-            )
-            return 2
-
     from src.infra.inf_logging import configure_logging
-    from src.web.app import create_app
 
     base_paths = CMSPaths.from_root(args.root)
-    configure_logging(base_paths, level="DEBUG" if args.debug else None)
+    configure_logging(base_paths, level="DEBUG" if args.debug else None, enable_stream=False)
+
+    if args.host not in _LOOPBACK_HOSTS:
+        if args.debug:
+            msg = "Refusing to run with --debug on a non-loopback host."
+            LOGGER.error(msg)
+            print(msg, file=sys.stderr)
+            return 2
+        resolver = SecretVaultResolver()
+        token = resolve_admin_token(resolver)
+        if not token:
+            msg = "Refusing to bind non-loopback host without INTEGRITY_CMS_ADMIN_TOKEN configured."
+            LOGGER.error(msg)
+            print(msg, file=sys.stderr)
+            return 2
+
+    from src.web.app import create_app
+
+    configure_logging(base_paths, level="DEBUG" if args.debug else None, enable_stream=True)
     if args.host.strip().lower() in ("0.0.0.0", "::", "[::]") and not os.environ.get("INTEGRITY_CMS_TRUSTED_HOSTS"):
-        print(
-            "Notice: Binding wildcard host without INTEGRITY_CMS_TRUSTED_HOSTS; set INTEGRITY_CMS_TRUSTED_HOSTS=<lan-ip-or-host> for remote requests.",
-            file=sys.stderr,
+        notice = (
+            "Notice: Binding wildcard host without INTEGRITY_CMS_TRUSTED_HOSTS; "
+            "set INTEGRITY_CMS_TRUSTED_HOSTS=<lan-ip-or-host> for remote requests."
         )
+        LOGGER.warning(notice)
     app = create_app(base_paths, bind_host=args.host)
     app.run(host=args.host, port=args.port, debug=args.debug)
     return 0

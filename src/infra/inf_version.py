@@ -8,10 +8,12 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 
-FALLBACK_PROJECT_VERSION = 498
+LOGGER = logging.getLogger(__name__)
+FALLBACK_PROJECT_VERSION = 509
 
 
 @lru_cache(maxsize=1)
@@ -24,6 +26,6 @@ def get_project_version() -> int:
             raw_ver = payload.get("Project_Version")
             if isinstance(raw_ver, int) and raw_ver > 0:
                 return raw_ver
-        except (OSError, ValueError, TypeError):
-            pass
+        except (OSError, ValueError, TypeError) as exc:
+            LOGGER.warning("Falling back to default project version %d: %s", FALLBACK_PROJECT_VERSION, type(exc).__name__)
     return FALLBACK_PROJECT_VERSION

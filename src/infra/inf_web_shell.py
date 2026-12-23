@@ -9,6 +9,7 @@ This is the ONLY module below Tier 5 permitted to import Flask.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import html
@@ -34,7 +35,7 @@ _ADMIN_CSP = (
 
 def _log_safe(value: Any, limit: int = 200) -> str:
     """Neutralize CR/LF and control characters in attacker-influenced values before logging (log forging)."""
-    cleaned = "".join(ch if ch.isprintable() else (" " if ch in "\r\n\t" else "?") for ch in str(value))
+    cleaned = "".join(char if char.isprintable() else (" " if char in "\r\n\t" else "?") for char in str(value))
     return cleaned[:limit]
 
 
@@ -67,6 +68,7 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
             ("/home-editor", "Home Page Editor"),
             ("/widgets", "Widgets"),
             ("/media", "Media Library"),
+            ("/media/files", "File Browser"),
             ("/nav", "Navigation & Ads"),
             ("/system", "System & Reset"),
         ),
@@ -143,7 +145,63 @@ def csrf_input() -> str:
     return f'<input type="hidden" name="_csrf_token" value="{html.escape(get_csrf_token(), quote=True)}">'
 
 
-def _resolve_admin_token(resolver: SecretVaultResolver) -> str:
+def set_session_flash(message_text: str, flash_level: str = "info") -> None:
+    """Store a bounded, sanitized flash message in the signed Flask session cookie."""
+    try:
+        from flask import session
+
+        safe_level = _FLASH_LEVEL_ALIASES.get(str(flash_level).strip().lower(), "info")
+        session["_cms_flash"] = {
+            "msg": _log_safe(message_text, _FLASH_MAX_CHARS),
+            "level": safe_level,
+        }
+    except (ImportError, RuntimeError):
+        return
+
+
+def pop_session_flash() -> Tuple[str, str]:
+    """Pop and return (message, level) from the signed Flask session, or ('', 'info')."""
+    try:
+        from flask import session
+
+        payload = session.pop("_cms_flash", None)
+        if isinstance(payload, dict) and payload.get("msg"):
+            safe_level = _FLASH_LEVEL_ALIASES.get(str(payload.get("level", "info")).strip().lower(), "info")
+            return str(payload.get("msg", "")), safe_level
+    except (ImportError, RuntimeError):
+        pass
+    return "", "info"
+
+
+def _compute_session_auth_sig(expected_token: str) -> str:
+    """Derive an HMAC-SHA256 session marker bound to the active admin token."""
+    return hmac.new(expected_token.encode("utf-8"), b"integrity-cms-session-v1", hashlib.sha256).hexdigest()
+
+
+def is_session_authenticated(session_obj: Any, expected_token: str) -> bool:
+    """Verify whether the current Flask session carries a valid signed admin login marker."""
+    if not expected_token:
+        return False
+    stored = str(session_obj.get("_cms_admin_auth_sig", "") or "")
+    if not stored:
+        return False
+    return hmac.compare_digest(stored, _compute_session_auth_sig(expected_token))
+
+
+def mark_session_authenticated(session_obj: Any, expected_token: str) -> None:
+    """Establish an authenticated admin browser session and rotate the CSRF token."""
+    session_obj["_cms_admin_auth_sig"] = _compute_session_auth_sig(expected_token)
+    session_obj["_cms_csrf_token"] = secrets.token_hex(32)
+    session_obj.permanent = False
+
+
+def clear_session_authentication(session_obj: Any) -> None:
+    """Clear admin browser authentication state and rotate the CSRF token."""
+    session_obj.pop("_cms_admin_auth_sig", None)
+    session_obj["_cms_csrf_token"] = secrets.token_hex(32)
+
+
+def resolve_admin_token(resolver: SecretVaultResolver) -> str:
     """Resolve IntegrityCMS admin token."""
     return resolver.resolve_pointer("ENV:INTEGRITY_CMS_ADMIN_TOKEN") or ""
 
@@ -274,25 +332,35 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
     rate_limiter = AuthRateLimiter()
     app.extensions["cms_auth_rate_limiter"] = rate_limiter
 
+    def _check_admin_authentication(expected_token: str) -> bool:
+        from flask import redirect
+        from urllib.parse import urlencode
+
+        if request.path in ("/login", "/logout", "/favicon.ico") or request.path.startswith("/admin-assets/"):
+            return False
+        if is_session_authenticated(session, expected_token):
+            return False
+        client_ip = str(request.remote_addr or "unknown")
+        if rate_limiter.is_limited(client_ip):
+            LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
+            abort(429)
+        if _verify_admin_token_header(request, expected_token):
+            rate_limiter.clear_failures(client_ip)
+            return True
+        if request.method == "GET" and "text/html" in request.headers.get("Accept", "").lower():
+            next_qs = urlencode({"next": request.full_path.rstrip("?")})
+            abort(redirect(f"/login?{next_qs}"))
+        rate_limiter.record_failure(client_ip)
+        LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
+        abort(401)
+
     @app.before_request
     def _cms_security_guard():
         if not _is_trusted_host(app, request.host):
             LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", _log_safe(request.host), request.remote_addr or "unknown", _log_safe(request.path))
             abort(400)
-        expected_token = _resolve_admin_token(resolver)
-        token_authenticated = False
-        if expected_token:
-            client_ip = str(request.remote_addr or "unknown")
-            if rate_limiter.is_limited(client_ip):
-                LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
-                abort(429)
-            if not _verify_admin_token_header(request, expected_token):
-                rate_limiter.record_failure(client_ip)
-                LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
-                abort(401)
-            rate_limiter.clear_failures(client_ip)
-            token_authenticated = True
-
+        expected_token = resolve_admin_token(resolver)
+        token_authenticated = _check_admin_authentication(expected_token) if expected_token else False
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if not _verify_csrf_request(request, session, token_authenticated):
                 LOGGER.warning("CSRF rejected ip=%s method=%s path=%s", request.remote_addr or "unknown", request.method, _log_safe(request.path))
@@ -375,12 +443,38 @@ def render_admin_shell(
     slot_key = html.escape(str(site_ctx.get("active_site_key", "internal1")))
     build_mode = html.escape(str(site_ctx.get("build_mode", "internal")).upper())
     nav_html = _build_nav_html(active_path, site_ctx, csrf_token)
-    safe_flash_level = _FLASH_LEVEL_ALIASES.get(str(flash_level).strip().lower(), "info")
+    session_msg, session_level = pop_session_flash()
+    effective_msg = session_msg
+    effective_level = session_level
+    if not effective_msg and flash_msg:
+        query_msg = ""
+        try:
+            from flask import request as active_req
+
+            query_msg = active_req.args.get("msg", "")
+        except (ImportError, RuntimeError):
+            query_msg = ""
+        if not query_msg or flash_msg != query_msg:
+            effective_msg = flash_msg
+            effective_level = flash_level
+    safe_flash_level = _FLASH_LEVEL_ALIASES.get(str(effective_level).strip().lower(), "info")
     flash_block = (
-        f'<div class="admin-flash flash-{safe_flash_level}">{html.escape(_log_safe(flash_msg, _FLASH_MAX_CHARS))}</div>'
-        if flash_msg
+        f'<div class="admin-flash flash-{safe_flash_level}">{html.escape(_log_safe(effective_msg, _FLASH_MAX_CHARS))}</div>'
+        if effective_msg
         else ""
     )
+    logout_block = ""
+    try:
+        from flask import session as active_session
+
+        if active_session.get("_cms_admin_auth_sig"):
+            logout_block = (
+                '<form class="icms-inline-form" method="post" action="/logout">'
+                f'<input type="hidden" name="_csrf_token" value="{csrf_token}">'
+                '<button class="btn" type="submit">Logout</button></form>'
+            )
+    except (ImportError, RuntimeError):
+        logout_block = ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -412,6 +506,7 @@ def render_admin_shell(
         <button class="btn btn-red" type="submit">Build</button>
       </form>
       <a class="btn" href="/publish">Publish</a>
+      {logout_block}
     </div>
   </header>
   <div id="icms-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
@@ -471,3 +566,49 @@ def render_scroll_table(headers: list[str], body_rows_html: str, empty_message: 
         f"<table><thead><tr>{header_cells}</tr></thead><tbody>{rows_content}</tbody></table>"
         "</div>"
     )
+
+
+def render_login_page(next_path: str = "/", token_configured: bool = True) -> str:
+    """Render the minimal BECSS admin login page for browser session authentication."""
+    csrf_token = html.escape(get_csrf_token(), quote=True)
+    flash_msg, flash_level = pop_session_flash()
+    safe_level = _FLASH_LEVEL_ALIASES.get(flash_level, "info")
+    flash_block = (
+        f'<div class="admin-flash flash-{safe_level}">{html.escape(_log_safe(flash_msg, _FLASH_MAX_CHARS))}</div>'
+        if flash_msg
+        else ""
+    )
+    if token_configured:
+        card_html = (
+            '<form method="post" action="/login">'
+            f'<input type="hidden" name="_csrf_token" value="{csrf_token}">'
+            f'<input type="hidden" name="next" value="{html.escape(next_path, quote=True)}">'
+            '<label for="icms-admin-token">Admin Token</label>'
+            '<input id="icms-admin-token" type="password" name="admin_token" autocomplete="current-password" required autofocus>'
+            '<button class="btn btn-red" type="submit">Sign In</button>'
+            "</form>"
+        )
+    else:
+        card_html = (
+            '<p class="muted">INTEGRITY_CMS_ADMIN_TOKEN is not configured; local loopback mode is open.</p>'
+            '<a class="btn btn-red" href="/">Continue to Dashboard</a>'
+        )
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In | IntegrityCMS</title>
+  <link rel="stylesheet" href="/admin-assets/admin.css">
+</head>
+<body>
+  <main class="main">
+    <div class="card">
+      <h1 class="page-heading">IntegrityCMS Sign In</h1>
+      {flash_block}
+      {card_html}
+    </div>
+  </main>
+</body>
+</html>
+"""

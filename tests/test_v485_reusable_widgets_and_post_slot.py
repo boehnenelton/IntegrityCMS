@@ -196,7 +196,8 @@ class TestV485ReusableWidgetsAndPostSlot(unittest.TestCase):
             },
         )
         self.assertEqual(bad.status_code, 302)
-        self.assertIn("level=err", bad.headers.get("Location", ""))
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Missing CSRF rejected with 403
         no_csrf = self.client.post("/widgets/slots/save", data={"slot_post_below_widget": "social_strip"})

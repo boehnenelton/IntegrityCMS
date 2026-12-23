@@ -250,17 +250,24 @@ class DB105Gateway:
         entries: List[tuple[str, int, int]] = []
         manifest_path = self.paths.manifest_path
         if manifest_path.exists():
-            st = manifest_path.stat()
-            entries.append((manifest_path.name, st.st_mtime_ns, st.st_size))
+            manifest_stat = manifest_path.stat()
+            entries.append((manifest_path.name, manifest_stat.st_mtime_ns, manifest_stat.st_size))
         data_dir = self.paths.site_master_data_dir
         if data_dir.is_dir():
+            stat_failures: List[str] = []
             for bejson_file in sorted(data_dir.glob("*.bejson")):
                 try:
-                    st = bejson_file.stat()
-                    entries.append((bejson_file.name, st.st_mtime_ns, st.st_size))
+                    file_stat = bejson_file.stat()
+                    entries.append((bejson_file.name, file_stat.st_mtime_ns, file_stat.st_size))
                 except OSError as exc:
-                    LOGGER.warning("Failed to stat BEJSON entity file %s: %s", bejson_file.name, exc)
+                    stat_failures.append(f"{bejson_file.name} ({type(exc).__name__})")
                     entries.append((bejson_file.name, -1, -1))
+            if stat_failures:
+                LOGGER.warning(
+                    "Failed to stat %d BEJSON entity file(s): %s",
+                    len(stat_failures),
+                    ", ".join(stat_failures[:5]),
+                )
         return tuple(entries)
 
     def deep_verify_cached(self) -> List[Dict[str, Any]]:
@@ -315,8 +322,8 @@ class DB105Gateway:
         file_sig: Optional[tuple[int, int]] = None
         if entity_file.is_file():
             try:
-                st = entity_file.stat()
-                file_sig = (st.st_mtime_ns, st.st_size)
+                file_stat = entity_file.stat()
+                file_sig = (file_stat.st_mtime_ns, file_stat.st_size)
             except OSError:
                 file_sig = None
         if file_sig is not None:

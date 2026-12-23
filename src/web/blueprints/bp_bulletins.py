@@ -44,10 +44,20 @@ def _ensure_unique_bulletin_slug(
     return f"{base_slug}-{counter}"
 
 
+def _validate_bulletin_project(crud_service: EntityCRUDService, raw_project_uuid: str) -> Optional[str]:
+    cleaned_proj = (raw_project_uuid or "").strip()
+    if not cleaned_proj:
+        return None
+    if crud_service.get_record("ProjectShowcase", cleaned_proj) is None:
+        raise ValueError("Selected project does not exist.")
+    return cleaned_proj
+
+
 def _render_bulletin_form(
     action_url: str,
     submit_label: str,
     record: Optional[Dict[str, Any]] = None,
+    projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     current = record or {}
     title_val = html.escape(current.get("bulletin_title") or "", quote=True)
@@ -58,6 +68,14 @@ def _render_bulletin_form(
         [(opt, opt.title()) for opt in BULLETIN_STATUS_OPTIONS],
         status_val,
     )
+    sorted_projects = sorted(
+        projects or [],
+        key=lambda item: (item.get("project_title") or item.get("project_slug") or "").lower(),
+    )
+    proj_opts = render_select_options(
+        [(proj["record_uuid"], proj.get("project_title") or proj["record_uuid"]) for proj in sorted_projects],
+        str(current.get("bulletin_project_uuid_fk") or ""),
+    )
     return (
         f'<form method="post" action="{html.escape(action_url, quote=True)}">'
         + csrf_input()
@@ -65,6 +83,7 @@ def _render_bulletin_form(
         f'<div class="icms-col"><label>Bulletin Title</label><input type="text" name="bulletin_title" maxlength="120" value="{title_val}" required></div>'
         f'<div class="icms-col--sm"><label>Status</label><select name="bulletin_status">{status_opts}</select></div>'
         f'<div class="icms-col--sm"><label>Slug (optional)</label><input type="text" name="bulletin_slug" value="{slug_val}" placeholder="auto-from-title"></div>'
+        f'<div class="icms-col--sm"><label>Linked Project (optional)</label><select name="bulletin_project_uuid_fk"><option value="">None</option>{proj_opts}</select></div>'
         "</div>"
         '<div class="icms-mt-12">'
         f'<label>Bulletin Text (max {BULLETIN_MAX_LEN} characters)</label>'
@@ -89,7 +108,7 @@ def bulletins_index() -> Any:
         '<div class="card"><h2>Post New Bulletin</h2>'
         f'<p class="muted icms-mb-12">Short news updates (up to {BULLETIN_MAX_LEN} characters). '
         "Latest 10 appear in the Main Page collapsible component; all bulletins appear on /bulletins/.</p>"
-        + _render_bulletin_form("/bulletins/new", "Publish Bulletin")
+        + _render_bulletin_form("/bulletins/new", "Publish Bulletin", projects=crud.list_records("ProjectShowcase"))
         + "</div>"
     )
     page_records, page_num, total_pages, total_items = paginate_items(
@@ -147,6 +166,10 @@ def bulletins_new() -> Any:
         return redirect_with_flash("/bulletins", f"Invalid bulletin status: {status!r}.", level="err")
     if not title or not body:
         return redirect_with_flash("/bulletins", "Bulletin title and text are required.", level="err")
+    try:
+        proj_uuid = _validate_bulletin_project(crud, request.form.get("bulletin_project_uuid_fk", ""))
+    except ValueError as exc:
+        return redirect_with_flash("/bulletins", str(exc), level="err")
     slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title)
     crud.create_record(
         "BulletinRecord",
@@ -155,6 +178,7 @@ def bulletins_new() -> Any:
             "bulletin_title": title,
             "bulletin_body": body,
             "bulletin_status": status,
+            "bulletin_project_uuid_fk": proj_uuid,
         },
     )
     return redirect_with_flash("/bulletins", f"Published bulletin '{title}'.")
@@ -176,6 +200,10 @@ def bulletins_edit(record_uuid: str) -> Any:
             return redirect_with_flash(f"/bulletins/edit/{record_uuid}", f"Invalid bulletin status: {status!r}.", level="err")
         if not title or not body:
             return redirect_with_flash(f"/bulletins/edit/{record_uuid}", "Title and text are required.", level="err")
+        try:
+            proj_uuid = _validate_bulletin_project(crud, request.form.get("bulletin_project_uuid_fk", ""))
+        except ValueError as exc:
+            return redirect_with_flash(f"/bulletins/edit/{record_uuid}", str(exc), level="err")
         slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title, exclude_uuid=record_uuid)
         crud.update_record(
             "BulletinRecord",
@@ -185,13 +213,14 @@ def bulletins_edit(record_uuid: str) -> Any:
                 "bulletin_title": title,
                 "bulletin_body": body,
                 "bulletin_status": status,
+                "bulletin_project_uuid_fk": proj_uuid,
             },
         )
         return redirect_with_flash("/bulletins", f"Updated bulletin '{title}'.")
 
     body_html = (
         '<div class="card"><h2>Edit Bulletin</h2>'
-        + _render_bulletin_form(f"/bulletins/edit/{record_uuid}", "Save Bulletin", record=record)
+        + _render_bulletin_form(f"/bulletins/edit/{record_uuid}", "Save Bulletin", record=record, projects=crud.list_records("ProjectShowcase"))
         + '<p class="icms-mt-12"><a class="btn" href="/bulletins">&larr; Back to Bulletins</a></p>'
         + "</div>"
     )

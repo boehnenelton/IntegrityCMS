@@ -1,4 +1,100 @@
-- **Domains**: `[global, document, data_bejson, branding, libraries_105]`
+## V509 / PKG177 - Hostile Audit Hygiene Remediation (2026-12-22)
+
+- **Versioned_UUID:** `03e96a43-4b88-4ab8-bcfd-2a04d0035925`
+- **Lifecycle Cleanup (`src/services/svc_lifecycle.py`):** Removed redundant no-op self-assignment `RESET_BACKUP_DIRNAME = RESET_BACKUP_DIRNAME` left over from V507.
+- **CLI Stderr Deduplication (`cms_run.py`):** Removed duplicate `print(notice, file=sys.stderr)` after `LOGGER.warning(notice)` when `configure_logging(..., enable_stream=True)` is active.
+- **Error Log Correlation Deduplication (`src/web/app.py`):** Removed redundant inline `req_id=%s slot=%s` placeholders from `_log_error()` and `_handle_unexpected_error()` now that `inf_logging._ContextFilter` injects `req=<id> slot=<slot>` automatically.
+- **README Architecture Parity (`README.md`):** Updated live module and route counts (`14 dom_*.py modules`, `7 app-level endpoints`, `105 total routes`).
+- **Regression Gate:** Added `tests/test_v509_hostile_audit_fixes.py` (`69` unittest modules / `338` discovered tests).
+
+## V508 / PKG176 - Self-Describing Variable Name Remediation (Categories A-D) (2026-12-21)
+
+- **Versioned_UUID:** `e052f49b-d9b1-4d1f-8d3f-93a645c3f367`
+- **Category A (`cms_cli.py`):** Renamed all 13 two-character subparser variables (`pl`, `pg`, `pc`, `pu`, `pd`, `ml`, `mu`, `md`, `dl`, `dg`, `di`, `dk`, `dd`) and 9 single-letter-prefixed subparser variables (`p_build`, `p_prev`, `p_dep`, `p_rst`, `p_lint`, `p_pages`, `p_media`, `p_docs`, `p_projects`) to full descriptive `*_parser` names.
+- **Category B (`resources/scripts/becss-site.js`):** Replaced non-index single-letter JS variables (`q`, `k`, `b`, `p`, `t`) with `queryText`, `buttonIdx`, `barIdx`, `panelIdx`, and `tabIdx`.
+- **Category C (`src/`):** Replaced cryptic 2-character locals (`ch` -> `char`, `st` -> `manifest_stat`/`file_stat`, `pk` -> `primary_key`, `fd` -> `file_descriptor`, `fp` -> `response_stream`).
+- **Category D (`src/`):** Replaced single-letter-prefixed locals (`b_title`/`b_body`/`b_date`, `b_key`/`b_val`, `p_item`, `d_dir`/`b_dir`, `w_key`/`w_spec`) with full domain nouns.
+- **Regression Gate:** Added `tests/test_v508_descriptive_var_names.py` (`68` unittest modules / `334` discovered tests).
+
+## V507 / PKG175 - Cohesion Audit & Top-3 Weakest Parts Remediation (COH-01..COH-03) (2026-12-21)
+
+- **Versioned_UUID:** `f0ce5aad-ab5d-4834-9c87-89b1818d2858`
+- **COH-01 (God-Module Decomposition):** Extracted `BuildContext`/`TAXONOMY_SKELETONS`/shared render helpers into `src/domain/dom_render_context.py` and isolated the 604-line `PortfolioRenderer` into `src/domain/dom_portfolio_renderer.py` (re-exported via `src/domain/dom_strategy_renderers.py` `__all__` for 100% backward compatibility), reducing `dom_strategy_renderers.py` from `1,389` lines to `671` lines with zero circular imports.
+- **COH-02 (Zero Private Cross-Module Imports):** Promoted 7 cross-module private (`_`) helpers to public contracts (`RESET_BACKUP_DIRNAME`, `stash_for_reset`, `restore_from_stash`, `prune_reset_backups` in `svc_lifecycle.py`; `validate_media_upload` in `svc_media.py`; `safe_local_redirect_target` in `ui_components.py`; `resolve_admin_token` in `inf_web_shell.py`) and updated all production callers (`svc_snapshot.py`, `svc_projects.py`, `app.py`, `cms_run.py`).
+- **COH-03 (Tier 5 -> Tier 1 Bypass Removal & CC Headroom):** Moved E-Book staging/compilation orchestration (`compile_ebook_for_slot`) into Tier 4 `src/services/svc_documents.py` and MTV catalog lookup (`list_mtv_archetypes`) into Tier 4 `src/services/svc_lifecycle.py`, eliminating all direct `src.lib` / `lib_bejson_*` imports from Tier 5 blueprints; refactored `svc_import.py:batch_import_html_pages` (CC `20` -> `7`) and `bp_editorial.py:_filter_page_records` (CC `19` -> `6`).
+- **Regression Suite:** Added `tests/test_v507_cohesion_remediation.py` enforcing all 3 architectural invariants (`67` unittest modules / `331` discovered tests).
+
+## V506 / PKG174 - Audit #13 Logging, Observability & Diagnostics Remediation (OBS-01..OBS-08) (2026-12-21)
+
+- **Versioned_UUID:** `29562db9-a224-4150-8070-97e2f79a690a`
+- **OBS-01 & OBS-08 (`src/infra/inf_logging.py`):** Switched log formatter converter to `time.gmtime` so `Z` timestamps are genuine UTC, added `contextvars`-backed `req_id` and `slot` log correlation (`set_log_context()` / `reset_log_context()` / `_ContextFilter`), and set `pkg_logger.propagate = False`.
+- **OBS-02 (`src/web/app.py`):** Added `GET /ready` operational readiness probe checking active slot manifest readability, `tmp/` writability, recovery mode, and active operation lock state (HTTP `200` when ready, `503` when degraded), while preserving `GET /health`.
+- **OBS-03 (`src/web/app.py`):** Added per-request `X-Response-Time-Ms` latency headers, request-scoped `req_id`/`slot` log context binding, and structured warning/error access logs for slow (`>= 500ms`) and 4xx/5xx non-static responses.
+- **OBS-04 (`src/services/svc_site_builder.py`):** Added structured `LOGGER.info` build start/completion telemetry (`slot`, `ok`, `duration_ms`, `pages`, `pruned`) and `LOGGER.warning` Stage 1 / Stage 8 abort telemetry.
+- **OBS-05 & OBS-07 (`src/services/svc_file_picker.py`, `src/infra/inf_db_105.py`):** Aggregated forbidden picker root skips into a single `LOGGER.debug` summary, aggregated entity stat failures into one summary `LOGGER.warning`, and sanitized `_scan_directory_entries()` `OSError` logs to exception class + `errno` without raw absolute server paths.
+- **OBS-06 (`cms_run.py`, `cms_cli.py`):** Logged startup bind refusals and wildcard notices to the structured logger alongside stderr in `cms_run.py` and initialized file logging (`enable_stream=False`) with `cli:<command>` context in `cms_cli.py`.
+- **OBS-08 (`src/infra/inf_version.py`, `src/web/app.py`, `src/services/svc_site_registry.py`):** Added diagnostic logs on version manifest fallback, local IP probe failures, and slot manifest stat failures.
+- **Regression Suite:** Added `tests/test_v506_observability_diagnostics.py` and registered `/ready` in `tests/test_phase4_admin_app.py` (`66` unittest modules / `327` discovered tests).
+
+## V505 / PKG173 - Editable Video Embed Host Allowlist (2026-12-21)
+
+- **Versioned_UUID:** `1d9297a0-dec4-484f-8b4a-05d4bec189ff`
+- **Expanded Built-In Video Hosts (`src/domain/dom_security.py`):** Added `rumble.com`, `odysee.com`, `player.twitch.tv`, and `dailymotion.com` (`geo.dailymotion.com`) alongside YouTube, `youtube-nocookie.com`, and Vimeo.
+- **Editable `/system` SiteConfig Field (`src/web/blueprints/bp_system.py`, `src/domain/dom_strategy_renderers.py`):** Added `video_embed_hosts` (`normalize_video_embed_hosts()`) in `/system` Global SiteConfig and passed per-site extra hosts into project and Video Hub iframe renderers.
+
+## V504 / PKG172 - Security & Privacy Polish Wave (2026-12-21)
+
+- **Versioned_UUID:** `73a4ae0e-aca5-4d78-9eac-65572c459574`
+- **Browser `/login` & `/logout` Session Auth (`src/infra/inf_web_shell.py`, `src/web/app.py`):** Added `/login` (GET/POST) and `/logout` (POST) routes exchanging `INTEGRITY_CMS_ADMIN_TOKEN` into an HMAC-SHA256 session marker with `AuthRateLimiter`, CSRF token rotation, and automatic browser redirect while preserving `401` for API clients.
+- **Session-Backed Flash Messages (`src/infra/inf_web_shell.py`, `src/web/ui_components.py`):** Replaced `?msg=` / `?level=` query-string redirects with signed Flask session storage (`set_session_flash()` / `pop_session_flash()`), ignoring untrusted URL query-string flash banners.
+- **Opt-In Media EXIF/GPS Stripping (`src/services/svc_media.py`, `src/domain/dom_security.py`, `src/web/blueprints/bp_system.py`):** Added `strip_raster_exif_bytes()` (orientation-safe via `ImageOps.exif_transpose()` with clean metadata stripping) and the `strip_exif_on_upload` SiteConfig setting in `/system`.
+- **Video Embed Host Allowlist (`src/domain/dom_security.py`):** Restricted `sanitize_embed_url()` to `ALLOWED_VIDEO_EMBED_HOSTS` (YouTube, `youtube-nocookie.com`, Vimeo) with optional `INTEGRITY_CMS_EMBED_HOSTS` extension.
+- **Regression Suite:** Added `tests/test_v504_security_privacy_polish.py` (`65` unittest modules / `319` discovered tests).
+
+## V503 / PKG171 - File Picker Red-Team Audit Remediation (FP-01..FP-05) (2026-12-20)
+
+- **Versioned_UUID:** `7d7af07c-122a-4d91-8057-6e10f9d21bfc`
+- **FP-01 (High - Root Scope & System Root Denylist):** Removed broad catch-all default roots (`home`, `android_shared`, `project`) from `src/services/svc_file_picker.py` (keeping scoped media folders plus `imports/`), blocked sensitive OS subtrees (`/`, `/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`, `/apex`, `/odm`, `/system`, `/vendor`) even when passed via `INTEGRITY_CMS_PICKER_ROOTS`, and expanded denied filenames/extensions (`credentials.json`, `secrets.json`, `bejson_project.json`, `config.105a.bejson`, `.db`, `.sqlite`, `.sqlite3`, `.keystore`, `.jks`).
+- **FP-02 (High - Atomic Regular-File Reads):** Added `_open_regular_file_bytes()` using `os.open(..., O_RDONLY | O_NOFOLLOW | O_NONBLOCK)` and `stat.S_ISREG(os.fstat(fd).st_mode)` in `resolve_picker_token()` and `generate_picker_thumbnail()`, closing TOCTOU symlink-swap windows and preventing FIFO/device worker hangs.
+- **FP-03 (Medium - `/media/files` Loop & Path Leak Fix):** Rendered an inline empty/error state card on `GET /media/files` when no whitelisted roots are available (preventing infinite 302 redirect loops) and replaced raw `OSError` strings in `_scan_directory_entries()` with generic client-safe errors while logging details server-side.
+- **FP-04 (Medium - Bounded Android RAM Scan & Thumbnail Hardening):** Switched `_scan_directory_entries()` to streaming `with os.scandir(...)` capped at `_MAX_SCAN_ENTRIES = 2000` / `_MAX_LIST_ITEMS = 500` with a `truncated` flag, caught `Image.DecompressionBombError`, persisted thumbnails atomically via `NamedTemporaryFile` + `os.replace()`, and set `Cache-Control: no-store` on `/media/fs-picker/thumb`.
+- **FP-05 (Low - Input Length Caps & Truncation Notices):** Added length limits for `root`, `path`, `accept`, and `q` parameters and surfaced truncation notices in both `/media/files` and the inline picker modal (`resources/scripts/admin-shell.js`).
+- **Regression Suite:** Expanded `tests/test_v501_server_file_picker.py` with full FP-01..FP-05 coverage (`64` unittest modules / `315` discovered tests).
+
+## V502 / PKG170 - Built-In Server-Rendered File Browser (/media/files) (2026-12-20)
+
+- **Versioned_UUID:** `885d8635-7337-4270-89b7-4811f26eacfa`
+- **Built-In Admin File Browser (`GET /media/files`):** Added a dedicated server-rendered File Browser page linked in the Admin sidebar under Assets & Site (`src/infra/inf_web_shell.py`, `src/web/blueprints/bp_media.py`) with clickable root tabs, breadcrumbs, folder navigation links, filename filtering, server-generated WebP thumbnails, and one-click CSRF-protected Import to Media buttons.
+- **Zero Browser File System API Guarantee:** Verified zero `showOpenFilePicker`, `showDirectoryPicker`, `showSaveFilePicker`, `webkitdirectory`, or `<input type="file">` usage anywhere in `src/` or `resources/scripts/` (`64` unittest modules / `314` discovered tests).
+
+## V501 / PKG169 - Server-Side Root-Whitelisted File Picker (#15 / B-09 / R-17) (2026-12-20)
+
+- **Versioned_UUID:** `90928cbd-b704-42f6-8a30-0cb22a4327f7`
+- **Android / Termux Foreground-Safe File Selection:** Replaced every native `<input type="file">` control across all 6 admin upload blueprints (`bp_media.py`, `bp_editorial.py`, `bp_docs.py`, `bp_portfolio.py`, `bp_apps.py`, `bp_system.py`) with a reusable Flask-backed inline modal file browser (`render_server_file_picker()`), keeping the browser and Flask server in the foreground so Android LMK never kills Termux when importing images or documents.
+- **Tier 4 Service (`src/services/svc_file_picker.py`):** Implemented root-whitelisted directory browsing (`INTEGRITY_CMS_PICKER_ROOTS` override + Android `/storage/emulated/0/{Download,DCIM,Pictures,Documents}` and Desktop defaults), strict `resolve_confined()` path confinement, symlink rejection, secret-directory/file denylist (`.ssh`, `.git`, `storage`, `.env`, `*.key`, `*.pem`, dotfiles), extension/search filtering, and a pruned `200`-file WebP thumbnail cache.
+- **API & Upload Parity (`bp_media.py`, `src/web/ui_components.py`):** Added `GET /media/fs-picker/list` and `GET /media/fs-picker/thumb` (sandboxed `image/webp`), plus `extract_single_upload()` and `extract_multi_uploads()` accepting both server-picked `*_picked` tokens and multipart `request.files` with bounded byte reads.
+- **Frontend Modal (`resources/scripts/admin-shell.js`, `admin-shell.css`):** Added CSP-compliant `initServerFilePicker()` supporting root switcher pills, breadcrumbs, filename search, lazy image thumbnails, single-tap and multi-select modes, and tokenized BECSS modal styling (`--z-modal`).
+- **Regression Suite:** Added `tests/test_v501_server_file_picker.py` (`64` unittest modules / `313` discovered tests).
+
+## V500 / PKG168 - Red-Team Security Audit & Remediation (2026-12-20)
+
+- **Versioned_UUID:** `4cca0d0e-e8df-427f-af9b-740c880f35b1`
+- **RT-01 (High - Shell Command Injection in Copy Clone Command):** Hardened `build_git_clone_command()` in `src/domain/dom_projects.py` with strict RFC hostname validation, port validation, path allowlist (`^/[A-Za-z0-9._/~-]+$`), traversal rejection (`..`), and rejection of embedded credentials, queries, fragments, and shell metacharacters.
+- **RT-02 (High - Protocol-Relative Backslash Redirect, DEL Control Char & Credential URLs):** Hardened `sanitize_url()` and `sanitize_embed_url()` in `src/domain/dom_security.py` to reject DEL (`0x7f`), backslash-based protocol-relative redirects (`/\evil.com`, `\evil.com`), and embedded authority credentials (`user:pass@host`).
+- **RT-03 (High - Static Build Symlink Traversal & Unconfined Favicon Path):** Replaced `shutil.copytree(..., symlinks=False)` in `src/services/svc_build_assets.py` with `_copy_tree_confined_no_symlinks()` (using `os.walk(..., followlinks=False)` and `resolve_confined()`), enforced `resolve_confined()` on `favicon.ico` lookup, and hardened `_iter_slot_files()` in `src/services/svc_snapshot.py` against symlinked subdirectories.
+- **RT-04 (Medium - Bounded Project Upload Read & Attachment Enforcement):** Bounded `projects_media_upload()` in `src/web/blueprints/bp_portfolio.py` to `read(limit + 1)` (`512 KB` README / `10 MiB` raster) and enforced `as_attachment=True` in `projects_media_serve()` for any non-raster, non-README extension.
+- **RT-05 (Medium - Open Redirect Defense-in-Depth):** Added `_safe_local_redirect_target()` guard to `redirect_with_flash()` in `src/web/ui_components.py` so flash redirects are strictly confined to local paths.
+- **Regression Suite:** Added `tests/test_v500_red_team_remediation.py` (`5` adversarial exploit tests; `63` unittest modules / `310` discovered tests).
+
+## V499 / PKG167 (2026-12-20) - Projects Integration Remediation (P1-P4) & Copy Clone Repo Command
+
+- **Project Lifecycle Status (`src/domain/dom_schema_105.py`, `src/domain/dom_projects.py`, `src/services/svc_projects.py`, `src/web/blueprints/bp_portfolio.py`, `src/services/svc_site_builder.py`):** Added `project_status` (`published` / `draft` / `archived`, legacy blank = published) and `project_created_at` stamping on creation; excluded draft/archived projects from public hubs, `/projects/index.html`, staged project media, and homepage widgets; added Status selector and table column in `/projects`.
+- **Headless CLI Parity (`cms_cli.py`, `src/services/svc_cli_crud.py`):** Added `cms_cli.py projects list|get|create|update|delete` (reusing `ProjectService`) and `--project <slug-or-uuid>` on `cms_cli.py pages create|update`.
+- **Homepage Project Widgets (`src/domain/dom_home_widgets.py`, `src/web/blueprints/bp_home_editor.py`):** Registered `featured_projects` widget (`8x3` / `4x4`), filtered project widgets to published projects, and replaced free-text `project_slug` inputs with a live `<select>` (`project_select`) dropdown in `/home-editor`.
+- **Relational Docs, Bulletins & Sitemap `lastmod` (`src/domain/dom_schema_105.py`, `src/web/blueprints/bp_docs.py`, `src/web/blueprints/bp_bulletins.py`, `src/domain/dom_strategy_renderers.py`, `src/services/svc_site_builder.py`):** Added `doc_project_uuid_fk` and `bulletin_project_uuid_fk` (`on_delete="null"`), exposed Linked Project selectors in `/docs-admin` and `/bulletins`, rendered bound docs and bulletins on project hubs, and emitted `<lastmod>` for published project hubs and sub-pages in `sitemap.xml`.
+- **Copy Clone Repo Command (`src/domain/dom_projects.py`, `src/domain/dom_strategy_renderers.py`, `resources/scripts/becss-site.js`, `resources/themes/default/styles/skeletons/03_prose_docs_tables.css`):** Added CSP-safe `git clone <url>` bar with Copy button (`data-copy-text`, clipboard API + fallback) in project banners and GitHub repo widgets whenever a repository link is configured.
+- **Tests & Contract Sync (`tests/test_v499_projects_integration.py`, `tests/test_current_state_contract.py`):** Updated `test_w06` to validate unique monotonic `(version, package_version)` pairs and added 4 regression tests covering all P1-P4 remediations and the copy-clone button (`62` modules / `305` discovered tests).
+
 ## V498 / PKG166 (2026-12-20) - DST Fallback Test, Mobile Topbar Clipping Fix & README Visual Tour
 
 - **US Pacific DST Fallback & Boundary Test (`src/infra/inf_time.py`, `tests/test_v486_timestamp_standards.py`):** Added `_USPacificTZFallback` (`_nth_sunday` post-2007 US DST rule) when `ZoneInfo("America/Los_Angeles")` is unavailable, plus `test_us_pacific_tz_fallback_dst_boundaries()` covering winter PST, March spring-forward, April/July PDT, and November fall-back boundaries.
@@ -575,4 +671,3 @@
 - **Verification**: `108` unit tests (`107` passed, `1` skipped), `cms_cli.py build` + `cms_cli.py lint` zero violations.
 
 # IntegrityCMS Change Log
-

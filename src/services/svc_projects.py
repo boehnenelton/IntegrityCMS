@@ -20,16 +20,18 @@ from src.domain.dom_projects import (
     RESERVED_SUB_SLUGS,
     normalize_external_links,
     normalize_project_bindings,
+    normalize_project_status,
     normalize_sub_pages,
     parse_project_meta,
     serialize_project_meta,
 )
 from src.domain.dom_security import safe_int, sanitize_filename_stem, sanitize_slug, sanitize_url
 from src.infra.inf_paths import CMSPaths, write_bytes_atomic
+from src.infra.inf_time import utc_now_iso
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_media import (
     ALLOWED_RASTER_EXTENSIONS,
-    _validate_media_upload,
+    validate_media_upload,
     normalize_external_media_url,
 )
 
@@ -124,10 +126,10 @@ class ProjectService:
     ) -> Dict[str, str]:
         merged = dict(existing_bindings or {})
         if incoming_bindings is not None:
-            for b_key, b_val in incoming_bindings.items():
-                if b_key in PROJECT_MEDIA_SLOT_KEYS and not str(b_val or "").strip():
+            for badge_key, badge_value in incoming_bindings.items():
+                if badge_key in PROJECT_MEDIA_SLOT_KEYS and not str(badge_value or "").strip():
                     continue
-                merged[b_key] = b_val
+                merged[badge_key] = badge_value
         return cls._prepare_bindings(merged, github_url)
 
     def create_project(
@@ -144,6 +146,7 @@ class ProjectService:
         overview_md: str = "",
         external_links: Optional[List[Dict[str, str]]] = None,
         bindings: Optional[Dict[str, Any]] = None,
+        project_status: str = "published",
     ) -> Dict[str, Any]:
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
@@ -177,6 +180,8 @@ class ProjectService:
                     "project_github_url": resolved_github,
                     "project_demo_url": sanitize_url(demo_url, allow_relative=False, default=""),
                     "project_spec_meta_json": meta_json,
+                    "project_created_at": utc_now_iso(),
+                    "project_status": normalize_project_status(project_status),
                 },
             )
 
@@ -215,6 +220,7 @@ class ProjectService:
         overview_md: str = "",
         external_links: Optional[List[Dict[str, str]]] = None,
         bindings: Optional[Dict[str, Any]] = None,
+        project_status: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
@@ -254,6 +260,9 @@ class ProjectService:
                     "project_github_url": resolved_github,
                     "project_demo_url": sanitize_url(demo_url, allow_relative=False, default=""),
                     "project_spec_meta_json": serialize_project_meta(meta),
+                    "project_status": normalize_project_status(
+                        project_status if project_status is not None else existing.get("project_status")
+                    ),
                 },
             )
 
@@ -353,7 +362,7 @@ class ProjectService:
         if clean_slot in PROJECT_IMAGE_SLOT_KEYS:
             if ext not in ALLOWED_RASTER_EXTENSIONS:
                 raise ValueError(f"Project image slot '{clean_slot}' requires a raster image ({', '.join(sorted(ALLOWED_RASTER_EXTENSIONS))}).")
-            _validate_media_upload(safe_name, raw_bytes)
+            validate_media_upload(safe_name, raw_bytes)
         else:
             if ext not in _ALLOWED_README_EXTENSIONS:
                 raise ValueError("Project README file must be a .md or .txt file.")

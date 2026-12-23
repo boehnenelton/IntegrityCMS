@@ -181,7 +181,8 @@ class TestV486TimestampStandards(unittest.TestCase):
             },
         )
         self.assertEqual(bad_create.status_code, 302)
-        self.assertIn("level=err", bad_create.headers["Location"])
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
 
         # Valid timestamp accepted on /editorial/new
         good_create = self.client.post(
@@ -220,7 +221,8 @@ class TestV486TimestampStandards(unittest.TestCase):
             },
         )
         self.assertEqual(bad_edit.status_code, 302)
-        self.assertIn("level=err", bad_edit.headers["Location"])
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess.get("_cms_flash", {}).get("level"), "err")
         self.assertEqual(self.crud.get_record("PageRecord", page_uuid)["page_created_at"], "2026-02-14 09:30")
 
         # Valid timestamp update on /editorial/edit/<uuid>
