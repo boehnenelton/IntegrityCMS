@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from src.domain.dom_card_renderer import render_feed_card
+from src.domain.dom_gallery import resolve_asset_public_src
 from src.domain.dom_projects import (
     is_project_published,
     parse_project_meta,
@@ -33,6 +34,10 @@ from src.domain.dom_security import (
     sanitize_url,
 )
 from src.domain.dom_token_engine import render_template
+from src.domain.dom_videos import (
+    render_editorial_featured_video_html,
+    render_media_asset_featured_video_html,
+)
 from src.infra.inf_time import (
     effective_page_timestamp,
     format_pacific_display_date,
@@ -234,10 +239,17 @@ class PortfolioRenderer:
         else:
             feat_fname = build_ctx.asset_filename(project_record.get("project_featured_asset_fk"))
             if feat_fname:
-                media_html = (
-                    f'<div class="becss-project-banner__media"><img src="{rel_prefix}assets/{escape_user_text(feat_fname, quote=True)}" '
-                    f'alt="{proj_title}"></div>'
+                raw_feat = str(feat_fname).strip()
+                banner_src = (
+                    sanitize_url(raw_feat, allow_relative=False, default="")
+                    if raw_feat.lower().startswith(("https://", "http://"))
+                    else f"{rel_prefix}assets/{raw_feat}"
                 )
+                if banner_src:
+                    media_html = (
+                        f'<div class="becss-project-banner__media"><img src="{escape_user_text(banner_src, quote=True)}" '
+                        f'alt="{proj_title}"></div>'
+                    )
 
         brand_imgs: List[str] = []
         for slot_key, alt_suffix in (("project_icon", "icon"), ("project_logo", "logo")):
@@ -433,8 +445,86 @@ class PortfolioRenderer:
             '<section class="becss-project-panel" role="tabpanel" data-becss-tab-panel="overview">'
             f'{pills_block}{stats_block}{gh_widget_html}{proj_bulletins_html}{bound_bulletins_html}'
             f'<div class="becss-table-wrap"><table class="becss-spec-table"><tbody>{"".join(spec_rows)}</tbody></table></div>'
-            f'{sep_html}{overview_prose}{video_html}{resources_preview}'
+            f'{sep_html}{overview_prose}{video_html}{self._build_project_linked_videos_html(build_ctx, project_record["record_uuid"], rel_prefix)}{self._build_project_linked_images_html(build_ctx, project_record, rel_prefix)}{resources_preview}'
             '</section>'
+        )
+
+    @staticmethod
+    def _is_project_video_asset(asset_rec: Dict[str, Any], project_uuid: str) -> bool:
+        return (
+            str(asset_rec.get("asset_assoc_entity") or "") == "ProjectShowcase"
+            and str(asset_rec.get("asset_assoc_uuid") or "") == project_uuid
+            and str(asset_rec.get("asset_media_type") or "").strip().lower() in ("youtube", "video", "embed")
+        )
+
+    @staticmethod
+    def _build_project_linked_videos_html(build_ctx: BuildContext, project_uuid: str, rel_prefix: str) -> str:
+        """Render non-private Video Hub videos linked to this project and project-owned video MediaAssets."""
+        blocks: List[str] = []
+        seen_urls: set[str] = set()
+        extra_hosts = str(build_ctx.site_config.get("video_embed_hosts", ""))
+        for entry in build_ctx.videos_by_slug.values():
+            if str((entry.get("meta") or {}).get("project_uuid") or "") == project_uuid:
+                entry_url = str((entry.get("record") or {}).get("extmedia_url") or "").strip()
+                seen_urls.add(entry_url)
+                blocks.append(render_editorial_featured_video_html(entry, rel_prefix, extra_embed_hosts=extra_hosts))
+        for asset_rec in build_ctx.assets_by_uuid.values():
+            if not PortfolioRenderer._is_project_video_asset(asset_rec, project_uuid):
+                continue
+            asset_url = str(asset_rec.get("asset_filename") or "").strip()
+            if asset_url and (asset_url in seen_urls or asset_url in build_ctx.private_video_urls):
+                continue
+            seen_urls.add(asset_url)
+            blocks.append(render_media_asset_featured_video_html(asset_rec, rel_prefix, extra_embed_hosts=extra_hosts))
+        cleaned = [blk for blk in blocks if blk]
+        if not cleaned:
+            return ""
+        return '<div class="becss-project-videos"><h3>Project Videos</h3>' + "".join(cleaned) + "</div>"
+
+    @staticmethod
+    def _is_project_image_asset(asset_rec: Dict[str, Any], project_uuid: str) -> bool:
+        return (
+            str(asset_rec.get("asset_assoc_entity") or "") == "ProjectShowcase"
+            and str(asset_rec.get("asset_assoc_uuid") or "") == project_uuid
+            and str(asset_rec.get("asset_media_type") or "").strip().lower() in ("image", "gif")
+        )
+
+    @staticmethod
+    def _build_project_linked_images_html(
+        build_ctx: BuildContext,
+        project_record: Dict[str, Any],
+        rel_prefix: str,
+    ) -> str:
+        """Render non-private project-owned image MediaAssets as a Project Gallery section."""
+        project_uuid = str(project_record.get("record_uuid") or "")
+        featured_uuid = str(project_record.get("project_featured_asset_fk") or "")
+        cards: List[str] = []
+        seen_srcs: set[str] = set()
+        for asset_rec in build_ctx.assets_by_uuid.values():
+            asset_uuid = str(asset_rec.get("record_uuid") or "")
+            if asset_uuid == featured_uuid or asset_uuid in build_ctx.private_gallery_asset_uuids:
+                continue
+            if not PortfolioRenderer._is_project_image_asset(asset_rec, project_uuid):
+                continue
+            raw_fname = str(asset_rec.get("asset_filename") or "").strip()
+            img_src = resolve_asset_public_src(raw_fname, rel_prefix) if raw_fname else ""
+            if not img_src or img_src in seen_srcs:
+                continue
+            seen_srcs.add(img_src)
+            caption = str(asset_rec.get("asset_alt_text") or raw_fname or "Project image")
+            safe_src = escape_user_text(img_src, quote=True)
+            safe_alt = escape_user_text(caption, quote=True)
+            cards.append(
+                f'<figure class="becss-gallery-card">'
+                f'<img src="{safe_src}" alt="{safe_alt}" loading="lazy">'
+                f'<figcaption>{escape_user_text(caption)}</figcaption>'
+                f'</figure>'
+            )
+        if not cards:
+            return ""
+        return (
+            '<div class="becss-project-gallery"><h3>Project Gallery</h3>'
+            '<div class="becss-gallery-grid">' + "".join(cards) + "</div></div>"
         )
 
     def _build_readme_panel(self, proj_slug: str, bindings: Dict[str, str], rel_prefix: str) -> str:
@@ -576,7 +666,7 @@ class PortfolioRenderer:
         panels.extend(self._build_subpage_panels(sub_pages))
         if resource_links:
             panels.append(
-                '<section class="becss-project-panel" role="tabpanel" data-becss-tab-panel="resources" hidden>'
+                '<section id="tab-resources" class="becss-project-panel" role="tabpanel" data-becss-tab-panel="resources" hidden>'
                 '<div class="becss-project-panel__head"><h2 class="becss-project-panel__title">External Resources</h2></div>'
                 f'{self._render_resource_list(resource_links)}'
                 '</section>'
@@ -587,7 +677,7 @@ class PortfolioRenderer:
             else '<p class="becss-project-empty">No linked posts yet.</p>'
         )
         panels.append(
-            '<section class="becss-project-panel" role="tabpanel" data-becss-tab-panel="posts" hidden>'
+            '<section id="tab-posts" class="becss-project-panel" role="tabpanel" data-becss-tab-panel="posts" hidden>'
             '<div class="becss-project-panel__head"><h2 class="becss-project-panel__title">Project Posts</h2></div>'
             f'{posts_inner}'
             '</section>'

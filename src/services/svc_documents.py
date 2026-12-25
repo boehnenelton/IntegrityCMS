@@ -10,6 +10,7 @@ Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
+import logging
 
 import html
 import json
@@ -55,6 +56,8 @@ _ASSET_FK_TABLES = (
     ("StandaloneApp", ("app_featured_asset_fk",)),
 )
 
+
+LOGGER = logging.getLogger(__name__)
 
 def format_file_size(size_bytes: int) -> str:
     """Format a byte count using the shared domain byte-size formatter."""
@@ -113,7 +116,8 @@ def _render_bejson_document_html(raw_text: str) -> str:
                 summary_items.append(f"<span><strong>Records:</strong> {len(parsed['Values'])}</span>")
             if summary_items:
                 summary_html = f'<div class="becss-doc-bejson-summary">{"".join(summary_items)}</div>'
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as exc:
+        LOGGER.warning("Malformed BEJSON document preview JSON (%s); rendering raw text.", exc)
         display_text = raw_text
     code_html = f'<pre class="becss-doc-code"><code>{html.escape(display_text)}</code></pre>'
     return sanitize_html(summary_html + code_html)

@@ -1,39 +1,62 @@
 {
   "Format": "BEJSON",
-  "Format_Version": "104a",
+  "Format_Version": "105a",
   "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "ArchetypeBlueprint"
+  ],
+  "Schema_Version": "1.0.0",
+  "Release_Version": 320,
   "Archetype_Id": "archetype_documentation",
   "Archetype_Name": "Technical Documentation & E-Book Compendium",
   "Archetype_Description": "Taxonomy and schema blueprint for multi-module programming guides, API specifications, and formal e-books.",
-  "Canonical_Prefixes": {
-    "Category": "cat_",
-    "DocumentRecord": "doc_",
-    "SpecificationMetadata": "spec_"
-  },
-  "Bound_Templates": [
-    "scaffold_document.html",
-    "scaffold_consolidated_ebook.html",
-    "scaffold_category_feed.html",
-    "scaffold_content_page.html"
-  ],
-  "Entities": [
+  "Fields": [
     {
-      "name": "Category",
-      "primary_key": "cat_uuid",
-      "prefix": "cat_",
-      "file_path": "data/category.bejson"
+      "name": "bp_key",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000001"
     },
     {
-      "name": "DocumentRecord",
-      "primary_key": "doc_uuid",
-      "prefix": "doc_",
-      "file_path": "data/documentrecord.bejson"
+      "name": "bp_value",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000002"
     },
     {
-      "name": "SpecificationMetadata",
-      "primary_key": "spec_uuid",
-      "prefix": "spec_",
-      "file_path": "data/specificationmetadata.bejson"
+      "name": "bp_kind",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000003"
     }
+  ],
+  "Values": [
+    [
+      "53414127-474d-558f-abc9-559bbe56367a",
+      "Category",
+      "cat_",
+      "canonical_prefix"
+    ],
+    [
+      "cd4144ea-8d9e-5ec0-8598-2c00c2b8b8a1",
+      "DocumentRecord",
+      "doc_",
+      "canonical_prefix"
+    ],
+    [
+      "6fefe08c-0f96-5b2d-8a51-6198fd3d8e0c",
+      "SpecificationMetadata",
+      "spec_",
+      "canonical_prefix"
+    ],
+    [
+      "3ba10db8-bc8c-58d9-915a-e7c661271ad6",
+      "Bound_Templates",
+      "[\"scaffold_document.html\", \"scaffold_consolidated_ebook.html\", \"scaffold_category_feed.html\", \"scaffold_content_page.html\"]",
+      "blueprint_meta"
+    ],
+    [
+      "ff9fbadd-5015-54cc-8517-efcbac60e995",
+      "Entities",
+      "[{\"name\": \"Category\", \"primary_key\": \"cat_uuid\", \"prefix\": \"cat_\", \"file_path\": \"data/category.bejson\"}, {\"name\": \"DocumentRecord\", \"primary_key\": \"doc_uuid\", \"prefix\": \"doc_\", \"file_path\": \"data/documentrecord.bejson\"}, {\"name\": \"SpecificationMetadata\", \"primary_key\": \"spec_uuid\", \"prefix\": \"spec_\", \"file_path\": \"data/specificationmetadata.bejson\"}]",
+      "blueprint_meta"
+    ]
   ]
 }

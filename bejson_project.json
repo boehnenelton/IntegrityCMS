@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 509,
-  "Package_Version": 177,
-  "Versioned_UUID": "03e96a43-4b88-4ab8-bcfd-2a04d0035925",
-  "Archive_Filename": "IntegrityCMS-V508-PKG176.zip",
-  "Updated_At": "2026-12-22T16:12:00-08:00",
+  "Project_Version": 517,
+  "Package_Version": 185,
+  "Versioned_UUID": "446ae3ff-a1d2-48b8-9d2a-96c975685211",
+  "Archive_Filename": "IntegrityCMS-V517-PKG185.zip",
+  "Updated_At": "2026-12-25T11:08:00Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "b34a2b34-5e40-4f5d-83c2-f7d6d7a88d1d",
@@ -340,28 +340,50 @@
       "package_version": 177,
       "date": "2026-12-22",
       "summary": "Hostile Audit Hygiene Remediation: removed redundant self-assignment in svc_lifecycle.py, deduplicated wildcard stderr warning in cms_run.py, deduplicated req_id/slot fields in app.py error logs, synced README live module/route counts, added V509 regression gate."
+    },
+    {
+      "version": 510,
+      "package_version": 178,
+      "date": "2026-12-24",
+      "summary": "Opened videos/video_hub in AGENTS.md and implemented YouTube, Direct Video, and X/Twitter video imports with tagging, auto-description, optional Description/Transcript/Details tab checkboxes, full Admin CRUD, and static video page compilation."
+    },
+    {
+      "version": 512,
+      "package_version": 180,
+      "date": "2026-12-24",
+      "summary": "Video Hub V512: top main video hero (Latest or Featured) with 2x2 paginated grid below, public /videos/ feed disable/hide toggle, per-video Public/Unlisted/Private visibility, [[video:slug]] cross-page embeds, and compact Featured Video attachment on Editorial posts."
+    },
+    {
+      "version": 513,
+      "package_version": 181,
+      "date": "2026-12-24",
+      "summary": "Coherency & Clean-Code Audit Remediation: deduplicated extract_youtube_video_id() in svc_media.py to import hardened dom_videos implementation, refactored bp_editorial._render_page_form() and bp_video_hub._render_video_editor_form() well below CC=15, tokenized remaining 6 literal hex colors in components.css and 05_home_widgets.css, and replaced 3 innerHTML='' resets in admin-shell.js with replaceChildren()."
+    },
+    {
+      "version": 514,
+      "package_version": 182,
+      "date": "2026-12-24",
+      "summary": "Unlocked image_gallery taxonomy with ImgBB Upload API v1 (svc_imgbb.py), ImageGalleryService/bp_gallery.py, album management, [[gallery:slug]]/[[image:slug]] shortcodes, and visibility controls (361 tests)."
+    },
+    {
+      "version": 515,
+      "package_version": 183,
+      "date": "2026-12-24",
+      "summary": "End-to-end external/ImgBB render follow-through, admin CSP img-src https:, ImgBB key pointer hardening & 2 MB response cap, blueprints/image_gallery manifest, and single-pass picker ingestion (366 tests)."
+    },
+    {
+      "version": 516,
+      "package_version": 184,
+      "date": "2026-12-24",
+      "summary": "Second-pass external-asset and project-gallery cohesion remediation: external author avatars, external ad banners, and non-private Project Gallery grid on static project pages (367 tests)."
+    },
+    {
+      "version": 517,
+      "package_version": 185,
+      "date": "2026-12-25",
+      "summary": "Full Audit Remediation (H-01, H-02, E-01..E-05, B-01, G-01, L-01): pre-flight _ImgBBOnlyRedirectHandler + bounded HTTPError read + multipart/form-data encoding in svc_imgbb.py; db.write_lock() across svc_gallery.py & svc_videos.py, project FK validation, video delete reference cleanup, and cross-taxonomy playlist/album delete guard; eliminated N+1 list_images() hydration and double sidecar reads in svc_gallery.py; Stage 5 SHA-256 unchanged-HTML skip in svc_site_builder.py; upgraded all 5 blueprints/*/blueprint_manifest.bejson to valid BEJSON 105a; pruned 9 dead vendored test/export dirs in libraries_105; added LOGGER.debug to silent excepts; synced bejson_project.json/README/schema_blueprint and added tests/test_v517_full_audit_remediation.py (373 tests)."
     }
   ],
-  "Project_Modified_Date": "2026-12-19T07:52:00+00:00",
-  "Last_Updated": "2026-12-22",
-  "Version_Ledger": [
-    {
-      "version": 482,
-      "package_version": 149,
-      "date": "2026-12-19",
-      "summary": "[F4] Custom Homepage HTML & Homepage Article Section in Home Editor + master index with strict XSS/token sanitization, PageRecord FK validation, and draft article isolation."
-    },
-    {
-      "version": 483,
-      "package_version": 150,
-      "date": "2026-12-19",
-      "summary": "Intermediate Hostile Red-Team Audit & Top-3 Weak-Point Remediation: HTML sanitizer tag balancing/dedup/DOM-clobbering guard, Editorial write-path FK/template/md2html/lock/home-article-detach hardening, and Dashboard URL/FK + atomic GitHub import hardening."
-    },
-    {
-      "version": 484,
-      "package_version": 151,
-      "date": "2026-12-19",
-      "summary": "Cohesion, Coherence & Professional Design Remediation + [F7] Universal Breadcrumbs: /nav|/social|/ads subnav + flash wiring across all workspaces, unified 3-tier admin button hierarchy (.btn-primary/.btn/.btn-danger) + :focus-visible + token cleanup, and universal breadcrumbs across all 22 public page/feed/gallery/404 templates."
-    }
-  ]
+  "Project_Modified_Date": "2026-12-25T11:08:00+00:00",
+  "Last_Updated": "2026-12-25"
 }

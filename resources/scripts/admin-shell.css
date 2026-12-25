@@ -819,3 +819,14 @@ summary:focus-visible {
   background:var(--surf);
   border-top:1px solid var(--bdr);
 }
+
+/* Video Hub 3-Source Import Grid & Optional Tab Checkboxes */
+.video-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.video-source-card { margin-bottom: 0; }
+.video-card-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.video-filter-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.video-options-fieldset { border: 1px solid var(--bdr); padding: 0.85rem; margin: 1rem 0; }
+.video-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem; }
+.video-check-item { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 500; cursor: pointer; }
+.video-check-item input[type="checkbox"] { width: auto; margin: 0; }
+.inline-form { display: inline; }

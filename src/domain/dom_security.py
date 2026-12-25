@@ -40,6 +40,8 @@ ALLOWED_TEMPLATES = frozenset(
         "skeletons/portfolio/page.html",
         "skeletons/video_hub/feed.html",
         "skeletons/video_hub/page.html",
+        "skeletons/image_gallery/feed.html",
+        "skeletons/image_gallery/page.html",
         "skeletons/apps/feed.html",
         "skeletons/apps/page.html",
     }
@@ -101,6 +103,16 @@ ALLOWED_SERVICE_SITE_CONFIG_KEYS = (
             "taxonomy_editorial_enabled",
             "taxonomy_portfolio_enabled",
             "taxonomy_video_hub_enabled",
+            "taxonomy_image_gallery_enabled",
+            "gallery_feed_public",
+            "gallery_feed_hero_mode",
+            "gallery_feed_featured_uuid",
+            "imgbb_api_key_ref",
+            "imgbb_default_expiration",
+            "video_feed_public",
+            "video_feed_hero_mode",
+            "video_feed_featured_uuid",
+            "editorial_featured_videos_json",
             "widget_cfg_slim_cta_bar",
             "widget_cfg_slim_custom_html",
             "widget_cfg_slim_links_bar",
@@ -325,10 +337,13 @@ def validate_external_build_root(raw_path: str, cms_root: Path) -> Path:
     return resolved
 
 
+_URL_ATTR_FORBIDDEN_RE = re.compile(r"[\s\"'<>`\\]")
+
+
 def sanitize_url(url: Any, allow_relative: bool = True, default: str = "#") -> str:
-    """Allow only http://, https://, or safe relative URLs. Blocks javascript:/data:/vbscript:/credentials."""
+    """Allow only http://, https://, or safe relative URLs. Blocks javascript:/data:/vbscript:/credentials/quotes."""
     raw = str(url or "").strip()
-    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw):
+    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw) or _URL_ATTR_FORBIDDEN_RE.search(raw):
         return default
     parsed = urlparse(raw)
     scheme = parsed.scheme.lower()
@@ -419,7 +434,7 @@ def get_allowed_video_embed_hosts(extra_hosts: Optional[str] = None) -> frozense
 def sanitize_embed_url(url: Any, default: str = "about:blank", extra_hosts: Optional[str] = None) -> str:
     """Allow only credential-free https:// URLs on allowlisted video embed hosts."""
     raw = str(url or "").strip()
-    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw):
+    if not raw or any(ord(char) < 32 or ord(char) == 127 for char in raw) or _URL_ATTR_FORBIDDEN_RE.search(raw):
         return default
     parsed = urlparse(raw)
     hostname = (parsed.hostname or "").strip().lower()

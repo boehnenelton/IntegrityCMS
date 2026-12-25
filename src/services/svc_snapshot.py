@@ -104,7 +104,7 @@ def _encode_file_payload(raw_bytes: bytes) -> Tuple[str, bool]:
         try:
             return raw_bytes.decode("utf-8"), False
         except UnicodeDecodeError:
-            pass
+            LOGGER.debug("Snapshot payload is non-UTF-8 binary; falling back to base64 encoding.")
     return base64.b64encode(raw_bytes).decode("ascii"), True
 
 

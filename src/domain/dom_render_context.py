@@ -30,6 +30,7 @@ TAXONOMY_SKELETONS: Dict[str, Dict[str, str]] = {
     "documentation": {"feed": "skeletons/documentation/feed.html", "page": "skeletons/documentation/page.html"},
     "portfolio": {"feed": "skeletons/portfolio/feed.html", "page": "skeletons/portfolio/page.html"},
     "video_hub": {"feed": "skeletons/video_hub/feed.html", "page": "skeletons/video_hub/page.html"},
+    "image_gallery": {"feed": "skeletons/image_gallery/feed.html", "page": "skeletons/image_gallery/page.html"},
     "apps": {"feed": "skeletons/apps/feed.html", "page": "skeletons/apps/page.html"},
 }
 
@@ -54,6 +55,11 @@ class BuildContext:
     site_config: Dict[str, str] = field(default_factory=dict)
     social_links: List[Dict[str, Any]] = field(default_factory=list)
     documents_by_uuid: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    videos_by_slug: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    private_video_urls: set[str] = field(default_factory=set)
+    private_gallery_asset_uuids: set[str] = field(default_factory=set)
+    video_embed_resolver: Optional[Callable[[str, str], str]] = None
+    gallery_embed_resolver: Optional[Callable[[str, str], str]] = None
     _template_cache: Dict[str, str] = field(default_factory=dict, repr=False)
     _project_slug_cache: Optional[Dict[str, str]] = field(default=None, repr=False)
     _author_slug_map: Dict[str, str] = field(default_factory=dict, init=False, repr=False)
@@ -152,9 +158,14 @@ def rel_prefix_for(rel_output_path: str) -> str:
     return "../" * depth if depth > 0 else ""
 
 
-def render_sanitized_body(build_ctx: BuildContext, record_uuid: str) -> str:
+def render_sanitized_body(build_ctx: BuildContext, record_uuid: str, rel_prefix: str = "") -> str:
     body_data = build_ctx.read_body(record_uuid)
     raw_body = body_data.get("body_html") or f"<p>{escape_user_text(body_data.get('body_markdown', ''))}</p>"
-    return sanitize_html(raw_body)
+    sanitized = sanitize_html(raw_body)
+    if build_ctx.video_embed_resolver is not None and "[[video:" in sanitized:
+        sanitized = build_ctx.video_embed_resolver(sanitized, rel_prefix)
+    if build_ctx.gallery_embed_resolver is not None and ("[[gallery:" in sanitized or "[[image:" in sanitized):
+        sanitized = build_ctx.gallery_embed_resolver(sanitized, rel_prefix)
+    return sanitized
 
 

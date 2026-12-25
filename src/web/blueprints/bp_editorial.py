@@ -11,6 +11,7 @@ Routes:
 """
 
 from __future__ import annotations
+import logging
 
 import html
 import json
@@ -34,6 +35,7 @@ from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_import import batch_import_html_pages
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_media import MediaService
+from src.services.svc_videos import VideoHubService
 from src.web.blueprints.bp_editorial_categories import (
     get_editorial_categories,
     render_category_options,
@@ -55,6 +57,8 @@ PAGE_TEMPLATE_OPTIONS = (
     ("scaffold_content_page.html", "Standalone Content Page"),
     ("scaffold_document.html", "Technical Document"),
 )
+
+LOGGER = logging.getLogger(__name__)
 
 def _validate_editorial_form(
     crud_service: EntityCRUDService,
@@ -160,6 +164,104 @@ def _handle_inline_page_upload(
     return featured_fk, og_fk
 
 
+def _render_featured_video_col(crud_service: EntityCRUDService, page_uuid: str) -> str:
+    """Build the optional Featured Video selector (Media Library YouTube/video + Video Hub) and quick YouTube URL field."""
+    video_svc = VideoHubService(crud_service.paths)
+    videos = video_svc.list_videos()
+    media_assets = crud_service.list_records("MediaAsset")
+    selected_vid = video_svc.get_editorial_featured_video(page_uuid) if page_uuid else ""
+    pairs = []
+    for asset_item in media_assets:
+        mtype = str(asset_item.get("asset_media_type") or "").strip().lower()
+        if mtype in ("youtube", "video", "embed"):
+            pairs.append((
+                f"asset:{asset_item['record_uuid']}",
+                f"[Media] {asset_item.get('asset_original_name') or asset_item.get('asset_filename')} ({mtype})",
+            ))
+    for vid in videos:
+        pairs.append((
+            str(vid["record_uuid"]),
+            f"[Video Hub] {vid.get('extmedia_title') or 'Video'} [{(vid.get('video_meta') or {}).get('visibility', 'public')}]",
+        ))
+    vid_options = render_select_options(pairs, selected_value=selected_vid)
+    return (
+        '<div class="icms-col">'
+        '<label>Featured Video (compact player on post)</label>'
+        f'<select name="page_featured_video_fk"><option value="">None</option>{vid_options}</select>'
+        '<label>Or Save YouTube Link as Media &amp; Attach</label>'
+        '<input type="url" name="page_featured_youtube_url" placeholder="https://www.youtube.com/watch?v=...">'
+        '</div>'
+    )
+
+
+def _persist_editorial_featured_video(paths: Any, page_uuid: str, page_title: str, form_data: Any) -> None:
+    """Attach selected Featured Video or register a pasted YouTube URL in Media Library and attach it."""
+    yt_url = str(form_data.get("page_featured_youtube_url") or "").strip()
+    if yt_url:
+        proj_fk = str(form_data.get("page_project_uuid_fk") or "").strip()
+        reg = MediaService(paths).register_external_url(
+            yt_url,
+            title=page_title or "Featured Video",
+            domain="content",
+            role="featured",
+            media_type="youtube",
+            assoc_entity="ProjectShowcase" if proj_fk else "PageRecord",
+            assoc_uuid=proj_fk or page_uuid,
+        )
+        asset_uuid = str((reg.get("asset") or {}).get("record_uuid") or "")
+        if asset_uuid:
+            VideoHubService(paths).set_editorial_featured_video(page_uuid, f"asset:{asset_uuid}")
+            return
+    VideoHubService(paths).set_editorial_featured_video(page_uuid, form_data.get("page_featured_video_fk"))
+
+
+def _build_page_form_options(
+    crud_service: EntityCRUDService,
+    current_page: Dict[str, Any],
+) -> Dict[str, str]:
+    """Assemble rendered <option> markup for editorial page composer selects."""
+    default_category = crud_service.ensure_default_editorial_category()
+    selected_cat_uuid = current_page.get("page_cat_uuid_fk") or default_category["record_uuid"]
+    image_assets = [
+        asset_item
+        for asset_item in crud_service.list_records("MediaAsset")
+        if (asset_item.get("asset_media_type") or "image").strip().lower() in ("image", "gif")
+    ]
+    author_pairs = [
+        (author_item["record_uuid"], author_item.get("author_display_name") or author_item["record_uuid"])
+        for author_item in crud_service.list_records("AuthorProfile")
+    ]
+    project_pairs = [
+        (project_item["record_uuid"], project_item.get("project_title") or project_item["record_uuid"])
+        for project_item in crud_service.list_records("ProjectShowcase")
+    ]
+    return {
+        "category": render_category_options(get_editorial_categories(crud_service), selected_uuid=selected_cat_uuid),
+        "author": render_select_options(author_pairs, selected_value=current_page.get("page_author_uuid_fk")),
+        "asset": render_select_options(
+            _format_asset_option_pairs(image_assets, ("content", "site", "branding", "seo", "theme")),
+            selected_value=current_page.get("page_featured_asset_fk"),
+        ),
+        "og_asset": render_select_options(
+            _format_asset_option_pairs(image_assets, ("seo", "branding", "content", "site")),
+            selected_value=current_page.get("page_og_asset_fk"),
+        ),
+        "project": render_select_options(project_pairs, selected_value=current_page.get("page_project_uuid_fk")),
+        "type": render_select_options(
+            [(type_value, type_value) for type_value in PAGE_TYPE_OPTIONS],
+            selected_value=current_page.get("page_type") or "blog",
+        ),
+        "status": render_select_options(
+            [(status_value, status_value) for status_value in PAGE_STATUS_OPTIONS],
+            selected_value=current_page.get("page_status") or "published",
+        ),
+        "template": render_select_options(
+            list(PAGE_TEMPLATE_OPTIONS),
+            selected_value=current_page.get("page_template_key") or "scaffold_blog_post.html",
+        ),
+    }
+
+
 def _render_page_form(
     crud_service: EntityCRUDService,
     heading_text: str,
@@ -168,77 +270,37 @@ def _render_page_form(
     body_markdown_text: str = "",
 ) -> str:
     current_page = page_record or {}
-    default_category = crud_service.ensure_default_editorial_category()
-    selected_cat_uuid = current_page.get("page_cat_uuid_fk") or default_category["record_uuid"]
-    category_options = render_category_options(
-        get_editorial_categories(crud_service),
-        selected_uuid=selected_cat_uuid,
-    )
-    author_options = render_select_options(
-        [
-            (author_item["record_uuid"], author_item.get("author_display_name") or author_item["record_uuid"])
-            for author_item in crud_service.list_records("AuthorProfile")
-        ],
-        selected_value=current_page.get("page_author_uuid_fk"),
-    )
-    all_assets = crud_service.list_records("MediaAsset")
-    image_assets = [
-        asset_item
-        for asset_item in all_assets
-        if (asset_item.get("asset_media_type") or "image").strip().lower() in ("image", "gif")
-    ]
-    asset_options = render_select_options(
-        _format_asset_option_pairs(image_assets, ("content", "site", "branding", "seo", "theme")),
-        selected_value=current_page.get("page_featured_asset_fk"),
-    )
-    og_asset_options = render_select_options(
-        _format_asset_option_pairs(image_assets, ("seo", "branding", "content", "site")),
-        selected_value=current_page.get("page_og_asset_fk"),
-    )
-    project_options = render_select_options(
-        [
-            (project_item["record_uuid"], project_item.get("project_title") or project_item["record_uuid"])
-            for project_item in crud_service.list_records("ProjectShowcase")
-        ],
-        selected_value=current_page.get("page_project_uuid_fk"),
-    )
-    type_options = render_select_options(
-        [(type_value, type_value) for type_value in PAGE_TYPE_OPTIONS],
-        selected_value=current_page.get("page_type") or "blog",
-    )
-    status_options = render_select_options(
-        [(status_value, status_value) for status_value in PAGE_STATUS_OPTIONS],
-        selected_value=current_page.get("page_status") or "published",
-    )
-    template_options = render_select_options(
-        list(PAGE_TEMPLATE_OPTIONS),
-        selected_value=current_page.get("page_template_key") or "scaffold_blog_post.html",
-    )
+    select_opts = _build_page_form_options(crud_service, current_page)
     publish_ts_val = (
         normalize_pacific_timestamp(effective_page_timestamp(current_page), fallback_now=False)
         if page_record is not None
         else pacific_now_str()
     )
+    page_title_val = html.escape(str(current_page.get("page_title") or ""))
+    page_slug_val = html.escape(str(current_page.get("page_slug") or ""))
+    page_excerpt_val = html.escape(str(current_page.get("page_excerpt") or ""))
+    page_uuid_val = str(current_page.get("record_uuid") or "")
     return (
         f'<div class="card"><h2>{html.escape(heading_text)}</h2><form method="post" enctype="multipart/form-data">{csrf_input()}'
-        f'<label>Title</label><input type="text" name="page_title" value="{html.escape(current_page.get("page_title") or "")}" required>'
-        f'<label>Slug</label><input type="text" name="page_slug" value="{html.escape(current_page.get("page_slug") or "")}">'
+        f'<label>Title</label><input type="text" name="page_title" value="{page_title_val}" required>'
+        f'<label>Slug</label><input type="text" name="page_slug" value="{page_slug_val}">'
         '<div class="icms-row">'
-        f'<div class="icms-col--sm"><label>Type</label><select name="page_type">{type_options}</select></div>'
-        f'<div class="icms-col--sm"><label>Status</label><select name="page_status">{status_options}</select></div>'
-        f'<div class="icms-col"><label>Template</label><select name="page_template_key">{template_options}</select></div>'
+        f'<div class="icms-col--sm"><label>Type</label><select name="page_type">{select_opts["type"]}</select></div>'
+        f'<div class="icms-col--sm"><label>Status</label><select name="page_status">{select_opts["status"]}</select></div>'
+        f'<div class="icms-col"><label>Template</label><select name="page_template_key">{select_opts["template"]}</select></div>'
         "</div>"
         '<div class="icms-row">'
-        f'<div class="icms-col"><label>Category</label><select name="page_cat_uuid_fk">{category_options}</select></div>'
-        f'<div class="icms-col"><label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{author_options}</select></div>'
+        f'<div class="icms-col"><label>Category</label><select name="page_cat_uuid_fk">{select_opts["category"]}</select></div>'
+        f'<div class="icms-col"><label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{select_opts["author"]}</select></div>'
         f'<div class="icms-col"><label>Publish Timestamp (Pacific Time, YYYY-MM-DD HH:MM)</label>'
         f'<input type="text" name="page_created_at" value="{html.escape(publish_ts_val)}" placeholder="YYYY-MM-DD HH:MM"></div>'
         "</div>"
         '<div class="icms-row">'
-        f'<div class="icms-col"><label>Featured Asset</label><select name="page_featured_asset_fk"><option value="">None</option>{asset_options}</select></div>'
-        f'<div class="icms-col"><label>SEO / OG Image</label><select name="page_og_asset_fk"><option value="">None</option>{og_asset_options}</select></div>'
-        f'<div class="icms-col"><label>Linked Project</label><select name="page_project_uuid_fk"><option value="">None</option>{project_options}</select></div>'
-        "</div>"
+        f'<div class="icms-col"><label>Featured Asset</label><select name="page_featured_asset_fk"><option value="">None</option>{select_opts["asset"]}</select></div>'
+        f'<div class="icms-col"><label>SEO / OG Image</label><select name="page_og_asset_fk"><option value="">None</option>{select_opts["og_asset"]}</select></div>'
+        f'<div class="icms-col"><label>Linked Project</label><select name="page_project_uuid_fk"><option value="">None</option>{select_opts["project"]}</select></div>'
+        + _render_featured_video_col(crud_service, page_uuid_val)
+        + "</div>"
         '<div class="icms-subbox">'
         '<label>Inline Upload &amp; Attach Media (optional)</label>'
         '<div class="icms-row">'
@@ -250,7 +312,7 @@ def _render_page_form(
         '</select></div>'
         '<div class="icms-col"><input type="text" name="inline_media_caption" placeholder="Optional media caption"></div>'
         "</div></div>"
-        f'<label>Excerpt</label><input type="text" name="page_excerpt" value="{html.escape(current_page.get("page_excerpt") or "")}">'
+        f'<label>Excerpt</label><input type="text" name="page_excerpt" value="{page_excerpt_val}">'
         f'<label>Markdown Body</label><textarea name="body_markdown">{html.escape(body_markdown_text)}</textarea>'
         '<div class="icms-row--md">'
         f'<button class="btn btn-red" type="submit">{html.escape(submit_label)}</button>'
@@ -464,6 +526,7 @@ def editorial_new() -> Any:
                 created_page["record_uuid"],
                 {"page_featured_asset_fk": new_featured_fk, "page_og_asset_fk": new_og_fk},
             )
+        _persist_editorial_featured_video(paths, created_page["record_uuid"], page_title, request.form)
         return redirect_with_flash("/editorial", f"Created page: {page_title}")
 
     body_html = _render_page_form(crud_service, "New Editorial Entry", "Save Page")
@@ -521,6 +584,7 @@ def editorial_edit(record_uuid: str) -> Any:
                 update_fields,
                 body_markdown=request.form.get("body_markdown", ""),
             )
+        _persist_editorial_featured_video(paths, record_uuid, page_title, request.form)
         return redirect_with_flash("/editorial", f"Updated page: {page_title}")
 
     existing_page = crud_service.get_record("PageRecord", record_uuid) or {}
@@ -680,7 +744,8 @@ def _render_author_form(
         loaded_links = json.loads(rec.get("author_links_json") or "[]")
         if isinstance(loaded_links, list):
             raw_links = loaded_links
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, TypeError) as exc:
+        LOGGER.warning("Malformed author_links_json in editor form (%s); defaulting to empty list.", exc)
         raw_links = []
     links_text = format_external_links_text(raw_links)
     return (

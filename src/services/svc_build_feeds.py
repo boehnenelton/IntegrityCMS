@@ -5,18 +5,32 @@ Extracted from svc_site_builder.py (TDM-01). Zero Flask imports permitted in thi
 """
 
 from __future__ import annotations
+import logging
 
 import json
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, Optional, Tuple
 
 from src.domain.dom_card_renderer import render_feed_card
 from src.infra.inf_time import effective_page_timestamp, pacific_sort_key
 from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_url
+from src.domain.dom_gallery import (
+    GALLERY_GRID_PAGE_SIZE,
+    GALLERY_SOURCE_LABELS,
+    image_slug_for_asset,
+    normalize_gallery_hero_mode,
+    normalize_gallery_source_mode,
+    normalize_gallery_visibility,
+    render_gallery_hero_html,
+    render_gallery_pagination_html,
+    resolve_asset_public_src,
+)
 from src.domain.dom_strategy_renderers import BuildContext, TAXONOMY_SKELETONS
 from src.domain.dom_token_engine import render_template
 
 CATEGORY_FEED_PAGE_SIZE = 12
 
+
+LOGGER = logging.getLogger(__name__)
 
 def build_category_page_cards(
     category_record: Dict[str, Any],
@@ -307,7 +321,8 @@ def render_author_links(links_json: str) -> str:
     """Render sanitized author link pills (http/https only, skipping unsafe URLs)."""
     try:
         links = json.loads(links_json or "[]")
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, TypeError) as exc:
+        LOGGER.warning("Malformed author_links_json (%s); skipping author link pills.", exc)
         return ""
     if not isinstance(links, list):
         return ""
@@ -335,10 +350,11 @@ def _render_single_author_profile(
     author_name = author.get("author_display_name") or "Author"
     author_slug = build_ctx.author_slug(author["record_uuid"])
     avatar_fname = build_ctx.asset_filename(author.get("author_avatar_asset_fk"))
+    avatar_src = resolve_asset_public_src(avatar_fname, "../../") if avatar_fname else ""
     avatar_html = (
-        f'<img class="becss-author-avatar" src="../../assets/{escape_user_text(avatar_fname, quote=True)}" '
+        f'<img class="becss-author-avatar" src="{escape_user_text(avatar_src, quote=True)}" '
         f'alt="{escape_user_text(author_name, quote=True)}">'
-        if avatar_fname
+        if avatar_src
         else ""
     )
     authored_pages = [
@@ -403,54 +419,238 @@ def render_author_profiles(snapshot: Dict[str, Any]) -> Dict[str, str]:
         outputs[rel_path] = rendered
     return outputs
 
-def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
-    """Render gallery, lightbox, and mixed-media archive pages."""
-    build_ctx: BuildContext = snapshot["build_ctx"]
-    active_theme = snapshot["active_theme"]
-    gallery_assets = [
-        asset
-        for asset in snapshot["assets"]
-        if not asset.get("asset_is_brand_default")
-        and (asset.get("asset_domain") or "content") == "content"
-        and (asset.get("asset_media_type") or "") in ("image", "gif")
-    ]
-    img_cards = [
+def _select_gallery_hero(
+    public_images: List[Dict[str, Any]],
+    site_config: Dict[str, str],
+) -> tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Pick top main hero image (latest or featured) and return (hero, remaining_grid_items)."""
+    if not public_images:
+        return None, []
+    hero_mode = normalize_gallery_hero_mode(site_config.get("gallery_feed_hero_mode"))
+    pinned_uuid = str(site_config.get("gallery_feed_featured_uuid") or "").strip()
+    hero_item = None
+    if pinned_uuid:
+        hero_item = next((img for img in public_images if img.get("record_uuid") == pinned_uuid), None)
+    if hero_item is None and hero_mode == "featured":
+        hero_item = next((img for img in public_images if (img.get("gallery_meta") or {}).get("is_featured")), None)
+    if hero_item is None:
+        hero_item = public_images[0]
+    remaining = [img for img in public_images if img.get("record_uuid") != hero_item.get("record_uuid")]
+    return hero_item, remaining
+
+
+def _gallery_asset_title(asset: Dict[str, Any]) -> str:
+    return str(asset.get("asset_caption") or asset.get("asset_original_name") or "Image")
+
+
+def _gallery_source_label(asset: Dict[str, Any]) -> str:
+    meta = asset.get("gallery_meta") or {}
+    mode = normalize_gallery_source_mode(meta.get("source_mode"))
+    return GALLERY_SOURCE_LABELS.get(mode, "Image")
+
+
+def _render_single_gallery_image_page(build_ctx: BuildContext, page_tpl: str, img: Dict[str, Any]) -> Tuple[str, str]:
+    slug = image_slug_for_asset(img, img.get("gallery_meta"))
+    meta = img.get("gallery_meta") or {}
+    src_url = resolve_asset_public_src(str(img.get("asset_filename") or ""), "../../")
+    title = _gallery_asset_title(img)
+    badge = escape_user_text(_gallery_source_label(img))
+    tags_html = "".join(f'<span class="becss-tag-pill">{escape_user_text(tag)}</span>' for tag in (meta.get("tags") or []))
+    viewer_url = str(meta.get("imgbb_url_viewer") or "")
+    viewer_link = (
+        f' <a class="becss-tag-pill" href="{escape_user_text(viewer_url, quote=True)}" target="_blank" rel="noopener">ImgBB Viewer</a>'
+        if viewer_url
+        else ""
+    )
+    tokens = build_ctx.base_tokens("../../", title)
+    tokens.update(
+        {
+            "BREADCRUMBS": f'<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>{escape_user_text(title)}</span>',
+            "PAGE_TITLE": escape_user_text(title),
+            "GALLERY_META_BAR": f'<div class="becss-video-meta-bar"><span class="becss-video-source-badge">{badge}</span>{viewer_link}<div class="becss-video-tags">{tags_html}</div></div>',
+            "GALLERY_STAGE_HTML": f'<img src="{escape_user_text(src_url, quote=True)}" alt="{escape_user_text(title)}">',
+            "RELATED_ITEMS_HTML": "",
+        }
+    )
+    return f"gallery/{slug}/index.html", render_template(page_tpl, tokens, strict=True)
+
+
+def _render_single_gallery_album_page(
+    build_ctx: BuildContext,
+    page_tpl: str,
+    album: Dict[str, Any],
+    active_theme: str,
+) -> Tuple[str, str]:
+    raw_slug = str(album.get("playlist_slug") or album.get("playlist_title") or album["record_uuid"])
+    album_slug = sanitize_slug(raw_slug)
+    album_title = str(album.get("playlist_title") or "Album")
+    album_desc = escape_user_text(str(album.get("playlist_desc") or ""))
+    album_cards = [
         render_feed_card(
-            title=asset.get("asset_caption") or asset.get("asset_original_name") or asset.get("asset_filename") or "Image",
-            href="lightbox/index.html",
+            title=_gallery_asset_title(item),
+            href=f"../../{image_slug_for_asset(item, item.get('gallery_meta'))}/index.html",
+            category_label=_gallery_source_label(item),
+            featured_asset_filename=item.get("asset_filename"),
+            theme_name=active_theme,
+            rel_prefix="../../../",
+        )
+        for item in (album.get("items") or [])
+    ]
+    tokens = build_ctx.base_tokens("../../../", album_title)
+    tokens.update(
+        {
+            "BREADCRUMBS": f'<a href="../../../index.html">Home</a> / <a href="../../index.html">Gallery</a> / <span>{escape_user_text(album_title)}</span>',
+            "PAGE_TITLE": escape_user_text(album_title),
+            "GALLERY_META_BAR": f'<p class="muted">{album_desc}</p>' if album_desc else "",
+            "GALLERY_STAGE_HTML": "",
+            "RELATED_ITEMS_HTML": "\n".join(album_cards),
+        }
+    )
+    return f"gallery/albums/{album_slug}/index.html", render_template(page_tpl, tokens, strict=True)
+
+
+def _render_gallery_detail_pages(
+    build_ctx: BuildContext,
+    visible_images: List[Dict[str, Any]],
+    public_albums: List[Dict[str, Any]],
+    active_theme: str,
+) -> Dict[str, str]:
+    """Render individual image detail pages and public album pages."""
+    outputs: Dict[str, str] = {}
+    page_tpl = build_ctx.load_template("skeletons/image_gallery/page.html")
+    for img in visible_images:
+        out_path, html_doc = _render_single_gallery_image_page(build_ctx, page_tpl, img)
+        outputs[out_path] = html_doc
+    for album in public_albums:
+        out_path, html_doc = _render_single_gallery_album_page(build_ctx, page_tpl, album, active_theme)
+        outputs[out_path] = html_doc
+    return outputs
+
+
+def _render_gallery_feed_pages(
+    build_ctx: BuildContext,
+    public_images: List[Dict[str, Any]],
+    public_albums: List[Dict[str, Any]],
+    site_config: Dict[str, str],
+    active_theme: str,
+) -> Dict[str, str]:
+    """Render paginated gallery/index.html + gallery/page/<n>/index.html + lightbox."""
+    outputs: Dict[str, str] = {}
+    hero_item, grid_items = _select_gallery_hero(public_images, site_config)
+    total_pages = max(1, (len(grid_items) + GALLERY_GRID_PAGE_SIZE - 1) // GALLERY_GRID_PAGE_SIZE)
+    feed_tpl = build_ctx.load_template("skeletons/image_gallery/feed.html")
+    for page_num in range(1, total_pages + 1):
+        rel_prefix = "../" if page_num == 1 else "../../../"
+        album_prefix = "" if page_num == 1 else "../../"
+        album_pills = "".join(
+            f'<a class="becss-pill" href="{album_prefix}albums/{sanitize_slug(str(alb.get("playlist_slug") or alb["record_uuid"]))}/index.html">'
+            f'{escape_user_text(str(alb.get("playlist_title") or "Album"))} ({len(alb.get("items") or [])})</a>'
+            for alb in public_albums
+        )
+        start = (page_num - 1) * GALLERY_GRID_PAGE_SIZE
+        slice_items = grid_items[start : start + GALLERY_GRID_PAGE_SIZE]
+        img_cards = [
+            render_feed_card(
+                title=asset.get("asset_caption") or asset.get("asset_original_name") or "Image",
+                href=f"{album_prefix}{image_slug_for_asset(asset, asset.get('gallery_meta'))}/index.html",
+                category_label=GALLERY_SOURCE_LABELS.get(
+                    normalize_gallery_source_mode((asset.get("gallery_meta") or {}).get("source_mode")), "Image"
+                ),
+                featured_asset_filename=asset.get("asset_filename"),
+                theme_name=active_theme,
+                rel_prefix=rel_prefix,
+            )
+            for asset in slice_items
+        ]
+        gal_tokens = build_ctx.base_tokens(rel_prefix, "Image Gallery")
+        gal_tokens.update(
+            {
+                "BREADCRUMBS": f'<a href="{rel_prefix}index.html">Home</a> / <span>Gallery</span>',
+                "GALLERY_TITLE": "Gallery",
+                "ALBUM_PILLS": album_pills,
+                "GALLERY_HERO_HTML": render_gallery_hero_html(hero_item, rel_prefix) if page_num == 1 else "",
+                "IMAGE_CARDS": "\n".join(img_cards),
+                "GALLERY_PAGINATION_HTML": render_gallery_pagination_html(page_num, total_pages),
+            }
+        )
+        out_path = "gallery/index.html" if page_num == 1 else f"gallery/page/{page_num}/index.html"
+        outputs[out_path] = render_template(feed_tpl, gal_tokens, strict=True)
+
+    lb_items = []
+    for asset in public_images:
+        lb_src = resolve_asset_public_src(str(asset.get("asset_filename") or ""), "../../")
+        cap_text = escape_user_text(str(asset.get("asset_caption") or asset.get("asset_original_name") or "Image"))
+        lb_items.append(
+            f'<figure class="becss-card"><img src="{escape_user_text(lb_src, quote=True)}" '
+            f'alt="{cap_text}"><figcaption class="becss-card__body">{cap_text}</figcaption></figure>'
+        )
+    lb_tokens = build_ctx.base_tokens("../../", "Image Lightbox")
+    lb_tokens.update(
+        {
+            "BREADCRUMBS": '<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>Lightbox</span>',
+            "GALLERY_TITLE": "Lightbox",
+            "LIGHTBOX_ITEMS": "\n".join(lb_items),
+        }
+    )
+    outputs["gallery/lightbox/index.html"] = render_template(
+        build_ctx.load_template("scaffold_image_lightbox.html"), lb_tokens, strict=True
+    )
+    return outputs
+
+
+def _item_visibility(record: Dict[str, Any], meta_key: str) -> str:
+    meta = record.get(meta_key) or {}
+    return normalize_gallery_visibility(meta.get("visibility"))
+
+
+def _render_media_archive_page(
+    build_ctx: BuildContext,
+    public_images: List[Dict[str, Any]],
+    active_theme: str,
+    show_gallery_link: bool,
+) -> str:
+    href_target = "../gallery/lightbox/index.html" if show_gallery_link else "#"
+    media_cards = [
+        render_feed_card(
+            title=_gallery_asset_title(asset),
+            href=href_target,
             category_label=asset.get("asset_aspect_ratio") or "Image",
             featured_asset_filename=asset.get("asset_filename"),
             theme_name=active_theme,
             rel_prefix="../",
         )
-        for asset in gallery_assets
+        for asset in public_images
     ]
-    lb_items = []
-    for asset in gallery_assets:
-        raw_fname = str(asset["asset_filename"])
-        lb_src = (
-            sanitize_url(raw_fname, allow_relative=False, default="")
-            if raw_fname.lower().startswith(("https://", "http://"))
-            else f"../../assets/{raw_fname}"
-        )
-        cap_text = escape_user_text(asset.get("asset_caption") or raw_fname)
-        lb_items.append(
-            f'<figure class="becss-card"><img src="{escape_user_text(lb_src, quote=True)}" '
-            f'alt="{cap_text}"><figcaption class="becss-card__body">{cap_text}</figcaption></figure>'
-        )
+    media_tokens = build_ctx.base_tokens("../", "Media Archive")
+    media_tokens.update(
+        {
+            "BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Media</span>',
+            "FEED_TITLE": "Media",
+            "MIXED_MEDIA_CARDS": "\n".join(media_cards),
+        }
+    )
+    return render_template(build_ctx.load_template("scaffold_media_grid.html"), media_tokens, strict=True)
+
+
+def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
+    """Render Image Gallery (hero + 2x2 paginated grid + albums + lightbox) and mixed-media archive."""
+    build_ctx: BuildContext = snapshot["build_ctx"]
+    active_theme = snapshot["active_theme"]
+    site_config = snapshot.get("site_config") or {}
+    archetypes = snapshot.get("archetypes") or {}
+    gallery_enabled = bool(archetypes.get("image_gallery", True))
+    feed_public = str(site_config.get("gallery_feed_public", "true")).strip().lower() not in ("0", "false", "no", "off")
+
+    all_gallery_images = snapshot.get("gallery_images") or []
+    visible_images = [img for img in all_gallery_images if _item_visibility(img, "gallery_meta") != "private"]
+    public_images = [img for img in visible_images if _item_visibility(img, "gallery_meta") == "public"]
+    public_albums = [alb for alb in (snapshot.get("image_albums") or []) if _item_visibility(alb, "album_meta") == "public"]
 
     outputs: Dict[str, str] = {}
-    gal_tokens = build_ctx.base_tokens("../", "Image Gallery")
-    gal_tokens.update({"BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Gallery</span>', "GALLERY_TITLE": "Gallery", "IMAGE_CARDS": "\n".join(img_cards)})
-    outputs["gallery/index.html"] = render_template(build_ctx.load_template("scaffold_image_feed.html"), gal_tokens, strict=True)
+    show_public_gallery = gallery_enabled and feed_public
+    if show_public_gallery:
+        outputs.update(_render_gallery_feed_pages(build_ctx, public_images, public_albums, site_config, active_theme))
+        outputs.update(_render_gallery_detail_pages(build_ctx, visible_images, public_albums, active_theme))
 
-    lb_tokens = build_ctx.base_tokens("../../", "Image Lightbox")
-    lb_tokens.update({"BREADCRUMBS": '<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>Lightbox</span>', "GALLERY_TITLE": "Lightbox", "LIGHTBOX_ITEMS": "\n".join(lb_items)})
-    outputs["gallery/lightbox/index.html"] = render_template(
-        build_ctx.load_template("scaffold_image_lightbox.html"), lb_tokens, strict=True
-    )
-
-    media_tokens = build_ctx.base_tokens("../", "Media Archive")
-    media_tokens.update({"BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Media</span>', "FEED_TITLE": "Media", "MIXED_MEDIA_CARDS": "\n".join(img_cards)})
-    outputs["media/index.html"] = render_template(build_ctx.load_template("scaffold_media_grid.html"), media_tokens, strict=True)
+    outputs["media/index.html"] = _render_media_archive_page(build_ctx, public_images, active_theme, show_public_gallery)
     return outputs

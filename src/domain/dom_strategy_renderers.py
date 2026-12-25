@@ -19,12 +19,28 @@ from src.domain.dom_render_context import (
     render_sanitized_body,
 )
 from src.domain.dom_routes import document_route, editorial_page_route
+from src.domain.dom_videos import (
+    VIDEO_GRID_PAGE_SIZE,
+    VIDEO_SOURCE_LABELS,
+    decode_video_metadata,
+    normalize_video_hero_mode,
+    normalize_video_source_type,
+    normalize_video_visibility,
+    parse_editorial_featured_videos,
+    render_editorial_featured_video_html,
+    render_media_asset_featured_video_html,
+    render_video_feed_pagination_html,
+    render_video_hero_html,
+    render_video_player_html,
+    render_video_tabs_html,
+    render_video_tags_html,
+    resolve_main_feed_video,
+)
 from src.domain.dom_security import (
     escape_user_text,
     format_byte_size,
     is_published_status,
     safe_int,
-    sanitize_embed_url,
     sanitize_slug,
     sanitize_url,
 )
@@ -175,7 +191,12 @@ class EditorialRenderer:
             or build_ctx.asset_filename(page_record.get("page_featured_asset_fk"))
         )
         theme_key = "light" if (build_ctx.theme_name or "").strip().lower() == "light" else "dark"
-        og_rel = f"assets/{escape_user_text(explicit_og)}" if explicit_og else f"assets/branding/feed_img_{theme_key}.webp"
+        is_ext_og = bool(explicit_og and str(explicit_og).strip().lower().startswith(("https://", "http://")))
+        og_rel = (
+            escape_user_text(sanitize_url(str(explicit_og).strip(), allow_relative=False, default=""))
+            if is_ext_og
+            else (f"assets/{escape_user_text(explicit_og)}" if explicit_og else f"assets/branding/feed_img_{theme_key}.webp")
+        )
         page_type = (page_record.get("page_type") or "blog").strip().lower()
         og_type = "website" if page_type == "page" else "article"
         title_esc = escape_user_text(page_record.get("page_title") or build_ctx.site_title)
@@ -190,9 +211,30 @@ class EditorialRenderer:
         if is_public:
             tags.insert(0, f'<link rel="canonical" href="{escape_user_text(canonical_href)}">')
             tags.append(f'<meta property="og:url" content="{escape_user_text(canonical_href)}">')
-            tags.append(f'<meta property="og:image" content="{escape_user_text(base_url)}/{og_rel}">')
+            og_full = og_rel if is_ext_og else f"{escape_user_text(base_url)}/{og_rel}"
+            if og_full:
+                tags.append(f'<meta property="og:image" content="{og_full}">')
         tags.append('<meta name="twitter:card" content="summary_large_image">')
         return "\n  ".join(tags)
+
+    @staticmethod
+    def _build_editorial_featured_video(build_ctx: BuildContext, page_uuid: str, rel_prefix: str) -> str:
+        mapping = parse_editorial_featured_videos(build_ctx.site_config.get("editorial_featured_videos_json"))
+        target_ref = mapping.get(str(page_uuid or "").strip(), "")
+        if not target_ref:
+            return ""
+        extra_hosts = str(build_ctx.site_config.get("video_embed_hosts", ""))
+        if target_ref.startswith("asset:"):
+            asset_rec = build_ctx.assets_by_uuid.get(target_ref[6:])
+            asset_url = str((asset_rec or {}).get("asset_filename") or "").strip()
+            if asset_rec and asset_url not in build_ctx.private_video_urls:
+                return render_media_asset_featured_video_html(asset_rec, rel_prefix, extra_embed_hosts=extra_hosts)
+            return ""
+        clean_vid_uuid = target_ref[6:] if target_ref.startswith("video:") else target_ref
+        for entry in build_ctx.videos_by_slug.values():
+            if str((entry.get("record") or {}).get("record_uuid") or "") == clean_vid_uuid:
+                return render_editorial_featured_video_html(entry, rel_prefix, extra_embed_hosts=extra_hosts)
+        return ""
 
     @classmethod
     def _render_single_page(
@@ -248,9 +290,9 @@ class EditorialRenderer:
                 "BREADCRUMBS": f'<a href="{rel_prefix}index.html">Home</a> / <a href="{rel_prefix}blog/index.html">Blog</a> / {cat_crumb}',
                 "PAGE_TITLE": escape_user_text(page_record.get("page_title") or ""),
                 "AUTHOR_BYLINE": byline,
-                "HERO_MEDIA": hero_html,
+                "HERO_MEDIA": hero_html + cls._build_editorial_featured_video(build_ctx, page_record["record_uuid"], rel_prefix),
                 "PROJECT_STRIP": project_strip,
-                "PAGE_BODY": render_sanitized_body(build_ctx, page_record["record_uuid"]),
+                "PAGE_BODY": render_sanitized_body(build_ctx, page_record["record_uuid"], rel_prefix=rel_prefix),
                 "POST_BELOW_WIDGET": render_page_widget_slot(
                     "page_below" if page_type == "page" else "post_below",
                     build_ctx,
@@ -372,7 +414,7 @@ class DocumentRenderer:
         document_record: Dict[str, Any],
         rel_prefix: str,
     ) -> str:
-        prose_html = render_sanitized_body(build_ctx, document_record["record_uuid"])
+        prose_html = render_sanitized_body(build_ctx, document_record["record_uuid"], rel_prefix=rel_prefix)
         doc_title = escape_user_text(document_record.get("doc_title") or "Document")
         source_mode = str(document_record.get("doc_source_mode") or "import")
         if source_mode == "external":
@@ -532,70 +574,180 @@ class DocumentRenderer:
 
 
 class VideoHubRenderer:
-    """Renders ExternalMedia video player pages, playlists, and /videos/index.html."""
+    """Renders ExternalMedia video player pages, hero + 2x2 paginated feed, and visibility controls."""
+
+    def _is_feed_public(self, build_ctx: BuildContext) -> bool:
+        raw_flag = str(build_ctx.site_config.get("video_feed_public", "true")).strip().lower()
+        return raw_flag not in ("0", "false", "no", "off")
+
+    def _render_video_page(
+        self,
+        build_ctx: BuildContext,
+        entry: Dict[str, Any],
+        feed_public: bool,
+    ) -> str:
+        video_record = entry["record"]
+        video_meta = entry["meta"]
+        out_rel = entry["out_rel"]
+        rel_prefix = rel_prefix_for(out_rel)
+        source_key = normalize_video_source_type(video_record.get("extmedia_type"))
+        source_label = VIDEO_SOURCE_LABELS.get(source_key, "Video")
+        cat_name = build_ctx.category_name(video_record.get("extmedia_cat_uuid_fk"))
+
+        embed_html = render_video_player_html(
+            video_record=video_record,
+            video_meta=video_meta,
+            rel_prefix=rel_prefix,
+            local_media_filename=entry["local_filename"],
+            poster_filename=entry["poster_filename"],
+            extra_embed_hosts=str(build_ctx.site_config.get("video_embed_hosts", "")),
+        )
+        tags_html = render_video_tags_html(video_meta.get("tags") or [])
+        dur_str = str(video_record.get("extmedia_duration_formatted") or "")
+        linked_proj = build_ctx.projects_by_uuid.get(str(video_meta.get("project_uuid") or ""))
+        proj_pill = (
+            f'<a class="becss-pill" href="{rel_prefix}projects/{build_ctx.project_slug(linked_proj["record_uuid"])}/index.html">'
+            f'{escape_user_text(linked_proj.get("project_title") or "Project")}</a>'
+            if linked_proj
+            else ""
+        )
+        meta_bar_html = (
+            '<div class="becss-video-meta-bar">'
+            f'<span class="becss-video-source-badge">{escape_user_text(source_label)}</span>'
+            + (f'<span class="becss-pill">{escape_user_text(dur_str)}</span>' if dur_str and dur_str != "00:00" else "")
+            + proj_pill
+            + tags_html
+            + "</div>"
+        )
+        tabs_html = render_video_tabs_html(video_record, video_meta, category_name=cat_name)
+        escaped_video_title = escape_user_text(video_record.get("extmedia_title") or "")
+        if feed_public:
+            breadcrumbs_html = (
+                f'<a href="{rel_prefix}index.html">Home</a> / '
+                f'<a href="{rel_prefix}videos/index.html">Videos</a> / '
+                f'<span>{escaped_video_title}</span>'
+            )
+        else:
+            breadcrumbs_html = f'<a href="{rel_prefix}index.html">Home</a> / <span>{escaped_video_title}</span>'
+
+        tokens = build_ctx.base_tokens(rel_prefix, video_record.get("extmedia_title") or "")
+        tokens.update(
+            {
+                "BREADCRUMBS": breadcrumbs_html,
+                "VIDEO_TITLE": escaped_video_title,
+                "VIDEO_META_BAR": meta_bar_html,
+                "VIDEO_EMBED_HTML": embed_html,
+                "VIDEO_TABS_HTML": tabs_html,
+                "PLAYLIST_QUEUE": "",
+            }
+        )
+        return render_template(build_ctx.load_template(TAXONOMY_SKELETONS["video_hub"]["page"]), tokens, strict=True)
+
+    def _render_grid_card(self, build_ctx: BuildContext, entry: Dict[str, Any], rel_prefix: str) -> str:
+        video_record = entry["record"]
+        video_meta = entry["meta"]
+        source_key = normalize_video_source_type(video_record.get("extmedia_type"))
+        source_label = VIDEO_SOURCE_LABELS.get(source_key, "Video")
+        dur_str = str(video_record.get("extmedia_duration_formatted") or "")
+        card_label = f"{source_label} · {dur_str}" if dur_str and dur_str != "00:00" else source_label
+        return render_feed_card(
+            title=video_record.get("extmedia_title") or "",
+            href=f"{rel_prefix}videos/{entry['slug']}/index.html",
+            category_label=card_label,
+            excerpt=str(video_meta.get("description") or "")[:160],
+            featured_asset_filename=entry["poster_filename"] or None,
+            theme_name=build_ctx.theme_name,
+            rel_prefix=rel_prefix,
+        )
+
+    def _render_paginated_feed(
+        self,
+        build_ctx: BuildContext,
+        public_entries: List[Dict[str, Any]],
+        playlist_pills: str,
+    ) -> Dict[str, str]:
+        outputs: Dict[str, str] = {}
+        hero_mode = normalize_video_hero_mode(build_ctx.site_config.get("video_feed_hero_mode", "latest"))
+        featured_uuid = str(build_ctx.site_config.get("video_feed_featured_uuid") or "").strip()
+        extra_hosts = str(build_ctx.site_config.get("video_embed_hosts", ""))
+
+        hero_entry, grid_entries = resolve_main_feed_video(
+            public_entries,
+            hero_mode=hero_mode,
+            featured_uuid=featured_uuid,
+        )
+        total_pages = max(1, (len(grid_entries) + VIDEO_GRID_PAGE_SIZE - 1) // VIDEO_GRID_PAGE_SIZE)
+        feed_tpl = build_ctx.load_template(TAXONOMY_SKELETONS["video_hub"]["feed"])
+
+        for page_num in range(1, total_pages + 1):
+            out_rel = "videos/index.html" if page_num == 1 else f"videos/page/{page_num}/index.html"
+            rel_prefix = rel_prefix_for(out_rel)
+            start_offset = (page_num - 1) * VIDEO_GRID_PAGE_SIZE
+            page_slice = grid_entries[start_offset : start_offset + VIDEO_GRID_PAGE_SIZE]
+            hero_html = (
+                render_video_hero_html(hero_entry, rel_prefix, hero_mode=hero_mode, extra_embed_hosts=extra_hosts)
+                if (page_num == 1 and hero_entry is not None)
+                else ""
+            )
+            cards_html = "\n".join(self._render_grid_card(build_ctx, item, rel_prefix) for item in page_slice)
+            pagination_html = render_video_feed_pagination_html(page_num, total_pages)
+            feed_title = "Videos" if page_num == 1 else f"Videos - Page {page_num}"
+            crumbs = (
+                f'<a href="{rel_prefix}index.html">Home</a> / <span>Videos</span>'
+                if page_num == 1
+                else f'<a href="{rel_prefix}index.html">Home</a> / <a href="{rel_prefix}videos/index.html">Videos</a> / <span>Page {page_num}</span>'
+            )
+            feed_tokens = build_ctx.base_tokens(rel_prefix, "Video Hub")
+            feed_tokens.update(
+                {
+                    "BREADCRUMBS": crumbs,
+                    "FEED_TITLE": feed_title,
+                    "PLAYLIST_PILLS": playlist_pills,
+                    "VIDEO_HERO_HTML": hero_html,
+                    "VIDEO_CARDS": cards_html,
+                    "VIDEO_PAGINATION_HTML": pagination_html,
+                }
+            )
+            outputs[out_rel] = render_template(feed_tpl, feed_tokens, strict=True)
+        return outputs
 
     def render(
         self,
         build_ctx: BuildContext,
         videos: List[Dict[str, Any]],
         playlists: List[Dict[str, Any]],
+        video_bodies: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> Dict[str, str]:
         outputs: Dict[str, str] = {}
-        video_cards: List[str] = []
+        bodies_map = video_bodies or {}
+        feed_public = self._is_feed_public(build_ctx)
         playlist_pills = "".join(
             f'<span class="becss-pill">{escape_user_text(playlist.get("playlist_title") or "")}</span>'
             for playlist in playlists
         )
+        public_entries: List[Dict[str, Any]] = []
 
         for video_record in videos:
-            video_slug = sanitize_slug(video_record.get("extmedia_slug"), fallback=sanitize_slug(video_record["record_uuid"]))
-            out_rel = f"videos/{video_slug}/index.html"
-            rel_prefix = rel_prefix_for(out_rel)
-            thumb_fname = build_ctx.asset_filename(video_record.get("extmedia_thumb_asset_fk"))
-            embed_url = escape_user_text(sanitize_embed_url(video_record.get("extmedia_url"), extra_hosts=str(build_ctx.site_config.get("video_embed_hosts", ""))), quote=True)
-            embed_html = (
-                f'<iframe class="becss-frame" src="{embed_url}" '
-                f'title="{escape_user_text(video_record.get("extmedia_title") or "")}" '
-                f'sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen></iframe>'
-            )
-
-            tokens = build_ctx.base_tokens(rel_prefix, video_record.get("extmedia_title") or "")
-            escaped_video_title = escape_user_text(video_record.get("extmedia_title") or "")
-            tokens.update(
-                {
-                    "BREADCRUMBS": (
-                        f'<a href="{rel_prefix}index.html">Home</a> / '
-                        f'<a href="{rel_prefix}videos/index.html">Videos</a> / '
-                        f'<span>{escaped_video_title}</span>'
-                    ),
-                    "VIDEO_TITLE": escaped_video_title,
-                    "VIDEO_EMBED_HTML": embed_html,
-                    "PLAYLIST_QUEUE": "",
-                }
-            )
-            outputs[out_rel] = render_template(build_ctx.load_template(TAXONOMY_SKELETONS["video_hub"]["page"]), tokens, strict=True)
-            video_cards.append(
-                render_feed_card(
-                    title=video_record.get("extmedia_title") or "",
-                    href=f"{video_slug}/index.html",
-                    category_label=video_record.get("extmedia_duration_formatted")
-                    or build_ctx.category_name(video_record.get("extmedia_cat_uuid_fk")),
-                    featured_asset_filename=thumb_fname,
-                    theme_name=build_ctx.theme_name,
-                    rel_prefix="../",
-                )
-            )
-
-        feed_tokens = build_ctx.base_tokens("../", "Video Hub")
-        feed_tokens.update(
-            {
-                "BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Videos</span>',
-                "FEED_TITLE": "Videos",
-                "PLAYLIST_PILLS": playlist_pills,
-                "VIDEO_CARDS": "\n".join(video_cards),
+            rec_uuid = str(video_record["record_uuid"])
+            video_meta = decode_video_metadata(bodies_map.get(rec_uuid))
+            visibility = normalize_video_visibility(video_meta.get("visibility"))
+            if visibility == "private":
+                continue
+            video_slug = sanitize_slug(video_record.get("extmedia_slug"), fallback=sanitize_slug(rec_uuid))
+            entry = {
+                "record": video_record,
+                "meta": video_meta,
+                "slug": video_slug,
+                "out_rel": f"videos/{video_slug}/index.html",
+                "poster_filename": build_ctx.asset_filename(video_record.get("extmedia_thumb_asset_fk")) or "",
+                "local_filename": build_ctx.asset_filename(video_meta.get("local_asset_fk")) or "",
             }
-        )
-        outputs["videos/index.html"] = render_template(build_ctx.load_template(TAXONOMY_SKELETONS["video_hub"]["feed"]), feed_tokens, strict=True)
+            outputs[entry["out_rel"]] = self._render_video_page(build_ctx, entry, feed_public=feed_public)
+            if visibility == "public":
+                public_entries.append(entry)
+
+        if feed_public:
+            outputs.update(self._render_paginated_feed(build_ctx, public_entries, playlist_pills))
         return outputs
 
 

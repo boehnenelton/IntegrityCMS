@@ -7,6 +7,7 @@ Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
+import logging
 
 import json
 from typing import Any, Callable, Dict, List, Tuple
@@ -25,6 +26,8 @@ SLIM_VARIANT_CLASSES: Dict[str, str] = {
     "high-contrast": "becss-slim-widget--high-contrast",
 }
 
+
+LOGGER = logging.getLogger(__name__)
 
 def widget_config_key(widget_key: str) -> str:
     return f"widget_cfg_{widget_key}"
@@ -303,7 +306,8 @@ def parse_widget_settings(site_config: Dict[str, str], widget_key: str) -> Dict[
         return defaults
     try:
         parsed = json.loads(raw_json)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
+        LOGGER.warning("Malformed widget settings JSON for %s (%s); using defaults.", widget_key, exc)
         return defaults
     if not isinstance(parsed, dict):
         return defaults

@@ -54,7 +54,9 @@
         <h1 class="becss-page-header__title">{{ FEED_TITLE }}</h1>
       </div>
       <div class="becss-pills">{{ PLAYLIST_PILLS }}</div>
-      <section class="becss-grid">{{ VIDEO_CARDS }}</section>
+      {{ VIDEO_HERO_HTML }}
+      <section class="becss-grid becss-video-grid-2x2">{{ VIDEO_CARDS }}</section>
+      {{ VIDEO_PAGINATION_HTML }}
     </main>
     {{ AD_FOOTER }}
   </div>

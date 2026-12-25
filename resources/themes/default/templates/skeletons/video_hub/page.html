@@ -53,8 +53,10 @@
       <article class="becss-main">
         <div class="becss-page-header">
           <h1 class="becss-page-header__title">{{ VIDEO_TITLE }}</h1>
+          {{ VIDEO_META_BAR }}
         </div>
-        <div>{{ VIDEO_EMBED_HTML }}</div>
+        <div class="becss-video-stage">{{ VIDEO_EMBED_HTML }}</div>
+        {{ VIDEO_TABS_HTML }}
         <section class="becss-grid">{{ PLAYLIST_QUEUE }}</section>
       </article>
     </main>

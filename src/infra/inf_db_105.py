@@ -324,7 +324,8 @@ class DB105Gateway:
             try:
                 file_stat = entity_file.stat()
                 file_sig = (file_stat.st_mtime_ns, file_stat.st_size)
-            except OSError:
+            except OSError as exc:
+                LOGGER.warning("Unable to stat entity file %s for cache key (%s); bypassing cache.", entity_file.name, exc)
                 file_sig = None
         if file_sig is not None:
             with _CACHE_LOCK:

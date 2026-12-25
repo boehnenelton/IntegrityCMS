@@ -399,7 +399,7 @@ class ProjectService:
                 )
             except Exception:
                 if prev_bytes is not None:
-                    target_path.write_bytes(prev_bytes)
+                    write_bytes_atomic(target_path, prev_bytes)
                 else:
                     target_path.unlink(missing_ok=True)
                 raise

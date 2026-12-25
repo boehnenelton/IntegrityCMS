@@ -5,6 +5,7 @@ Pure domain normalization and sanitized Markdown rendering (zero Flask, zero fil
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import re
@@ -22,6 +23,8 @@ MAX_EXTERNAL_LINKS = 40
 MAX_SUB_PAGES = 30
 VALID_PROJECT_STATUSES = ("published", "draft", "archived")
 
+
+LOGGER = logging.getLogger(__name__)
 
 def normalize_project_status(raw_status: Any, default: str = "published") -> str:
     """Normalize project lifecycle status to published, draft, or archived."""
@@ -280,7 +283,8 @@ def parse_project_meta(meta_json: str) -> Dict[str, Any]:
             loaded = json.loads(meta_json)
             if isinstance(loaded, dict):
                 raw = loaded
-        except (json.JSONDecodeError, TypeError):
+        except (json.JSONDecodeError, TypeError) as exc:
+            LOGGER.warning("Malformed project_spec_meta_json (%s); falling back to empty dict.", exc)
             raw = {}
 
     stats: Dict[str, Any] = {}

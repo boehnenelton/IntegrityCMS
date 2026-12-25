@@ -67,6 +67,7 @@ from src.web.blueprints.bp_publisher import bp_publisher
 from src.web.blueprints.bp_sites import bp_sites
 from src.web.blueprints.bp_system import bp_system
 from src.web.blueprints.bp_video_hub import bp_video_hub
+from src.web.blueprints.bp_gallery import bp_gallery
 from src.web.blueprints.bp_widgets import bp_widgets
 from src.web.ui_components import safe_local_redirect_target, redirect_with_flash, wants_html_response
 
@@ -361,6 +362,7 @@ def _register_blueprints(app: Flask) -> None:
         bp_docs,
         bp_portfolio,
         bp_video_hub,
+        bp_gallery,
         bp_media,
         bp_apps,
         bp_publisher,

@@ -17,9 +17,10 @@ import tempfile
 import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from src.domain.dom_security import sanitize_filename_stem, sanitize_slug, sanitize_url
+from src.domain.dom_videos import extract_youtube_video_id
 from src.infra.inf_time import utc_now_iso
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -36,8 +37,6 @@ MEDIA_DOMAINS = ("branding", "seo", "site", "content", "theme", "download", "ext
 RETAINED_DOMAINS = frozenset({"branding", "seo", "site", "theme", "download", "external"})
 MEDIA_TYPES = ("image", "gif", "video", "audio", "font", "document", "diagram", "archive", "youtube", "embed")
 _EXTERNAL_BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain", "0.0.0.0", "127.0.0.1", "::1"})
-_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"})
 MEDIA_ROLES = (
     "unassigned",
     "logo",
@@ -105,24 +104,6 @@ def _is_disallowed_external_host(hostname: str) -> bool:
         return False
 
 
-def extract_youtube_video_id(raw_url: str) -> Optional[str]:
-    """Extract and strictly validate an 11-character YouTube video ID from common YouTube URL forms."""
-    parsed = urlparse((raw_url or "").strip())
-    host = (parsed.hostname or "").strip().lower()
-    if host not in _YOUTUBE_HOSTS:
-        return None
-    path_parts = [part for part in parsed.path.split("/") if part]
-    candidate = ""
-    if host in ("youtu.be", "www.youtu.be"):
-        candidate = path_parts[0] if path_parts else ""
-    elif path_parts and path_parts[0] == "watch":
-        candidate = (parse_qs(parsed.query).get("v") or [""])[0]
-    elif len(path_parts) >= 2 and path_parts[0] in ("embed", "shorts", "live", "v"):
-        candidate = path_parts[1]
-    candidate = candidate.strip()
-    return candidate if _YOUTUBE_ID_RE.match(candidate) else None
-
-
 def _infer_external_type_and_mime(ext: str) -> Tuple[str, str]:
     if ext == ".gif":
         return ("gif", "image/gif")
@@ -139,10 +120,15 @@ def _infer_external_type_and_mime(ext: str) -> Tuple[str, str]:
 
 def normalize_external_media_url(raw_url: str, requested_type: str = "") -> Tuple[str, str, str, str]:
     """Validate and normalize an external media or YouTube URL into (canonical_url, media_type, mime_type, aspect_ratio)."""
-    cleaned = sanitize_url(str(raw_url or "").strip(), allow_relative=False, default="")
+    raw_stripped = str(raw_url or "").strip()
+    if any(char.isspace() or char in "\"'<>`\\" or ord(char) < 32 for char in raw_stripped):
+        raise ValueError("External media URL contains disallowed whitespace or quote characters.")
+    cleaned = sanitize_url(raw_stripped, allow_relative=False, default="")
     if not cleaned:
         raise ValueError("External media URL must be a valid http:// or https:// URL.")
     parsed = urlparse(cleaned)
+    if parsed.username or parsed.password:
+        raise ValueError("External media URL must not include embedded credentials.")
     if _is_disallowed_external_host(parsed.hostname or ""):
         raise ValueError("External media URL cannot target localhost, loopback, or private network addresses.")
 

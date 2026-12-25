@@ -75,7 +75,7 @@ class SiteRegistryService:
             try:
                 return dir_path.resolve().relative_to(self.base_paths.root.resolve()).as_posix()
             except ValueError:
-                pass
+                LOGGER.debug("Slot directory is outside project root; keeping absolute path.")
         return str(dir_path)
 
     def _resolve_slot_dir(self, raw_dir: str) -> Optional[Path]:

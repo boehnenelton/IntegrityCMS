@@ -8,6 +8,8 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import shutil
 import tempfile
@@ -46,6 +48,20 @@ from src.domain.dom_strategy_renderers import (
     VideoHubRenderer,
 )
 from src.domain.dom_theme_engine import normalize_theme
+from src.domain.dom_videos import (
+    decode_video_metadata,
+    expand_video_shortcodes,
+    normalize_video_visibility,
+)
+from src.domain.dom_gallery import (
+    decode_album_metadata,
+    decode_image_metadata,
+    expand_gallery_shortcodes,
+    image_slug_for_asset,
+    is_image_album_body,
+    resolve_asset_public_src,
+    normalize_gallery_visibility,
+)
 from src.domain.dom_token_engine import find_unreplaced_tokens, render_template
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
@@ -361,6 +377,12 @@ class StaticSiteBuilder:
         assets_by_uuid = {asset["record_uuid"]: asset for asset in assets}
         pages_by_project = self._group_published_pages_by_project(pages)
         bulletins_by_project = self._group_published_bulletins_by_project(bulletins)
+        video_bodies, videos_by_slug, private_video_urls = self._build_video_embed_index(videos, assets_by_uuid)
+        gallery_images, images_by_uuid, gallery_images_by_slug = self._index_gallery_images(assets)
+        video_playlists, image_albums, gallery_albums_by_slug = self._partition_playlists_and_albums(playlists, images_by_uuid)
+        nav_gates = self._nav_archetype_gates(archetypes, site_config)
+        extra_embed_hosts = str(site_config.get("video_embed_hosts", ""))
+        unresolved_video_slugs: List[str] = []
 
         build_ctx = BuildContext(
             templates_dir=self.paths.theme_templates_dir(theme_pack),
@@ -371,7 +393,7 @@ class StaticSiteBuilder:
             bulletins=bulletins,
             site_config=site_config,
             social_links=social_links,
-            nav_links_builder=lambda rel_prefix: self._render_nav_html(nav_links, rel_prefix, archetypes),
+            nav_links_builder=lambda rel_prefix: self._render_nav_html(nav_links, rel_prefix, nav_gates),
             social_links_html=self._render_social_html(social_links),
             ad_builder=lambda zone, rel_prefix: self._render_ads_html(ad_units, assets_by_uuid, zone, rel_prefix),
             categories_by_uuid={cat["record_uuid"]: cat for cat in categories},
@@ -379,6 +401,27 @@ class StaticSiteBuilder:
             assets_by_uuid=assets_by_uuid,
             projects_by_uuid={proj["record_uuid"]: proj for proj in projects},
             documents_by_uuid={doc["record_uuid"]: doc for doc in documents},
+            videos_by_slug=videos_by_slug,
+            private_video_urls=private_video_urls,
+            private_gallery_asset_uuids={
+                str(item["record_uuid"])
+                for item in gallery_images
+                if normalize_gallery_visibility(item["gallery_meta"].get("visibility")) == "private"
+            },
+            video_embed_resolver=lambda body_html, rel_prefix: expand_video_shortcodes(
+                body_html,
+                videos_by_slug,
+                rel_prefix=rel_prefix,
+                extra_embed_hosts=extra_embed_hosts,
+                unresolved_sink=unresolved_video_slugs,
+            ),
+            gallery_embed_resolver=lambda body_html, rel_prefix: expand_gallery_shortcodes(
+                body_html,
+                gallery_albums_by_slug,
+                gallery_images_by_slug,
+                rel_prefix=rel_prefix,
+                unresolved_sink=unresolved_video_slugs,
+            ),
             read_body=self.db.read_content_body,
             slots={
                 "home_slot": site_config.get("home_slot", "scaffold_master_index.html"),
@@ -405,9 +448,114 @@ class StaticSiteBuilder:
             "pages_by_project": pages_by_project,
             "bulletins_by_project": bulletins_by_project,
             "videos": videos,
-            "playlists": playlists,
+            "video_bodies": video_bodies,
+            "unresolved_video_slugs": unresolved_video_slugs,
+            "playlists": video_playlists,
+            "image_albums": image_albums,
+            "gallery_images": gallery_images,
             "apps": apps,
         }
+
+    @staticmethod
+    def _nav_archetype_gates(archetypes: Dict[str, bool], site_config: Dict[str, str]) -> Dict[str, bool]:
+        gates = dict(archetypes)
+        feed_public = str(site_config.get("video_feed_public", "true")).strip().lower() not in ("0", "false", "no", "off")
+        if not feed_public:
+            gates["video_hub"] = False
+        gallery_public = str(site_config.get("gallery_feed_public", "true")).strip().lower() not in ("0", "false", "no", "off")
+        if not gallery_public:
+            gates["image_gallery"] = False
+        return gates
+
+    def _index_gallery_images(
+        self,
+        assets: List[Dict[str, Any]],
+    ) -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+        gallery_images: List[Dict[str, Any]] = []
+        images_by_uuid: Dict[str, Dict[str, Any]] = {}
+        images_by_slug: Dict[str, Dict[str, Any]] = {}
+        for asset in assets:
+            if asset.get("asset_is_brand_default"):
+                continue
+            if str(asset.get("asset_media_type") or "").strip().lower() not in ("image", "gif"):
+                continue
+            if str(asset.get("asset_domain") or "content").strip().lower() not in ("content", "external"):
+                continue
+            item = dict(asset)
+            meta = decode_image_metadata(self.db.read_content_body(str(asset["record_uuid"])))
+            item["gallery_meta"] = meta
+            slug_key = image_slug_for_asset(item, meta)
+            item["gallery_slug"] = slug_key
+            gallery_images.append(item)
+            images_by_uuid[str(asset["record_uuid"])] = item
+            if normalize_gallery_visibility(meta.get("visibility")) != "private":
+                images_by_slug[slug_key] = item
+        return gallery_images, images_by_uuid, images_by_slug
+
+    def _partition_playlists_and_albums(
+        self,
+        playlists: List[Dict[str, Any]],
+        images_by_uuid: Dict[str, Dict[str, Any]],
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+        video_playlists: List[Dict[str, Any]] = []
+        image_albums: List[Dict[str, Any]] = []
+        albums_by_slug: Dict[str, Dict[str, Any]] = {}
+        for pl_row in playlists:
+            body_doc = self.db.read_content_body(str(pl_row["record_uuid"]))
+            if not is_image_album_body(body_doc):
+                video_playlists.append(pl_row)
+                continue
+            album_item = dict(pl_row)
+            album_meta = decode_album_metadata(body_doc)
+            try:
+                raw_ids = json.loads(str(pl_row.get("playlist_extmedia_uuids_json") or "[]"))
+                asset_ids = [str(uid).strip() for uid in raw_ids if str(uid).strip()] if isinstance(raw_ids, list) else []
+            except (ValueError, TypeError):
+                asset_ids = []
+            resolved_items = [
+                images_by_uuid[uid]
+                for uid in asset_ids
+                if uid in images_by_uuid
+                and normalize_gallery_visibility(images_by_uuid[uid]["gallery_meta"].get("visibility")) != "private"
+            ]
+            album_item["album_meta"] = album_meta
+            album_item["items"] = resolved_items
+            image_albums.append(album_item)
+            if normalize_gallery_visibility(album_meta.get("visibility")) != "private":
+                album_slug = sanitize_slug(str(pl_row.get("playlist_slug") or pl_row.get("playlist_title") or pl_row["record_uuid"]))
+                albums_by_slug[album_slug] = album_item
+        return video_playlists, image_albums, albums_by_slug
+
+    def _build_video_embed_index(
+        self,
+        videos: List[Dict[str, Any]],
+        assets_by_uuid: Dict[str, Dict[str, Any]],
+    ) -> tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]], set[str]]:
+        video_bodies: Dict[str, Dict[str, Any]] = {}
+        videos_by_slug: Dict[str, Dict[str, Any]] = {}
+        private_video_urls: set[str] = set()
+        for video_record in videos:
+            rec_uuid = str(video_record["record_uuid"])
+            body_doc = self.db.read_content_body(rec_uuid)
+            video_bodies[rec_uuid] = body_doc
+            video_meta = decode_video_metadata(body_doc)
+            if normalize_video_visibility(video_meta.get("visibility")) == "private":
+                for candidate_url in (video_record.get("extmedia_url"), video_meta.get("source_url")):
+                    cleaned_url = str(candidate_url or "").strip()
+                    if cleaned_url:
+                        private_video_urls.add(cleaned_url)
+                continue
+            slug_key = sanitize_slug(video_record.get("extmedia_slug"), fallback=sanitize_slug(rec_uuid))
+            poster_asset = assets_by_uuid.get(str(video_record.get("extmedia_thumb_asset_fk") or ""), {})
+            local_asset = assets_by_uuid.get(str(video_meta.get("local_asset_fk") or ""), {})
+            videos_by_slug[slug_key] = {
+                "record": video_record,
+                "meta": video_meta,
+                "slug": slug_key,
+                "poster_filename": str(poster_asset.get("asset_filename") or ""),
+                "local_filename": str(local_asset.get("asset_filename") or ""),
+            }
+        return video_bodies, videos_by_slug, private_video_urls
 
     @staticmethod
     def _group_published_pages_by_project(pages: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
@@ -465,7 +613,7 @@ class StaticSiteBuilder:
             ("docs/index.html", "Docs", "documentation"),
             ("projects/index.html", "Projects", "portfolio"),
             ("videos/index.html", "Videos", "video_hub"),
-            ("gallery/index.html", "Gallery", None),
+            ("gallery/index.html", "Gallery", "image_gallery"),
             ("apps/index.html", "Apps", "apps"),
         )
         return "".join(
@@ -496,9 +644,10 @@ class StaticSiteBuilder:
             banner_name = assets_by_uuid.get(ad_unit.get("ad_banner_asset_fk") or "", {}).get("asset_filename")
             target_url = escape_user_text(sanitize_url(ad_unit.get("ad_target_url"), allow_relative=True, default="#"), quote=True)
             label = escape_user_text(ad_unit.get("ad_name") or "Sponsor")
-            if banner_name:
+            banner_src = resolve_asset_public_src(banner_name, rel_prefix) if banner_name else ""
+            if banner_src:
                 chunks.append(
-                    f'<div class="becss-hero"><a href="{target_url}"><img src="{rel_prefix}assets/{escape_user_text(banner_name, quote=True)}" alt="{label}"></a></div>'
+                    f'<div class="becss-hero"><a href="{target_url}"><img src="{escape_user_text(banner_src, quote=True)}" alt="{label}"></a></div>'
                 )
             else:
                 chunks.append(f'<div class="becss-bulletin"><a href="{target_url}">{label}</a></div>')
@@ -526,10 +675,13 @@ class StaticSiteBuilder:
                 )
             )
         if archetypes.get("video_hub", True):
-            emitted.update(VideoHubRenderer().render(build_ctx, snapshot["videos"], snapshot["playlists"]))
+            emitted.update(VideoHubRenderer().render(build_ctx, snapshot["videos"], snapshot["playlists"], video_bodies=snapshot.get("video_bodies")))
         if archetypes.get("apps", True):
             emitted.update(AppsRenderer().render(build_ctx, snapshot["apps"]))
 
+        unresolved_slugs = snapshot.get("unresolved_video_slugs") or []
+        if unresolved_slugs:
+            self._log(log_lines, f"Stage 4 WARN: Skipped {len(unresolved_slugs)} unresolved/private [[video:...]] shortcode(s): {unresolved_slugs}")
         self._log(log_lines, f"Stage 4 OK: Rendered {len(emitted)} archetype pages")
         return emitted
 
@@ -649,12 +801,26 @@ class StaticSiteBuilder:
     ) -> List[Path]:
         out_root = target_dir or self.paths.builds_dir
         written_paths: List[Path] = []
+        skipped_unchanged = 0
         for rel_path, content in emitted.items():
             out_file = self.paths.resolve_confined(rel_path, out_root)
             out_file.parent.mkdir(parents=True, exist_ok=True)
-            out_file.write_text(content, encoding="utf-8")
+            encoded_html = content.encode("utf-8")
+            if out_file.is_file() and not out_file.is_symlink():
+                try:
+                    existing_hash = hashlib.sha256(out_file.read_bytes()).digest()
+                    if existing_hash == hashlib.sha256(encoded_html).digest():
+                        skipped_unchanged += 1
+                        written_paths.append(out_file)
+                        continue
+                except OSError:
+                    pass
+            out_file.write_bytes(encoded_html)
             written_paths.append(out_file)
-        self._log(log_lines, f"Stage 5 OK: Emitted {len(written_paths)} total HTML pages")
+        self._log(
+            log_lines,
+            f"Stage 5 OK: Emitted {len(written_paths)} total HTML pages (unchanged skipped: {skipped_unchanged})",
+        )
         return written_paths
 
     # ------------------------------------------------------------------

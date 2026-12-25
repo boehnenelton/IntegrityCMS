@@ -1,38 +1,62 @@
 {
   "Format": "BEJSON",
-  "Format_Version": "104a",
+  "Format_Version": "105a",
   "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "ArchetypeBlueprint"
+  ],
+  "Schema_Version": "1.0.0",
+  "Release_Version": 320,
   "Archetype_Id": "archetype_portfolio",
   "Archetype_Name": "Creative Portfolio & Digital Showcase",
   "Archetype_Description": "Taxonomy and schema blueprint for design portfolios, technical showcases, case studies, and image galleries.",
-  "Canonical_Prefixes": {
-    "Category": "cat_",
-    "ProjectShowcase": "project_",
-    "MediaAsset": "asset_"
-  },
-  "Bound_Templates": [
-    "scaffold_project_showcase.html",
-    "scaffold_image_feed.html",
-    "scaffold_image_lightbox.html"
-  ],
-  "Entities": [
+  "Fields": [
     {
-      "name": "Category",
-      "primary_key": "cat_uuid",
-      "prefix": "cat_",
-      "file_path": "data/category.bejson"
+      "name": "bp_key",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000001"
     },
     {
-      "name": "ProjectShowcase",
-      "primary_key": "project_uuid",
-      "prefix": "project_",
-      "file_path": "data/projectshowcase.bejson"
+      "name": "bp_value",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000002"
     },
     {
-      "name": "MediaAsset",
-      "primary_key": "asset_uuid",
-      "prefix": "asset_",
-      "file_path": "data/mediaasset.bejson"
+      "name": "bp_kind",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000003"
     }
+  ],
+  "Values": [
+    [
+      "68a80bc0-0e30-518d-a48c-a46545397884",
+      "Category",
+      "cat_",
+      "canonical_prefix"
+    ],
+    [
+      "50b445b1-16b1-548b-9b18-7be1da146717",
+      "ProjectShowcase",
+      "project_",
+      "canonical_prefix"
+    ],
+    [
+      "ac0c439b-9860-515a-bfe3-fd6a6adf2e87",
+      "MediaAsset",
+      "asset_",
+      "canonical_prefix"
+    ],
+    [
+      "fd1a07de-da97-57fc-841a-3ca79d7be0a0",
+      "Bound_Templates",
+      "[\"scaffold_project_showcase.html\", \"scaffold_image_feed.html\", \"scaffold_image_lightbox.html\"]",
+      "blueprint_meta"
+    ],
+    [
+      "da29e318-ffcd-5fbd-ab15-4c4eb160aea0",
+      "Entities",
+      "[{\"name\": \"Category\", \"primary_key\": \"cat_uuid\", \"prefix\": \"cat_\", \"file_path\": \"data/category.bejson\"}, {\"name\": \"ProjectShowcase\", \"primary_key\": \"project_uuid\", \"prefix\": \"project_\", \"file_path\": \"data/projectshowcase.bejson\"}, {\"name\": \"MediaAsset\", \"primary_key\": \"asset_uuid\", \"prefix\": \"asset_\", \"file_path\": \"data/mediaasset.bejson\"}]",
+      "blueprint_meta"
+    ]
   ]
 }

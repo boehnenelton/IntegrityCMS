@@ -300,7 +300,7 @@
       var statusEl = modal.querySelector("[data-fs-status]");
       var gridEl = modal.querySelector("[data-fs-grid]");
       statusEl.textContent = "Loading...";
-      gridEl.innerHTML = "";
+      gridEl.replaceChildren();
 
       var params = new URLSearchParams();
       if (state.root) { params.set("root", state.root); }
@@ -328,7 +328,7 @@
 
     function renderRoots(roots, activeRoot) {
       var wrap = modal.querySelector("[data-fs-roots]");
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       roots.forEach(function (root) {
         var btn = document.createElement("button");
         btn.type = "button";
@@ -345,7 +345,7 @@
 
     function renderCrumbs(crumbs) {
       var wrap = modal.querySelector("[data-fs-crumbs]");
-      wrap.innerHTML = "";
+      wrap.replaceChildren();
       crumbs.forEach(function (crumb) {
         var btn = document.createElement("button");
         btn.type = "button";

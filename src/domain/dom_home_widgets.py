@@ -7,6 +7,7 @@ Zero Flask imports permitted in this module.
 """
 
 from __future__ import annotations
+import logging
 
 import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -74,6 +75,8 @@ CTA_VARIANT_CLASSES: Dict[str, str] = {
     "high-contrast": "becss-home-cta--high-contrast",
 }
 
+
+LOGGER = logging.getLogger(__name__)
 
 def _page_href(build_ctx: Any, page_record: Dict[str, Any]) -> str:
     cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
@@ -546,8 +549,8 @@ def parse_widget_json(raw_json: Optional[str], fallback: Optional[Dict[str, str]
         if isinstance(parsed, dict):
             for key, value in parsed.items():
                 base[str(key)] = "" if value is None else str(value)
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as exc:
+        LOGGER.warning("Malformed home widget JSON (%s); using fallback values.", exc)
     return base
 
 

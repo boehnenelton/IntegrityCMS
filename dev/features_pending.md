@@ -1,7 +1,7 @@
 # IntegrityCMS Pending Features Checklist
 - **Domains**: `[global, document, data_bejson, branding, libraries_105]`
 
-Authoritative checklist of remaining approved features, held items, and open architectural/security decisions for IntegrityCMS (V509 / PKG177+). All implementations must obey `AGENTS.md` (Tier 1-6 boundaries, pure BEJSON 105 / MFDB v1.40, zero inline `style="..."`, CSS custom properties, flat seamless zero-halo-border UI standard, and the active taxonomy scope (`editorial`, `documents`, and `projects` open)).
+Authoritative checklist of remaining approved features, held items, and open architectural/security decisions for IntegrityCMS (V516 / PKG184+). All implementations must obey `AGENTS.md` (Tier 1-6 boundaries, pure BEJSON 105 / MFDB v1.40, zero inline `style="..."`, CSS custom properties, flat seamless zero-halo-border UI standard, and the active taxonomy scope (`editorial`, `documents`, `projects`, and `videos` open)).
 
 ## Completed in Current Wave (V470-V473 / PKG137-PKG140)
 - [x] **#5 - One-Click Per-Slot MFDB Snapshot Backup & Validated Restore (`R-12`)**

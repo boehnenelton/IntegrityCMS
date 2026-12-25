@@ -3,3 +3,54 @@
    Core tokens live in tokens.css; modular UI partials live in skeletons/*.css.
    Add custom theme-pack overrides below without editing skeleton partials.
    ========================================================================== */
+
+/* Video Hub Player, Tags & Tabbed Metadata Panel */
+.becss-video-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.becss-video-source-badge { display: inline-block; padding: 0.2rem 0.55rem; background: var(--accent-red); color: var(--accent-red-fg); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; border-radius: 0; }
+.becss-video-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.becss-tag-pill { display: inline-block; padding: 0.15rem 0.5rem; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); font-size: 0.78rem; color: var(--fg-primary, inherit); border-radius: 0; }
+.becss-video-stage { margin: 1.25rem 0; }
+.becss-video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--overlay-bg); border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); }
+.becss-video-embed, .becss-video-player { width: 100%; height: 100%; border: 0; display: block; }
+.becss-video-social-card { border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
+.becss-video-poster { max-width: 100%; height: auto; display: block; }
+.becss-video-tabs { margin: 1.5rem 0; border-top: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); padding-top: 1rem; }
+.becss-tab-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); padding-bottom: 0.5rem; margin-bottom: 1rem; }
+.becss-tab-btn { background: transparent; color: var(--fg-primary, inherit); border: 1px solid transparent; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; border-radius: 0; }
+.becss-tab-btn.is-active { background: var(--accent-red); color: var(--accent-red-fg); }
+.becss-video-tab-panel { padding: 0.5rem 0; }
+.becss-video-transcript { max-height: 22rem; overflow-y: auto; padding: 0.85rem; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); }
+.becss-video-details { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1rem; margin: 0; }
+.becss-video-details dt { font-weight: 700; }
+.becss-video-details dd { margin: 0; word-break: break-word; }
+
+.becss-video-hero { margin: 1.25rem 0 1.75rem; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); background: var(--bg-surface, transparent); border-radius: 0; }
+.becss-video-hero__body { padding: 1.1rem 1.25rem; display: flex; flex-direction: column; gap: 0.65rem; }
+.becss-video-hero__title { margin: 0; font-size: 1.35rem; line-height: 1.25; }
+.becss-video-hero__title a { color: var(--fg-primary, inherit); text-decoration: none; }
+.becss-video-hero__title a:hover { color: var(--accent-red); }
+.becss-video-hero__excerpt { margin: 0; color: var(--fg-muted, inherit); }
+.becss-video-hero__actions { margin-top: 0.25rem; }
+.becss-video-grid-2x2 { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+@media (min-width: 720px) { .becss-video-grid-2x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.becss-video-pagination { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; margin: 1.75rem 0; }
+.becss-video-inline-embed { margin: 1.5rem 0; }
+.becss-video-inline-embed__caption { margin-top: 0.45rem; font-size: 0.85rem; color: var(--fg-muted, inherit); }
+
+.becss-editorial-featured-video { max-width: 560px; margin: 0.75rem 0 1.25rem; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); background: var(--bg-surface, transparent); padding: 0.5rem; border-radius: 0; }
+.becss-editorial-featured-video__caption { margin-top: 0.4rem; font-size: 0.85rem; }
+.becss-editorial-featured-video__caption a { color: var(--fg-primary, inherit); text-decoration: none; font-weight: 600; }
+.becss-editorial-featured-video__caption a:hover { color: var(--accent-red); }
+
+/* Image Gallery & ImgBB Embeds */
+.becss-gallery-hero__media img { width: 100%; max-height: 520px; object-fit: cover; display: block; }
+.becss-gallery-stage { margin: 1.25rem 0; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); background: var(--bg-surface, transparent); padding: 0.75rem; border-radius: 0; }
+.becss-gallery-stage img { width: 100%; height: auto; display: block; }
+.becss-gallery-inline-embed { margin: 1.25rem 0; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); background: var(--bg-surface, transparent); padding: 0.5rem; border-radius: 0; }
+.becss-gallery-inline-embed__img { width: 100%; height: auto; display: block; }
+.becss-gallery-inline-embed__caption { margin-top: 0.45rem; font-size: 0.85rem; color: var(--fg-muted, inherit); display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.becss-gallery-album-embed { margin: 1.25rem 0; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); padding: 0.85rem; background: var(--bg-surface, transparent); border-radius: 0; }
+.becss-gallery-album-embed__head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.becss-gallery-album-embed__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.65rem; }
+.becss-gallery-embed-tile { margin: 0; border: 1px solid var(--border-subtle, rgba(128,128,128,0.35)); }
+.becss-gallery-embed-tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }

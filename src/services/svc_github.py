@@ -41,7 +41,7 @@ def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
             try:
                 return max(0.0, min(float(retry_hdr), _GH_MAX_RETRY_AFTER_SECS))
             except ValueError:
-                pass
+                LOGGER.debug("Ignoring non-numeric GitHub Retry-After header.")
     return min(0.5 * (2 ** attempt), _GH_MAX_RETRY_AFTER_SECS)
 
 

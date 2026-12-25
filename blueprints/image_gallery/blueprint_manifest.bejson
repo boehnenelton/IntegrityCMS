@@ -1,0 +1,56 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "ArchetypeBlueprint"
+  ],
+  "Schema_Version": "1.0.0",
+  "Release_Version": 320,
+  "Archetype_Id": "image_gallery",
+  "Archetype_Name": "Image Gallery & ImgBB Hub",
+  "Archetype_Description": "Taxonomy blueprint for tracked ImgBB uploads, external image links, local imports, albums, and post/project visual assets.",
+  "Fields": [
+    {
+      "name": "bp_key",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "bp_value",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "bp_kind",
+      "type": "string",
+      "field_uuid": "b105a000-0000-4000-8000-000000000003"
+    }
+  ],
+  "Values": [
+    [
+      "e5c4f149-1d4f-5202-95de-d1b7e414d4a4",
+      "MediaAsset",
+      "asset_",
+      "canonical_prefix"
+    ],
+    [
+      "3ea4389c-9822-51c6-91fb-a7cf44b4c383",
+      "MediaPlaylist",
+      "playlist_",
+      "canonical_prefix"
+    ],
+    [
+      "98eadff2-7b42-5260-b260-3fc5a34e5913",
+      "Bound_Templates",
+      "[\"skeletons/image_gallery/feed.html\", \"skeletons/image_gallery/page.html\", \"scaffold_image_lightbox.html\", \"scaffold_media_grid.html\"]",
+      "blueprint_meta"
+    ],
+    [
+      "ba963536-786c-507d-a7bc-9c6aaa76c1da",
+      "Entities",
+      "[{\"name\": \"MediaAsset\", \"primary_key\": \"asset_uuid\", \"prefix\": \"asset_\", \"file_path\": \"data/mediaasset.105.bejson\"}, {\"name\": \"MediaPlaylist\", \"primary_key\": \"playlist_uuid\", \"prefix\": \"playlist_\", \"file_path\": \"data/mediaplaylist.105.bejson\"}]",
+      "blueprint_meta"
+    ]
+  ]
+}

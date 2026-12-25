@@ -514,6 +514,13 @@ def default_archetype_rows() -> List[Dict[str, Any]]:
             "arch_manifest_path": "blueprints/video_hub/blueprint_manifest.bejson",
         },
         {
+            "arch_id": "image_gallery",
+            "arch_name": "Image Gallery & ImgBB Albums",
+            "arch_enabled": True,
+            "arch_route_prefix": "/gallery",
+            "arch_manifest_path": "blueprints/image_gallery/blueprint_manifest.bejson",
+        },
+        {
             "arch_id": "apps",
             "arch_name": "Standalone HTML5 Applications",
             "arch_enabled": True,

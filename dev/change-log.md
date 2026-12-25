@@ -1,3 +1,72 @@
+## V517 / PKG185 (2026-12-25) - Full Audit Remediation (Security, Concurrency, Efficiency, BEJSON & Governance)
+- **H-01 & E-02 (`src/services/svc_imgbb.py`)**: Added `_ImgBBOnlyRedirectHandler` pre-flight redirect blocker (refusing cross-host or non-HTTPS redirects before sending `api_key`/payload), bounded `HTTPError` reads to `65536` bytes, and switched upload payload encoding to `multipart/form-data` to avoid base64 percent-encoding memory amplification.
+- **H-02 & E-05 (`src/services/svc_gallery.py`, `src/services/svc_videos.py`)**: Wrapped all mutating methods in `db.write_lock()`, added `ProjectShowcase` FK validation in `update_image_metadata()` and image registration paths, added full reference cleanup in `VideoHubService.delete_video()` (clearing `editorial_featured_videos_json`, `video_feed_featured_uuid`, and `MediaPlaylist` entries), guarded `VideoHubService.delete_playlist()` with `is_image_album_body()` to block cross-taxonomy deletion of Image Gallery albums, and decomposed `update_album()`, `_register_imgbb_result()`, and `_build_record_and_meta()` below `CC=15`.
+- **E-01 (`src/services/svc_gallery.py`)**: Added `_iter_raw_album_rows()` reading each album sidecar once; eliminated full `list_images()` disk hydration from `get_album()`, `_unique_album_slug()`, and `delete_image()`.
+- **E-03 (`src/services/svc_site_builder.py`)**: Added Stage 5 SHA-256 unchanged-HTML skip on incremental builds.
+- **E-04 (`src/lib/libraries_105/Lib_PY/`)**: Pruned 9 dead vendored upstream `tests/` and `Graphics/exports/` directories.
+- **B-01 (`blueprints/*/blueprint_manifest.bejson`)**: Upgraded all 5 archetype blueprint manifests to valid BEJSON `105a` (`Records_Type`, `Fields` with `field_uuid`, `Values` with `record_uuid`).
+- **G-01 & L-01**: Synced `bejson_project.json`, `src/infra/inf_version.py`, `resources/schema_blueprint.105a.bejson`, and `README.md` to V517/PKG185; added `LOGGER.debug()` instrumentation to 4 silent `except ...: pass` blocks.
+- **Verification**: Added `tests/test_v517_full_audit_remediation.py` (6 regression tests); `373` total tests.
+
+## V516 / PKG184 (2026-12-24)
+- **Second-Pass External-Asset & Project-Gallery Cohesion Remediation**:
+  - `src/services/svc_build_feeds.py`: routed AuthorProfile avatar `<img>` through `resolve_asset_public_src()` so ImgBB/external avatar URLs render directly without `../../assets/` prefix corruption.
+  - `src/services/svc_site_builder.py`: routed AdUnit banner `<img>` through `resolve_asset_public_src()` and exposed `private_gallery_asset_uuids` on `BuildContext`.
+  - `src/domain/dom_render_context.py` & `src/domain/dom_portfolio_renderer.py`: added `PortfolioRenderer._build_project_linked_images_html()` to render non-private project-owned image `MediaAsset`s in a **Project Gallery** grid on static Project pages while excluding private gallery images and avoiding hero banner duplication.
+  - `tests/test_v515_gallery_cohesion_redteam.py`: added V516 end-to-end regression test covering external author avatars, external ad banners, and project gallery visibility filtering (`367` total tests).
+
+## V515 / PKG183 (2026-12-24) - End-to-End Follow-Through & Red-Team Cohesion Remediation
+
+- **External/ImgBB Render Follow-Through**: Fixed `PortfolioRenderer` (`dom_portfolio_renderer.py`) and `EditorialRenderer` (`dom_strategy_renderers.py`) so external/ImgBB `MediaAsset` URLs render directly in project banners and `og:image` meta tags instead of prepending `assets/`.
+- **Admin CSP & Preview Parity**: Updated `inf_web_shell.py` admin CSP `img-src` to `'self' data: https:` so ImgBB and external thumbnails display cleanly in `/gallery-admin` and `/media`, and added `.icms-thumb` previews to the `/gallery-admin` ledger.
+- **Red-Team Security Hardening (`svc_imgbb.py`, `svc_gallery.py`)**: Removed plaintext API key fallback from `resolve_imgbb_api_key()`, enforced `^ENV:[A-Z][A-Z0-9_]{1,63}$` pointer validation in `save_gallery_settings()`, capped ImgBB JSON responses at 2 MB, and blocked redirects away from `api.imgbb.com`.
+- **Admin Follow-Through & Hygiene (`bp_gallery.py`, `svc_gallery.py`, `blueprints/image_gallery/`)**: Added `blueprints/image_gallery/blueprint_manifest.bejson`, 1-click `POST /gallery-admin/assign-project` (sets `project_featured_asset_fk` + project link), `POST /gallery-admin/image/delete/<asset_uuid>` (cleans up dangling album UUIDs), duplicate album slug deduplication, and single-pass server-picker ingestion (eliminating double disk reads on Termux).
+- **Verification**: Added `tests/test_v515_gallery_cohesion_redteam.py` (5 regression tests); all 366 tests pass across 74 modules.
+
+## V514 / PKG182 (2026-12-24) - Image Gallery Taxonomy & ImgBB Upload API
+
+- **Unlocked `image_gallery` Taxonomy**: Opened `image_gallery` in `AGENTS.md`, `default_archetype_rows()`, `dom_render_context.py`, `dom_security.py`, and `inf_web_shell.py` (`Archetypes -> Image Gallery`) while preserving the 17 canonical MFDB entities (storing Image Albums in `MediaPlaylist` with sidecar `"kind": "image_album"` and ImgBB/gallery metadata in `MediaAsset` sidecar JSON).
+- **ImgBB Upload API v1 (`src/services/svc_imgbb.py`)**: Pure-stdlib `urllib.request` client supporting server-file base64 uploads and external HTTPS URL transfers, SSRF/loopback host rejection, `ENV:IMGBB_API_KEY` secret vault resolution, and `[REDACTED]` key scrubbing in errors and logs.
+- **Image Gallery Service & Admin UI (`src/services/svc_gallery.py`, `src/web/blueprints/bp_gallery.py`)**:
+  - Track ImgBB uploads, external image URLs, and local server file imports in `MediaAsset` with full ImgBB metadata (`imgbb_id`, `display_url`, `thumb_url`, `medium_url`, `url_viewer`, `delete_url`, `visibility`, `tags`, `featured`).
+  - 1-click assignment of any tracked image as an Editorial post `Featured` or `OG` asset, or as a Portfolio Project asset.
+  - Album creation and editing from bulk external links (one URL per line), multi-selected server file imports via `render_server_file_picker()`, or existing tracked images, with zero native `<input type="file">` controls.
+- **Static Build & Shortcodes (`src/domain/dom_gallery.py`, `src/services/svc_build_feeds.py`, `src/services/svc_site_builder.py`)**:
+  - Top main hero (`latest` or `featured` mode) + 2x2 paginated grid (`/gallery/index.html`, `/gallery/page/<n>/index.html`), album detail pages (`/gallery/albums/<slug>/index.html`), image detail pages, and lightbox.
+  - Hide/disable public `/gallery/` feed toggle (`gallery_feed_public`) removes public gallery pages and nav links while keeping `[[gallery:slug]]`, `[[image:slug]]`, and Editorial/Project asset references active.
+  - Enforced `public` / `unlisted` / `private` visibility rules across feeds, albums, and shortcodes.
+- **Verification**: Added `tests/test_v514_image_gallery_imgbb.py` (5 tests) and verified all 361 tests across 73 modules (zero AST/CC/CSRF/security violations).
+
+## V513 / PKG181 (2026-12-24)
+- **Coherency & Clean-Code Audit Remediation:**
+  - Deduplicated `extract_youtube_video_id()` in `src/services/svc_media.py` to re-export the hardened `src.domain.dom_videos.extract_youtube_video_id` implementation and dropped unused `parse_qs` import and duplicate regex/host constants.
+  - Refactored `src/web/blueprints/bp_editorial.py:_render_page_form()` (`_build_page_form_options()`) and `src/web/blueprints/bp_video_hub.py:_render_video_editor_form()` (`_build_video_editor_selects()`) from `CC=20` down below `CC=15`.
+  - Tokenized the 6 remaining literal hex colors in `resources/themes/default/styles/components.css` (`var(--accent-red)`, `var(--accent-red-fg)`, `var(--overlay-bg)`) and `resources/themes/default/styles/skeletons/05_home_widgets.css` (`var(--accent-red-fg)`).
+  - Replaced the 3 `innerHTML = ""` container clears in `resources/scripts/admin-shell.js` with `.replaceChildren()`.
+
+## V512 / PKG180 (2026-12-24)
+- **Wave 1 Silent-Failure Observability & Atomic Rollback Remediation:**
+  - Added `LOGGER.warning(...)` across all 10 JSON decode fallback sites (`dom_videos.py`, `dom_projects.py`, `dom_home_widgets.py`, `dom_widgets.py`, `svc_build_feeds.py`, `svc_documents.py`, `bp_editorial.py`).
+  - Added confinement-skip warnings in `svc_build_assets.py` for dropped assets and favicons.
+  - Added `unresolved_sink` tracking in `expand_video_shortcodes()` (`dom_videos.py`) and Stage 4 build-log warnings (`svc_site_builder.py`) for dangling or private `[[video:<slug>]]` shortcodes.
+  - Upgraded `upload_project_media()` rollback restoration (`svc_projects.py`) to `write_bytes_atomic()`.
+  - Added `media_asset_warning` reporting in `svc_videos.py` and error flash propagation in `bp_video_hub.py` on partial dual-store writes.
+  - Added `OSError` warnings in `inf_db_105.py` cache stat checks and `svc_lifecycle.py` lock release reads.
+  - Added `tests/test_v512_wave1_observability.py` (5 regression tests); full suite now 356 tests.
+
+## V511 / PKG179 (2026-12-24)
+- Video Hub V511: top main video hero (Latest or Featured) with 2x2 paginated grid below, public /videos/ feed disable/hide toggle, per-video Public/Unlisted/Private visibility, [[video:slug]] cross-page embeds, and compact Featured Video attachment on Editorial posts.
+
+## V510 / PKG178 - Video Hub Opened: YouTube, Direct & X/Twitter Imports with Tabbed Video Pages (2026-12-24)
+
+- **Versioned_UUID:** `72cb7419-d566-4fb8-a650-89eacdb82e29`
+- **Scope Opened (`AGENTS.md`):** Explicitly opened `videos` (`video_hub` / `ExternalMedia` / `bp_video_hub.py`) alongside `editorial`, `documents`, and `projects`.
+- **Tier 3 Video Domain Engine (`src/domain/dom_videos.py`):** Added YouTube ID extraction (`youtube-nocookie.com/embed/<id>`), Direct Video (local `MediaAsset` or HTTPS URL -> HTML5 `<video controls>`), and X/Twitter status link normalization (`x.com/<handle>/status/<id>` -> zero-tracking static video card), plus tag normalization, auto-description generator, and optional Description/Transcript/Details tab switcher renderer.
+- **Tier 4 Video Service (`src/services/svc_videos.py`):** Added `VideoHubService` managing `ExternalMedia` CRUD, BEJSON 105a `ContentBody` metadata persistence, source/tag filtering, and `MediaPlaylist` CRUD.
+- **Tier 5 Admin UI (`src/web/blueprints/bp_video_hub.py`):** Added three dedicated source-type import cards (YouTube, Direct Video, X/Twitter), `/videos/new`, `/videos/edit/<record_uuid>`, `/videos/delete/<record_uuid>`, and `/videos/playlists/delete/<record_uuid>` with optional tab checkboxes (`Enable Description Tab`, `Auto-Generate Description if Blank`, `Enable Transcript Tab`, `Enable Details & Source Tab`) and zero `<input type="file">` controls.
+- **Static Build (`VideoHubRenderer` & `video_hub/page.html`):** Compiled dedicated `/videos/<slug>/index.html` pages with player, source badge, tag pills, and accessible `becss-site.js` tabbed Description/Transcript/Details panels.
+- **Regression Gate:** Added `tests/test_v510_video_hub.py` (`70` unittest modules / `344` discovered tests).
+
 ## V509 / PKG177 - Hostile Audit Hygiene Remediation (2026-12-22)
 
 - **Versioned_UUID:** `03e96a43-4b88-4ab8-bcfd-2a04d0035925`

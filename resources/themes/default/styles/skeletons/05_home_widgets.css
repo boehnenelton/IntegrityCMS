@@ -615,7 +615,7 @@
 .becss-slim-widget__pill--cta {
   background: var(--accent-red);
   border-color: var(--accent-red);
-  color: #FFFFFF;
+  color: var(--accent-red-fg);
 }
 
 .becss-slim-widget__pill--cta:hover,

@@ -28,7 +28,7 @@ LOGGER = logging.getLogger(__name__)
 _FLASH_LEVEL_ALIASES = {"info": "info", "err": "err", "error": "err"}  # closed set: only styled levels are emitted
 _FLASH_MAX_CHARS = 300
 _ADMIN_CSP = (
-    "default-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "default-src 'self'; style-src 'self'; img-src 'self' data: https:; "
     "base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'"
 )
 
@@ -59,6 +59,7 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
             ("/docs-admin", "Documentation"),
             ("/projects", "Projects & GitHub"),
             ("/videos", "Video Hub"),
+            ("/gallery-admin", "Image Gallery"),
             ("/apps-admin", "Standalone Apps"),
         ),
     ),
@@ -168,8 +169,8 @@ def pop_session_flash() -> Tuple[str, str]:
         if isinstance(payload, dict) and payload.get("msg"):
             safe_level = _FLASH_LEVEL_ALIASES.get(str(payload.get("level", "info")).strip().lower(), "info")
             return str(payload.get("msg", "")), safe_level
-    except (ImportError, RuntimeError):
-        pass
+    except (ImportError, RuntimeError) as exc:
+        LOGGER.debug("Skipping session flash pop outside active request context: %s", type(exc).__name__)
     return "", "info"
 
 

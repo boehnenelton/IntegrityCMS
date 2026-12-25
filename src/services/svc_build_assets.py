@@ -5,6 +5,7 @@ Extracted from svc_site_builder.py (TDM-01). Zero Flask imports permitted in thi
 """
 
 from __future__ import annotations
+import logging
 
 import hashlib
 import os
@@ -22,6 +23,8 @@ from src.services.svc_media import RETAINED_DOMAINS
 
 ASSET_REF_RE = re.compile(r"assets/([A-Za-z0-9._\-/]+)")
 
+
+LOGGER = logging.getLogger(__name__)
 
 def write_build_hash_digest(
     staging_dir: Path,
@@ -96,7 +99,8 @@ def _copy_single_confined_file(paths: CMSPaths, src_root: Path, dst_root: Path, 
     try:
         paths.resolve_confined(str(rel_file), src_root)
         dest_file = paths.resolve_confined(str(rel_file), dst_root)
-    except ValueError:
+    except ValueError as exc:
+        LOGGER.warning("Skipped unconfined build asset %s: %s", rel_file, exc)
         return
     dest_file.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src_file, dest_file)
@@ -146,7 +150,8 @@ def copy_storage_assets_and_favicon(
             continue
         try:
             fav_src = paths.resolve_confined(str(asset_row["asset_filename"]), out_assets)
-        except ValueError:
+        except ValueError as exc:
+            LOGGER.warning("Skipped unconfined favicon asset %s: %s", asset_row.get("asset_filename"), exc)
             continue
         if fav_src.is_file() and not fav_src.is_symlink():
             shutil.copy2(fav_src, out_root / "favicon.ico")

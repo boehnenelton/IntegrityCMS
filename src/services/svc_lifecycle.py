@@ -120,7 +120,8 @@ def _release_lock_if_owned(lock_file: Path, token: str) -> None:
     """Delete the lock only when it still carries our nonce (never steal/remove another owner's lock)."""
     try:
         meta = json.loads(lock_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        LOGGER.warning("Could not read operation lock %s during release check (%s).", lock_file.name, exc)
         return
     if isinstance(meta, dict) and meta.get("token") == token:
         lock_file.unlink(missing_ok=True)
