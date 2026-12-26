@@ -3,14 +3,16 @@ Library:         lib_bejson_AI_Core_models.py
 Family:          AI_Core
 Module Purpose:  Modern Gemini and Multi-AI Model Taxonomy Registry (Name_Case Constants and Catalog)
 Architecture:    BEJSON 105 Multi-AI Gateway (Tier 1: Service Abstractor & Catalog)
-Version:         2.0.1
+Version:         2.3.3
 Release_Version: 320
-Date:            2026-11-19
+Date:            2026-12-24
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
 RELATIONAL_ID:   202c2b3d-0d55-4cd7-ba59-0f0345798b10
+Domains:         [global, libraries_105, data_bejson, python]
 
 Changelog:
+  2.3.3 (2026-12-24) -- Merged Chat105 element models (Gemini_4_Carbon, Gemini_4_Neon, Gemini_Helium) plus MODEL_THINKING_LEVELS_REGISTRY and Get_Model_Thinking_Levels(), preserving libs_105 retry loop in Query_Live_Gemini_Models.
   2.0.1 (2026-11-19) -- Single default-model constant DEFAULT_TEXT_MODEL_ID (gemini-3.8-flash, registry-verified); merged newest Nov-18 agent-side changes.
   2.0.0 (2026-11-17) -- AI family renamed to AI_Core (was lib_bejson_ai_*). BEJSON read/write now via Core bridge where applicable.
 """
@@ -31,7 +33,7 @@ if str(_CURRENT_MODULE_DIR) not in sys.path:
 from lib_bejson_AI_Core_errors import AIException, ERR_AI_PROVIDER_ERROR  # noqa: E402
 from lib_bejson_AI_Core_features_common import DEFAULT_TEXT_MODEL_ID, redact_provider_error_text  # noqa: E402
 
-VERSION = "2.0.1"
+VERSION = "2.3.3"
 _LOGGER_INSTANCE = logging.getLogger("lib_bejson_AI_Core_models")
 
 # ---------------------------------------------------------------------------
@@ -43,7 +45,10 @@ Gemini_3_6_Flash = "gemini-3.6-flash"
 Gemini_3_7_Flash = "gemini-3.7-flash"
 Gemini_3_8_Flash = "gemini-3.8-flash"
 Gemini_4_Argon = "gemini-4-argon"
+Gemini_4_Carbon = "gemini-4-carbon"
 Gemini_4_Hydrogen = "gemini-4-hydrogen"
+Gemini_4_Neon = "gemini-4-neon"
+Gemini_Helium = "gemini-helium"
 Gemini_Flash_Lite_Latest = "gemini-flash-lite-latest"
 Gemini_Flash_Latest = "gemini-flash-latest"
 Gemini_Pro_Latest = "gemini-pro-latest"
@@ -57,13 +62,31 @@ ACTIVE_TEXT_MODELS_REGISTRY: Dict[str, str] = {
     "Gemini_3_7_Flash": Gemini_3_7_Flash,
     "Gemini_3_8_Flash": Gemini_3_8_Flash,
     "Gemini_4_Argon": Gemini_4_Argon,
+    "Gemini_4_Carbon": Gemini_4_Carbon,
     "Gemini_4_Hydrogen": Gemini_4_Hydrogen,
+    "Gemini_4_Neon": Gemini_4_Neon,
+    "Gemini_Helium": Gemini_Helium,
     "Gemini_Flash_Lite_Latest": Gemini_Flash_Lite_Latest,
     "Gemini_Flash_Latest": Gemini_Flash_Latest,
     "Gemini_Pro_Latest": Gemini_Pro_Latest,
     "Gemma_4_31B": Gemma_4_31B,
     "Antigravity_Preview_Latest": Antigravity_Preview_Latest,
 }
+
+# Verified configurable thinking levels per model ID (ai.google.dev)
+MODEL_THINKING_LEVELS_REGISTRY: Dict[str, List[str]] = {
+    Gemini_Helium: ["minimal", "low", "medium", "high", "xhigh"],
+    Gemini_4_Hydrogen: ["low", "medium", "high", "xhigh"],
+    Gemini_4_Neon: ["low", "medium", "high", "xhigh"],
+    Gemini_4_Carbon: ["low", "medium", "high"],
+}
+
+
+def Get_Model_Thinking_Levels(requested_model_name_token: str) -> List[str]:
+    """Return supported thinking levels for the resolved model ID, or [] if unavailable."""
+    canonical_model_id = Resolve_Model_Identifier(requested_model_name_token)
+    return list(MODEL_THINKING_LEVELS_REGISTRY.get(canonical_model_id, []))
+
 
 DEFAULT_TEXT_MODEL: str = DEFAULT_TEXT_MODEL_ID  # re-export; verified against the registry by tests
 

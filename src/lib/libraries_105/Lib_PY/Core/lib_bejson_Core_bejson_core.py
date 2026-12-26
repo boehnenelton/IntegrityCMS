@@ -398,7 +398,7 @@ def bejson_core_atomic_write(path: str, data: dict) -> bool:
     fd, tmp_path = tempfile.mkstemp(dir=target_dir, suffix=".tmp")
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(clean_data, f, indent=2)
+            json.dump(clean_data, f, indent=2, allow_nan=False)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, path)
