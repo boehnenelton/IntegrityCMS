@@ -111,9 +111,30 @@ html[data-theme="dark"] {
 .icms-article-body h5,
 .icms-article-body h6 {
   font-family: var(--font-heading);
-  color: var(--accent-red);
+  color: var(--fg-primary);
   line-height: var(--leading-heading);
   text-wrap: balance;
+}
+
+html[data-theme="dark"] .becss-prose label,
+html[data-theme="dark"] .becss-prose .eyebrow,
+html[data-theme="dark"] .becss-prose .badge-label,
+html[data-theme="dark"] .becss-prose__body label,
+html[data-theme="dark"] .becss-prose__body .eyebrow,
+html[data-theme="dark"] .becss-prose__body .badge-label,
+html[data-theme="dark"] .becss-doc-body label,
+html[data-theme="dark"] .becss-project-hub label,
+html[data-theme="dark"] .becss-main label,
+html[data-theme="dark"] .prose label,
+html[data-theme="dark"] .prose .eyebrow,
+html[data-theme="dark"] .prose .badge-label,
+html[data-theme="dark"] .article-body label,
+html[data-theme="dark"] .article-body .eyebrow,
+html[data-theme="dark"] .article-body .badge-label,
+html[data-theme="dark"] .icms-article-body label,
+html[data-theme="dark"] .icms-article-body .eyebrow,
+html[data-theme="dark"] .icms-article-body .badge-label {
+  color: var(--accent-red);
 }
 
 html[data-theme="light"] .becss-prose strong,

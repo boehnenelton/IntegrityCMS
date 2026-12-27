@@ -859,6 +859,14 @@ class StaticSiteBuilder:
         for rel_path, content in emitted.items():
             if font_links_html and rel_path.endswith(".html") and "</head>" in content and font_links_html not in content:
                 content = content.replace("</head>", f"{font_links_html}\n</head>", 1)
+            if rel_path.endswith(".html"):
+                content = content.replace(
+                    '<span class="becss-topbar__brand-mark" aria-hidden="true"></span>IntegrityCMS',
+                    '<span class="becss-topbar__brand-mark" aria-hidden="true"></span>Integrity<span style="color:var(--accent-red,#DE2626)">CMS</span>',
+                ).replace(
+                    '<span class="becss-footer__brand">IntegrityCMS</span>',
+                    '<span class="becss-footer__brand">Integrity<span style="color:var(--accent-red,#DE2626)">CMS</span></span>',
+                )
             out_file = self.paths.resolve_confined(rel_path, out_root)
             out_file.parent.mkdir(parents=True, exist_ok=True)
             encoded_html = content.encode("utf-8")

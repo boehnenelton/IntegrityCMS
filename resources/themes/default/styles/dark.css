@@ -15,7 +15,7 @@
   color-scheme: dark;
 }
 
-/* Dark-theme exported site & body/post emphasis: headers only in #DE2626 */
+/* Dark-theme exported site & body/post emphasis: headers are white; ONLY labels get #DE2626 */
 .becss-prose h1,
 .becss-prose h2,
 .becss-prose h3,
@@ -64,6 +64,27 @@
 .icms-article-body h4,
 .icms-article-body h5,
 .icms-article-body h6 {
+  color: var(--fg-primary);
+}
+
+.becss-prose label,
+.becss-prose .eyebrow,
+.becss-prose .badge-label,
+.becss-prose__body label,
+.becss-prose__body .eyebrow,
+.becss-prose__body .badge-label,
+.becss-doc-body label,
+.becss-project-hub label,
+.becss-main label,
+.prose label,
+.prose .eyebrow,
+.prose .badge-label,
+.article-body label,
+.article-body .eyebrow,
+.article-body .badge-label,
+.icms-article-body label,
+.icms-article-body .eyebrow,
+.icms-article-body .badge-label {
   color: var(--accent-red);
 }
 

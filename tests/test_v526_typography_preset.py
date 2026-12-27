@@ -107,9 +107,10 @@ class TestV526TypographyPreset(unittest.TestCase):
         )
 
         self.assertNotIn("Typography Preset: modern_blog", default_css_text)
-        self.assertIn("/* Dark-theme exported site & body/post emphasis: headers only in #DE2626 */", default_css_text)
+        self.assertIn("/* Dark-theme exported site & body/post emphasis: headers are white; ONLY labels get #DE2626 */", default_css_text)
         self.assertNotIn(".becss-prose strong,", default_css_text)
-        self.assertIn("/* Light-theme exported site & body/post emphasis: bold, labels, headers, links in #DE2626 */", default_light_css)
+        self.assertIn(".becss-prose label,", default_css_text)
+        self.assertIn("/* Light-theme exported site & body/post emphasis: ONLY bold, labels, and links in #DE2626; headers are black */", default_light_css)
         self.assertIn(".becss-prose strong,", default_light_css)
         self.assertIn(".becss-prose__body a,", default_light_css)
 
