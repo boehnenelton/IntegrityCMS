@@ -12,6 +12,10 @@ import hashlib
 import logging
 import threading
 import json
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
 from collections import OrderedDict
 from contextlib import contextmanager
 from src.infra.inf_time import utc_now_iso
@@ -127,13 +131,33 @@ class DB105Gateway:
                 depths[lock_key] = depth
             return
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
-        lock = ResilientPIDLock(self.paths.db_lock_path, timeout_seconds=self.lock_timeout_seconds)
-        with lock:
-            depths[lock_key] = 1
+        flock_handle = None
+        if fcntl is not None:
+            flock_path = self.paths.db_lock_path.with_suffix(".flock")
+            flock_handle = flock_path.open("a+", encoding="utf-8")
             try:
-                yield
-            finally:
-                depths.pop(lock_key, None)
+                fcntl.flock(flock_handle.fileno(), fcntl.LOCK_EX)
+            except OSError as flock_exc:
+                flock_handle.close()
+                flock_handle = None
+                if flock_exc.errno not in (38, 95, 22):
+                    raise
+        try:
+            lock = ResilientPIDLock(self.paths.db_lock_path, timeout_seconds=self.lock_timeout_seconds)
+            with lock:
+                depths[lock_key] = 1
+                try:
+                    yield
+                finally:
+                    depths.pop(lock_key, None)
+        finally:
+            if flock_handle is not None:
+                try:
+                    fcntl.flock(flock_handle.fileno(), fcntl.LOCK_UN)
+                except OSError as unlock_exc:
+                    logging.getLogger(__name__).debug("Advisory flock unlock skipped: %s", unlock_exc)
+                finally:
+                    flock_handle.close()
 
     def create_database(
         self,
@@ -158,6 +182,16 @@ class DB105Gateway:
                 self._apply_explicit_field_uuids(entity_spec["name"], entity_spec.get("fields", []))
             mfdb_core_enable_ref_integrity(manifest)
             return manifest
+
+    def list_entity_names(self) -> List[str]:
+        """Return all registered MFDB entity table names from the active manifest."""
+        if not self.paths.manifest_path.exists():
+            return []
+        names: List[str] = []
+        for entry in mfdb_core_load_manifest(self._manifest_str):
+            if isinstance(entry, dict) and entry.get("entity_name"):
+                names.append(str(entry["entity_name"]))
+        return names
 
     def _resolve_entity_file_path(self, entity_name: str) -> Path:
         default_file = self.paths.site_master_dir / f"data/{entity_name.lower()}.105.bejson"
