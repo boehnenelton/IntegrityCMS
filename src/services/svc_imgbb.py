@@ -205,7 +205,10 @@ def _post_imgbb_payload(
             final_url = resp.geturl() if hasattr(resp, "geturl") else IMGBB_UPLOAD_ENDPOINT
             if final_url and urllib.parse.urlparse(str(final_url)).hostname not in (None, "", IMGBB_API_HOST):
                 raise RuntimeError("ImgBB upload redirected to an unexpected host.")
-            raw_body = resp.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
+            raw_bytes = resp.read(2 * 1024 * 1024 + 1)
+            if len(raw_bytes) > 2 * 1024 * 1024:
+                raise ValueError("ImgBB response exceeded 2 MiB safety limit.")
+            raw_body = raw_bytes.decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         err_body = ""
         try:

@@ -1,8 +1,8 @@
 # Domains: [global, python, data_bejson, branding, libraries_105]
 """
-Tier 4 Service: Headless CLI CRUD Handlers for Pages & Media (M-09 / R-18 / V473).
-Provides direct terminal CRUD parity over EntityCRUDService and MediaService with
-zero Flask or HTTP server dependency.
+Tier 4 Service: Headless CLI CRUD Handlers for Pages, Media, Docs, and Projects (M-09 / R-18 / V473 / V525).
+Provides direct terminal CRUD parity over EntityCRUDService, MediaService, ProjectService,
+GitHubPortfolioService, svc_documents, and svc_import with zero Flask or HTTP server dependency.
 """
 
 from __future__ import annotations
@@ -14,20 +14,23 @@ from typing import Any, Dict, List, Optional, Tuple
 from src.domain.dom_projects import VALID_PROJECT_STATUSES, normalize_project_status
 from src.domain.dom_security import sanitize_slug, validate_template_name
 from src.infra.inf_paths import CMSPaths
-from src.services.svc_entity_crud import EntityCRUDService
-from src.services.svc_lifecycle import bootstrap_cms
-from src.services.svc_media import MediaService
-from src.services.svc_projects import ProjectService
 from src.services.svc_documents import (
     ALLOWED_DOC_STATUSES,
     MAX_SINGLE_DOC_BYTES,
-    validate_parent_doc,
     allocate_unique_doc_slug,
     cleanup_unused_doc_asset,
+    compile_ebook_for_slot,
     ingest_document_file,
     upsert_specification_metadata,
     validate_external_doc_url,
+    validate_parent_doc,
 )
+from src.services.svc_entity_crud import EntityCRUDService
+from src.services.svc_github import GitHubPortfolioService
+from src.services.svc_import import batch_import_html_pages
+from src.services.svc_lifecycle import bootstrap_cms
+from src.services.svc_media import MediaService
+from src.services.svc_projects import ProjectService
 
 _VALID_PAGE_TYPES = frozenset({"blog", "page", "article"})
 _VALID_PAGE_STATUSES = frozenset({"published", "draft", "review", "archived"})
@@ -62,6 +65,42 @@ def _resolve_project(crud: EntityCRUDService, identifier: str) -> Optional[Dict[
         if str(row.get("project_slug") or "") == needle:
             return row
     return None
+
+
+def _resolve_category_fk(crud: EntityCRUDService, raw_value: Optional[str]) -> Optional[str]:
+    needle = (raw_value or "").strip()
+    if not needle:
+        return None
+    direct = crud.get_record("Category", needle)
+    if direct is not None:
+        return direct["record_uuid"]
+    for row in crud.list_records("Category"):
+        if str(row.get("cat_slug") or "") == needle:
+            return row["record_uuid"]
+    raise ValueError(f"Category not found: {needle!r}")
+
+
+def _resolve_author_fk(crud: EntityCRUDService, raw_value: Optional[str]) -> Optional[str]:
+    needle = (raw_value or "").strip()
+    if not needle:
+        return None
+    direct = crud.get_record("AuthorProfile", needle)
+    if direct is not None:
+        return direct["record_uuid"]
+    for row in crud.list_records("AuthorProfile"):
+        if str(row.get("author_display_name") or "").lower() == needle.lower():
+            return row["record_uuid"]
+    raise ValueError(f"Author not found: {needle!r}")
+
+
+def _resolve_asset_fk(crud: EntityCRUDService, raw_value: Optional[str]) -> Optional[str]:
+    needle = (raw_value or "").strip()
+    if not needle:
+        return None
+    direct = crud.get_record("MediaAsset", needle)
+    if direct is not None:
+        return direct["record_uuid"]
+    raise ValueError(f"MediaAsset not found: {needle!r}")
 
 
 def _unique_slug(crud: EntityCRUDService, page_type: str, raw_slug: str, exclude_uuid: str = "") -> str:
@@ -129,6 +168,11 @@ def _pages_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
             return 1, {"ok": False, "error": f"Project not found: {raw_project!r}"}
         project_fk = proj_rec["record_uuid"]
 
+    cat_fk = _resolve_category_fk(crud, getattr(args, "category", None))
+    author_fk = _resolve_author_fk(crud, getattr(args, "author", None))
+    featured_fk = _resolve_asset_fk(crud, getattr(args, "featured_asset", None))
+    og_fk = _resolve_asset_fk(crud, getattr(args, "og_asset", None))
+
     with crud.db.write_lock():
         slug = _unique_slug(crud, page_type, args.slug or title)
         created = crud.create_record(
@@ -137,10 +181,10 @@ def _pages_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
                 "page_slug": slug,
                 "page_title": title,
                 "page_type": page_type,
-                "page_cat_uuid_fk": None,
-                "page_author_uuid_fk": None,
-                "page_featured_asset_fk": None,
-                "page_og_asset_fk": None,
+                "page_cat_uuid_fk": cat_fk,
+                "page_author_uuid_fk": author_fk,
+                "page_featured_asset_fk": featured_fk,
+                "page_og_asset_fk": og_fk,
                 "page_project_uuid_fk": project_fk,
                 "page_template_key": template_key,
                 "page_excerpt": (args.excerpt or "").strip(),
@@ -151,6 +195,27 @@ def _pages_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
             body_markdown=body_md,
         )
     return 0, {"ok": True, "page": created}
+
+
+def _apply_page_fk_updates(crud: EntityCRUDService, args: argparse.Namespace, updates: Dict[str, Any]) -> None:
+    raw_project = getattr(args, "project", None)
+    if raw_project is not None:
+        cleaned_project = raw_project.strip()
+        if not cleaned_project:
+            updates["page_project_uuid_fk"] = None
+        else:
+            proj_rec = _resolve_project(crud, cleaned_project)
+            if proj_rec is None:
+                raise ValueError(f"Project not found: {cleaned_project!r}")
+            updates["page_project_uuid_fk"] = proj_rec["record_uuid"]
+    if getattr(args, "category", None) is not None:
+        updates["page_cat_uuid_fk"] = _resolve_category_fk(crud, args.category)
+    if getattr(args, "author", None) is not None:
+        updates["page_author_uuid_fk"] = _resolve_author_fk(crud, args.author)
+    if getattr(args, "featured_asset", None) is not None:
+        updates["page_featured_asset_fk"] = _resolve_asset_fk(crud, args.featured_asset)
+    if getattr(args, "og_asset", None) is not None:
+        updates["page_og_asset_fk"] = _resolve_asset_fk(crud, args.og_asset)
 
 
 def _pages_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
@@ -166,16 +231,7 @@ def _pages_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
         updates["page_status"] = args.status
     if args.excerpt is not None:
         updates["page_excerpt"] = args.excerpt.strip()
-    raw_project = getattr(args, "project", None)
-    if raw_project is not None:
-        cleaned_project = raw_project.strip()
-        if not cleaned_project:
-            updates["page_project_uuid_fk"] = None
-        else:
-            proj_rec = _resolve_project(crud, cleaned_project)
-            if proj_rec is None:
-                return 1, {"ok": False, "error": f"Project not found: {cleaned_project!r}"}
-            updates["page_project_uuid_fk"] = proj_rec["record_uuid"]
+    _apply_page_fk_updates(crud, args, updates)
     target_type = updates.get("page_type", record.get("page_type", "page"))
     if args.slug is not None:
         updates["page_slug"] = _unique_slug(crud, target_type, args.slug, exclude_uuid=record["record_uuid"])
@@ -184,6 +240,63 @@ def _pages_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[in
         return 1, {"ok": False, "error": "No update fields provided."}
     updated = crud.update_record("PageRecord", record["record_uuid"], updates, body_markdown=body_md)
     return 0, {"ok": True, "page": updated}
+
+
+def _pages_duplicate(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_page(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Page not found: {args.identifier!r}"}
+    body_doc = crud.read_body(record["record_uuid"])
+    page_type = str(record.get("page_type") or "page")
+    with crud.db.write_lock():
+        new_slug = _unique_slug(crud, page_type, f"{record.get('page_slug') or 'page'}-copy")
+        created = crud.create_record(
+            "PageRecord",
+            {
+                "page_slug": new_slug,
+                "page_title": f"{record.get('page_title') or 'Untitled'} (Copy)",
+                "page_type": page_type,
+                "page_cat_uuid_fk": record.get("page_cat_uuid_fk"),
+                "page_author_uuid_fk": record.get("page_author_uuid_fk"),
+                "page_featured_asset_fk": record.get("page_featured_asset_fk"),
+                "page_og_asset_fk": record.get("page_og_asset_fk"),
+                "page_project_uuid_fk": record.get("page_project_uuid_fk"),
+                "page_template_key": record.get("page_template_key") or "scaffold_content_page.html",
+                "page_excerpt": record.get("page_excerpt") or "",
+                "page_topical_links_json": record.get("page_topical_links_json") or "[]",
+                "page_featured_diagram_fk": record.get("page_featured_diagram_fk") or "",
+                "page_status": "draft",
+            },
+            body_markdown=str(body_doc.get("body_markdown") or ""),
+            body_html=str(body_doc.get("body_html") or ""),
+        )
+    return 0, {"ok": True, "page": created}
+
+
+def _pages_import_html(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    file_entries: List[Tuple[str, bytes]] = []
+    for raw_target in args.paths:
+        target_path = Path(raw_target).expanduser().resolve()
+        if target_path.is_dir():
+            for html_file in sorted(target_path.glob("*.html")):
+                file_entries.append((html_file.name, html_file.read_bytes()))
+        elif target_path.is_file():
+            file_entries.append((target_path.name, target_path.read_bytes()))
+        else:
+            return 1, {"ok": False, "error": f"HTML import path not found: {raw_target!r}"}
+    if not file_entries:
+        return 1, {"ok": False, "error": "No HTML files found to import."}
+    cat_fk = _resolve_category_fk(crud, getattr(args, "category", None))
+    author_fk = _resolve_author_fk(crud, getattr(args, "author", None))
+    summary = batch_import_html_pages(
+        paths,
+        file_entries,
+        category_uuid=cat_fk,
+        author_uuid=author_fk,
+        page_type=args.type,
+        page_status=args.status,
+    )
+    return 0, {"ok": True, **summary}
 
 
 def _pages_delete(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
@@ -200,14 +313,17 @@ def run_cli_pages(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[
     """Dispatch headless `cms_cli.py pages <action>` commands."""
     _ensure_slot_bootstrapped(paths)
     crud = EntityCRUDService(paths)
-    handlers = {
-        "list": _pages_list,
-        "get": _pages_get,
-        "create": _pages_create,
-        "update": _pages_update,
-        "delete": _pages_delete,
-    }
     try:
+        if args.pages_action == "import-html":
+            return _pages_import_html(paths, crud, args)
+        handlers = {
+            "list": _pages_list,
+            "get": _pages_get,
+            "create": _pages_create,
+            "update": _pages_update,
+            "duplicate": _pages_duplicate,
+            "delete": _pages_delete,
+        }
         return handlers[args.pages_action](crud, args)
     except (OSError, ValueError) as exc:
         return 1, {"ok": False, "error": str(exc)}
@@ -241,6 +357,28 @@ def _media_upload(media_svc: MediaService, args: argparse.Namespace) -> Tuple[in
     return 0, {"ok": True, "asset": result["asset"]}
 
 
+def _media_register_url(media_svc: MediaService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    result = media_svc.register_external_url(
+        raw_url=args.url,
+        title=args.title or "",
+        caption=args.caption or "",
+        domain=args.domain,
+        role=args.role,
+        media_type=args.media_type or "",
+        keep_unused=not bool(getattr(args, "no_keep", False)),
+    )
+    return 0, {"ok": True, **result}
+
+
+def _media_toggle_keep(media_svc: MediaService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    existing = next((item for item in media_svc.list_assets() if item.get("record_uuid") == args.asset_uuid), None)
+    if existing is None:
+        return 1, {"ok": False, "error": f"Media asset not found: {args.asset_uuid!r}"}
+    next_keep = not bool(existing.get("asset_keep_unused", False))
+    updated = media_svc.update_asset_metadata(args.asset_uuid, {"asset_keep_unused": next_keep})
+    return 0, {"ok": True, "asset": updated}
+
+
 def _media_delete(media_svc: MediaService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
     if not args.confirm:
         return 2, {"ok": False, "error": "Refusing to delete media asset without --confirm flag."}
@@ -251,8 +389,19 @@ def _media_delete(media_svc: MediaService, args: argparse.Namespace) -> Tuple[in
 
 
 def _media_audit(media_svc: MediaService, _args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
-    audit = media_svc.audit_orphan_assets()
+    audit = media_svc.audit_orphaned_storage()
     return 0, {"ok": True, "audit": audit}
+
+
+def _media_gc(media_svc: MediaService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    report = media_svc.garbage_collect_orphans(
+        remove_unregistered=True,
+        remove_orphaned_bodies=True,
+        remove_orphaned_thumbs=True,
+        remove_unused_records=bool(getattr(args, "include_unused_records", False)),
+        dry_run=bool(getattr(args, "dry_run", False)),
+    )
+    return 0, {"ok": True, "gc": report}
 
 
 def run_cli_media(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
@@ -262,8 +411,11 @@ def run_cli_media(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[
     handlers = {
         "list": _media_list,
         "upload": _media_upload,
+        "register-url": _media_register_url,
+        "toggle-keep": _media_toggle_keep,
         "delete": _media_delete,
         "audit": _media_audit,
+        "gc": _media_gc,
     }
     try:
         return handlers[args.media_action](media_svc, args)
@@ -392,7 +544,38 @@ def _docs_link(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, 
     return 0, {"ok": True, "document": doc, "metadata": spec}
 
 
+def _docs_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_doc(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Document not found: {args.identifier}"}
+    updates: Dict[str, Any] = {}
+    if args.title is not None:
+        updates["doc_title"] = args.title.strip()
+    if args.slug is not None:
+        updates["doc_slug"] = allocate_unique_doc_slug(crud, args.slug.strip(), exclude_uuid=record["record_uuid"])
+    if args.summary is not None:
+        updates["doc_summary"] = args.summary.strip()
+    if args.status is not None and args.status in ALLOWED_DOC_STATUSES:
+        updates["doc_status"] = args.status
+    if args.order is not None:
+        updates["doc_toc_order"] = int(args.order)
+    if args.level is not None:
+        updates["doc_toc_level"] = max(1, min(6, int(args.level)))
+    body_md = _read_body_argument(args)
+    if not updates and body_md is None:
+        return 1, {"ok": False, "error": "No document update fields provided."}
+    updated = crud.update_record("DocumentRecord", record["record_uuid"], updates, body_markdown=body_md)
+    return 0, {"ok": True, "document": updated}
+
+
+def _docs_ebook_build(paths: CMSPaths) -> Tuple[int, Dict[str, Any]]:
+    result = compile_ebook_for_slot(paths)
+    return 0, {"ok": True, **result}
+
+
 def _docs_delete(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    if not getattr(args, "confirm", False):
+        return 2, {"ok": False, "error": "Refusing to delete document without --confirm flag."}
     record = _resolve_doc(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Document not found: {args.identifier}"}
@@ -417,10 +600,14 @@ def run_cli_docs(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[s
             return _docs_import(paths, crud, args)
         if action == "link":
             return _docs_link(crud, args)
+        if action == "update":
+            return _docs_update(crud, args)
+        if action == "ebook-build":
+            return _docs_ebook_build(paths)
         if action == "delete":
             return _docs_delete(paths, crud, args)
         return 1, {"ok": False, "error": f"Unknown docs action: {action}"}
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         return 1, {"ok": False, "error": str(exc)}
 
 
@@ -502,6 +689,43 @@ def _projects_update(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Na
     return 0, {"ok": True, "project": updated}
 
 
+def _projects_github_sync(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    github_svc = GitHubPortfolioService(paths)
+    if getattr(args, "username", None):
+        result = github_svc.import_user_repos(args.username.strip())
+        return 0, {"ok": True, **result}
+    if getattr(args, "identifier", None):
+        record = _resolve_project(crud, args.identifier)
+        if record is None:
+            return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+        result = github_svc.sync_project_stats(record["record_uuid"])
+        return 0, {"ok": True, **result}
+    return 1, {"ok": False, "error": "Provide either --username or --project <identifier> for github-sync."}
+
+
+def _projects_subpages_list(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_project(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+    subpages = ProjectService(paths).list_sub_pages(record["record_uuid"])
+    return 0, {"ok": True, "count": len(subpages), "subpages": subpages}
+
+
+def _projects_subpages_upsert(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    record = _resolve_project(crud, args.identifier)
+    if record is None:
+        return 1, {"ok": False, "error": f"Project not found: {args.identifier!r}"}
+    body_md = _read_body_argument(args) or ""
+    saved = ProjectService(paths).upsert_sub_page(
+        project_uuid=record["record_uuid"],
+        title=args.title.strip(),
+        body_md=body_md,
+        sub_slug=(args.sub_slug or "").strip(),
+        order=args.order,
+    )
+    return 0, {"ok": True, "subpage": saved}
+
+
 def _projects_delete(paths: CMSPaths, crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
     if not args.confirm:
         return 2, {"ok": False, "error": "Refusing to delete project without --confirm flag."}
@@ -526,6 +750,12 @@ def run_cli_projects(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Di
             return _projects_create(paths, args)
         if action == "update":
             return _projects_update(paths, crud, args)
+        if action == "github-sync":
+            return _projects_github_sync(paths, crud, args)
+        if action == "subpages-list":
+            return _projects_subpages_list(paths, crud, args)
+        if action == "subpages-upsert":
+            return _projects_subpages_upsert(paths, crud, args)
         if action == "delete":
             return _projects_delete(paths, crud, args)
         return 1, {"ok": False, "error": f"Unknown projects action: {action}"}

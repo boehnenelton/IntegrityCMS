@@ -129,8 +129,8 @@ def bulletins_index() -> Any:
             f"<td>{status}</td>"
             f"<td>{html.escape(date_iso)}</td>"
             '<td class="row-actions">'
-            f'<a class="btn" href="/bulletins/edit/{rec_uuid}">Edit</a>'
-            f'<form method="post" action="/bulletins/delete/{rec_uuid}" class="icms-inline">'
+            f'<a class="btn" href="/bulletins/edit/{html.escape(str(rec_uuid), quote=True)}">Edit</a>'
+            f'<form method="post" action="/bulletins/delete/{html.escape(str(rec_uuid), quote=True)}" class="icms-inline">'
             + csrf_input()
             + '<button class="btn btn-danger" type="submit">Delete</button></form>'
             "</td></tr>"

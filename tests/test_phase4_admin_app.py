@@ -36,12 +36,16 @@ EXPECTED_ROUTES = {
         "/editorial/authors/edit/<record_uuid>",
         "/editorial/authors/delete/<record_uuid>",
         "/editorial/import-html",
+        "/editorial/api/authors",
+        "/editorial/api/authors/<record_uuid>",
     ],
     "bp_editorial_categories.py": [
         "/editorial/categories",
         "/editorial/categories/edit/<record_uuid>",
         "/editorial/categories/toggle/<record_uuid>",
         "/editorial/categories/delete/<record_uuid>",
+        "/editorial/api/categories",
+        "/editorial/api/categories/<record_uuid>",
     ],
     "bp_docs.py": ["/docs-admin", "/docs-admin/new", "/docs-admin/edit/<record_uuid>", "/docs-admin/delete/<record_uuid>", "/docs-admin/batch-import", "/docs-admin/ebook/build"],
     "bp_portfolio.py": [
@@ -92,6 +96,7 @@ EXPECTED_ROUTES = {
         "/media/files",
         "/media/fs-picker/list",
         "/media/fs-picker/thumb",
+        "/media/gc",
     ],
     "bp_apps.py": ["/apps-admin", "/apps-admin/upload", "/apps-admin/delete/<app_uuid>"],
     "bp_publisher.py": [
@@ -104,10 +109,10 @@ EXPECTED_ROUTES = {
         "/publish/preview/stop",
         "/publish/preview/open",
         "/publish/cloudflare",
-        "/publish/download-zip",
+        "/publish/download-zip", "/publish/check-links",
     ],
     "bp_home_editor.py": ["/home-editor", "/home-editor/save"],
-    "bp_sites.py": ["/sites", "/sites/switch", "/sites/rename", "/build-config/theme-pack", "/build-config/taxonomies", "/build-config"],
+    "bp_sites.py": ["/sites", "/sites/switch", "/sites/clone", "/sites/rename", "/build-config/theme-pack", "/build-config/theme-pack/clone", "/build-config/taxonomies", "/build-config"],
     "bp_system.py": [
         "/system",
         "/system/config",

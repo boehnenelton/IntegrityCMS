@@ -313,8 +313,8 @@ def docs_index() -> Any:
         fmt_label = str(doc_record.get("doc_format") or "markdown").upper()
         src_label = str(doc_record.get("doc_source_mode") or "import")
         rows.append(
-            f"<tr><td><div class='row-actions'><a class='btn' href='/docs-admin/edit/{uid}'>Edit</a>"
-            f"<form class='icms-m-0' method='post' action='/docs-admin/delete/{uid}'>{csrf_input()}"
+            f"<tr><td><div class='row-actions'><a class='btn' href='/docs-admin/edit/{html.escape(str(uid), quote=True)}'>Edit</a>"
+            f"<form class='icms-m-0' method='post' action='/docs-admin/delete/{html.escape(str(uid), quote=True)}'>{csrf_input()}"
             "<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
             f"<td>{html.escape(doc_record.get('doc_title') or '')}</td>"
             f"<td><code>{html.escape(fmt_label)}</code> ({html.escape(src_label)})</td>"

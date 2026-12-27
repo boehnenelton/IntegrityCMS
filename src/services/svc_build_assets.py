@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 
 import hashlib
+import json
 import os
 import secrets
 import re
@@ -26,30 +27,112 @@ ASSET_REF_RE = re.compile(r"assets/([A-Za-z0-9._\-/]+)")
 
 LOGGER = logging.getLogger(__name__)
 
+BUILD_MANIFEST_FILENAME = ".build_manifest.json"
+
+
+def read_build_manifest(build_dir: Path) -> Dict[str, Any]:
+    """Read persisted build/.build_manifest.json if present and valid."""
+    manifest_file = build_dir / BUILD_MANIFEST_FILENAME
+    if not manifest_file.is_file() or manifest_file.is_symlink():
+        return {}
+    try:
+        loaded = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _hash_non_dot_files(target_dir: Path) -> tuple[str, Dict[str, str]]:
+    """Compute overall SHA-256 digest and per-file SHA-256 map in one streaming pass."""
+    overall_hasher = hashlib.sha256()
+    file_hashes: Dict[str, str] = {}
+    all_files = sorted(
+        file_path
+        for file_path in target_dir.rglob("*")
+        if file_path.is_file()
+        and not file_path.is_symlink()
+        and not any(part.startswith(".") for part in file_path.relative_to(target_dir).parts)
+    )
+    for file_path in all_files:
+        rel_posix = file_path.relative_to(target_dir).as_posix()
+        file_hasher = hashlib.sha256()
+        overall_hasher.update(rel_posix.encode("utf-8"))
+        overall_hasher.update(b"\0")
+        with file_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(65536), b""):
+                overall_hasher.update(chunk)
+                file_hasher.update(chunk)
+        overall_hasher.update(b"\0")
+        file_hashes[rel_posix] = file_hasher.hexdigest()
+    return overall_hasher.hexdigest(), file_hashes
+
+
 def write_build_hash_digest(
     staging_dir: Path,
     log_lines: List[str],
     log_fn: Callable[[List[str], str], None],
 ) -> str:
     """Compute deterministic SHA-256 digest of all non-dotfile build outputs and write .build_hash.sha256."""
-    hasher = hashlib.sha256()
-    all_files = sorted(
-        file_path
-        for file_path in staging_dir.rglob("*")
-        if file_path.is_file() and not any(part.startswith(".") for part in file_path.relative_to(staging_dir).parts)
-    )
-    for file_path in all_files:
-        rel_posix = file_path.relative_to(staging_dir).as_posix()
-        hasher.update(rel_posix.encode("utf-8"))
-        hasher.update(b"\0")
-        with file_path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(65536), b""):
-                hasher.update(chunk)
-        hasher.update(b"\0")
-    digest_hex = hasher.hexdigest()
+    digest_hex, _ = _hash_non_dot_files(staging_dir)
     (staging_dir / ".build_hash.sha256").write_text(f"{digest_hex}\n", encoding="utf-8")
     log_fn(log_lines, f"Stage 8 OK: Wrote .build_hash.sha256 ({digest_hex[:12]}...)")
     return digest_hex
+
+
+def write_build_manifest_and_diff(
+    staging_dir: Path,
+    previous_build_dir: Path,
+    log_lines: List[str],
+    log_fn: Callable[[List[str], str], None],
+    link_check: Dict[str, Any] | None = None,
+) -> tuple[str, Dict[str, Any]]:
+    """Write .build_hash.sha256 and .build_manifest.json with exact added/modified/removed diff."""
+    digest_hex, current_files = _hash_non_dot_files(staging_dir)
+    prev_manifest = read_build_manifest(previous_build_dir)
+    prev_files_raw = prev_manifest.get("files") if isinstance(prev_manifest.get("files"), dict) else {}
+    prev_files: Dict[str, str] = {
+        str(path_key): str(hash_val)
+        for path_key, hash_val in prev_files_raw.items()
+    }
+    is_initial = not bool(prev_files)
+
+    added = sorted(path_key for path_key in current_files if path_key not in prev_files)
+    removed = sorted(path_key for path_key in prev_files if path_key not in current_files)
+    modified = sorted(
+        path_key
+        for path_key in current_files
+        if path_key in prev_files and current_files[path_key] != prev_files[path_key]
+    )
+    unchanged_count = len(current_files) - len(added) - len(modified)
+
+    diff_summary: Dict[str, Any] = {
+        "is_initial_build": is_initial,
+        "added_count": len(added),
+        "modified_count": len(modified),
+        "removed_count": len(removed),
+        "unchanged_count": unchanged_count,
+        "added": added,
+        "modified": modified,
+        "removed": removed,
+    }
+    manifest_payload: Dict[str, Any] = {
+        "version": 1,
+        "build_hash": digest_hex,
+        "total_files": len(current_files),
+        "diff": diff_summary,
+        "link_check": link_check or {},
+        "files": current_files,
+    }
+    (staging_dir / ".build_hash.sha256").write_text(f"{digest_hex}\n", encoding="utf-8")
+    (staging_dir / BUILD_MANIFEST_FILENAME).write_text(
+        json.dumps(manifest_payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    log_fn(
+        log_lines,
+        f"Stage 8 OK: Build manifest diff (+{len(added)} ~{len(modified)} -{len(removed)}, {unchanged_count} unchanged) [{digest_hex[:12]}...]",
+    )
+    return digest_hex, diff_summary
 
 
 def promote_staging_dir(staging_dir: Path, target_build_dir: Path) -> None:

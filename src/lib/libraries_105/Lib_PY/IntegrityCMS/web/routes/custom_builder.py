@@ -3,6 +3,7 @@ Name:           custom_builder.py
 Description:    Flask Blueprint for Custom Taxonomy Builder: interactive form to construct
                 custom 105 taxonomies, define fields, assign templates, and materialize MTV units.
 Version:        101
+Release_Version: 320
 Changelog:      101 (2026-11-12) strict validation of every user-supplied identifier, template allow-list, output-root confinement, bounded custom catalog
 Author Credit:  Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID:  cf3d219f-4d5e-4e98-99c6-20e35767142f

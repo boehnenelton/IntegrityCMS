@@ -233,7 +233,7 @@ class TestV476DocumentOptimizations(unittest.TestCase):
         got = run_cli("docs", "get", "cli-pdf-spec")
         self.assertEqual(got["document"]["doc_title"], "CLI PDF Spec")
 
-        deleted = run_cli("docs", "delete", "cli-pdf-spec")
+        deleted = run_cli("docs", "delete", "cli-pdf-spec", "--confirm")
         self.assertTrue(deleted["ok"])
 
 

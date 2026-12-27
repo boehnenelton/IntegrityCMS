@@ -3,6 +3,7 @@ Name:           blueprints.py
 Description:    Flask Blueprint for Blueprint Catalog: lists archetypes, previews schemas,
                 and provides single-click instant instantiation.
 Version:        101
+Release_Version: 320
 Changelog:      101 (2026-11-12) output-root confinement, input validation, no exception text leaked to clients
 Author Credit:  Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID:  6ae4684a-2731-416b-99cf-3b46aaf03ade

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from datetime import datetime
 from email.utils import format_datetime
 from typing import Any, Dict, Iterable, List, Optional
@@ -191,4 +192,55 @@ def generate_json_feed(
     if public_root:
         payload["home_page_url"] = f"{public_root}/"
         payload["feed_url"] = f"{public_root}/feed.json"
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def _clean_index_text(raw_value: Any, max_length: int = 280) -> str:
+    text = html.unescape(_HTML_TAG_RE.sub(" ", str(raw_value or "")))
+    collapsed = _WHITESPACE_RE.sub(" ", text).strip()
+    if len(collapsed) <= max_length:
+        return collapsed
+    return collapsed[: max_length - 1].rstrip() + "..."
+
+
+def generate_search_index_json(
+    search_items: List[Dict[str, Any]],
+    site_title: str = "IntegrityCMS",
+) -> str:
+    """Emit a deterministic client-side static search index JSON payload."""
+    normalized_items: List[Dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    for entry in search_items:
+        rel_url = str(entry.get("url") or "").lstrip("/").strip()
+        if not rel_url or rel_url in seen_urls:
+            continue
+        seen_urls.add(rel_url)
+        raw_tags = entry.get("tags") or []
+        clean_tags = [
+            _clean_index_text(tag_item, max_length=60)
+            for tag_item in raw_tags
+            if _clean_index_text(tag_item, max_length=60)
+        ]
+        normalized_items.append(
+            {
+                "title": _clean_index_text(entry.get("title") or "Untitled", max_length=160),
+                "url": rel_url,
+                "type": _clean_index_text(entry.get("type") or "page", max_length=32).lower(),
+                "category": _clean_index_text(entry.get("category") or "", max_length=80),
+                "summary": _clean_index_text(entry.get("summary") or "", max_length=280),
+                "date": _clean_index_text(entry.get("date") or "", max_length=32),
+                "tags": clean_tags,
+            }
+        )
+
+    payload: Dict[str, Any] = {
+        "schema": "integritycms-search-v1",
+        "site_title": _clean_index_text(site_title or "IntegrityCMS", max_length=120),
+        "count": len(normalized_items),
+        "items": normalized_items,
+    }
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"

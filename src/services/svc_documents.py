@@ -241,24 +241,25 @@ def upsert_specification_metadata(
         "spec_author": (spec_fields.get("spec_author") or "").strip(),
         "spec_release_ver": (spec_fields.get("spec_release_ver") or "").strip(),
     }
-    existing = next(
-        (row for row in crud.list_records("SpecificationMetadata") if row.get("spec_doc_uuid_fk") == doc_uuid),
-        None,
-    )
-    if not any(cleaned.values()):
+    with crud.db.write_lock():
+        existing = next(
+            (row for row in crud.list_records("SpecificationMetadata") if row.get("spec_doc_uuid_fk") == doc_uuid),
+            None,
+        )
+        if not any(cleaned.values()):
+            if existing is not None:
+                crud.delete_record("SpecificationMetadata", existing["record_uuid"])
+            return None
+        payload = {
+            "spec_doc_uuid_fk": doc_uuid,
+            "spec_version": cleaned["spec_version"] or "1.0.0",
+            "spec_relational_id": cleaned["spec_relational_id"],
+            "spec_author": cleaned["spec_author"],
+            "spec_release_ver": cleaned["spec_release_ver"],
+        }
         if existing is not None:
-            crud.delete_record("SpecificationMetadata", existing["record_uuid"])
-        return None
-    payload = {
-        "spec_doc_uuid_fk": doc_uuid,
-        "spec_version": cleaned["spec_version"] or "1.0.0",
-        "spec_relational_id": cleaned["spec_relational_id"],
-        "spec_author": cleaned["spec_author"],
-        "spec_release_ver": cleaned["spec_release_ver"],
-    }
-    if existing is not None:
-        return crud.update_record("SpecificationMetadata", existing["record_uuid"], payload)
-    return crud.create_record("SpecificationMetadata", payload)
+            return crud.update_record("SpecificationMetadata", existing["record_uuid"], payload)
+        return crud.create_record("SpecificationMetadata", payload)
 
 
 def _is_asset_referenced_anywhere(crud: EntityCRUDService, asset_uuid: str) -> bool:
@@ -332,61 +333,61 @@ def batch_ingest_documents(
     clean_status = status if status in ALLOWED_DOC_STATUSES else "published"
     if category_uuid and crud.get_record("Category", category_uuid) is None:
         raise ValueError("Selected category does not exist.")
-    existing_docs = crud.list_records("DocumentRecord")
-    used_slugs = {str(row.get("doc_slug") or "") for row in existing_docs}
-    next_order = max((safe_int(row.get("doc_toc_order"), 0) for row in existing_docs), default=0) + 1
-
     results: List[Dict[str, Any]] = []
     imported_count = 0
     failed_count = 0
-    for filename, raw_bytes in file_list:
-        safe_name = Path(str(filename or "")).name
-        try:
-            ingested = ingest_document_file(paths, safe_name, raw_bytes)
-            slug = _allocate_slug_from_set(used_slugs, ingested["doc_title"])
-            doc = crud.create_record(
-                "DocumentRecord",
-                {
-                    "doc_slug": slug,
-                    "doc_title": ingested["doc_title"],
-                    "doc_format": ingested["doc_format"],
-                    "doc_source_mode": "import",
-                    "doc_external_url": "",
-                    "doc_asset_fk": ingested["doc_asset_fk"],
-                    "doc_summary": ingested["doc_summary"],
-                    "doc_toc_level": 1,
-                    "doc_toc_order": next_order,
-                    "doc_cat_uuid_fk": category_uuid or None,
-                    "doc_parent_doc_fk": None,
-                    "doc_status": clean_status,
-                },
-                body_markdown=ingested["body_markdown"],
-                body_html=ingested["body_html"],
-            )
-            if spec_author or spec_release_ver:
-                crud.create_record(
-                    "SpecificationMetadata",
+    with crud.db.write_lock():
+        existing_docs = crud.list_records("DocumentRecord")
+        used_slugs = {str(row.get("doc_slug") or "") for row in existing_docs}
+        next_order = max((safe_int(row.get("doc_toc_order"), 0) for row in existing_docs), default=0) + 1
+        for filename, raw_bytes in file_list:
+            safe_name = Path(str(filename or "")).name
+            try:
+                ingested = ingest_document_file(paths, safe_name, raw_bytes)
+                slug = _allocate_slug_from_set(used_slugs, ingested["doc_title"])
+                doc = crud.create_record(
+                    "DocumentRecord",
                     {
-                        "spec_doc_uuid_fk": doc["record_uuid"],
-                        "spec_version": "1.0.0",
-                        "spec_relational_id": "",
-                        "spec_author": spec_author,
-                        "spec_release_ver": spec_release_ver,
+                        "doc_slug": slug,
+                        "doc_title": ingested["doc_title"],
+                        "doc_format": ingested["doc_format"],
+                        "doc_source_mode": "import",
+                        "doc_external_url": "",
+                        "doc_asset_fk": ingested["doc_asset_fk"],
+                        "doc_summary": ingested["doc_summary"],
+                        "doc_toc_level": 1,
+                        "doc_toc_order": next_order,
+                        "doc_cat_uuid_fk": category_uuid or None,
+                        "doc_parent_doc_fk": None,
+                        "doc_status": clean_status,
                     },
+                    body_markdown=ingested["body_markdown"],
+                    body_html=ingested["body_html"],
                 )
-            next_order += 1
-            imported_count += 1
-            results.append({
-                "filename": safe_name,
-                "ok": True,
-                "record_uuid": doc["record_uuid"],
-                "doc_title": doc["doc_title"],
-                "doc_slug": doc["doc_slug"],
-                "doc_format": doc["doc_format"],
-            })
-        except ValueError as exc:
-            failed_count += 1
-            results.append({"filename": safe_name, "ok": False, "error": str(exc)})
+                if spec_author or spec_release_ver:
+                    crud.create_record(
+                        "SpecificationMetadata",
+                        {
+                            "spec_doc_uuid_fk": doc["record_uuid"],
+                            "spec_version": "1.0.0",
+                            "spec_relational_id": "",
+                            "spec_author": spec_author,
+                            "spec_release_ver": spec_release_ver,
+                        },
+                    )
+                next_order += 1
+                imported_count += 1
+                results.append({
+                    "filename": safe_name,
+                    "ok": True,
+                    "record_uuid": doc["record_uuid"],
+                    "doc_title": doc["doc_title"],
+                    "doc_slug": doc["doc_slug"],
+                    "doc_format": doc["doc_format"],
+                })
+            except ValueError as exc:
+                failed_count += 1
+                results.append({"filename": safe_name, "ok": False, "error": str(exc)})
     return {"imported_count": imported_count, "failed_count": failed_count, "results": results}
 
 

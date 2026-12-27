@@ -56,6 +56,8 @@ _NAV_GROUPS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
         (
             ("/bulletins", "Bulletins"),
             ("/editorial", "Editorial"),
+            ("/editorial/categories", "Editorial Categories"),
+            ("/editorial/authors", "Editorial Authors"),
             ("/docs-admin", "Documentation"),
             ("/projects", "Projects & GitHub"),
             ("/videos", "Video Hub"),
@@ -404,6 +406,19 @@ def _build_site_switcher_html(site_ctx: Dict[str, Any], active_path: str, csrf_t
     )
 
 
+def _is_nav_link_active(href: str, active_path: str) -> bool:
+    """Return True when sidebar link href matches active_path without prefix collisions."""
+    if href == "/":
+        return active_path == "/"
+    if href == "/nav":
+        return active_path.startswith(("/nav", "/social", "/ads"))
+    if href == "/editorial":
+        return active_path.startswith("/editorial") and not active_path.startswith(
+            ("/editorial/categories", "/editorial/authors")
+        )
+    return active_path.startswith(href)
+
+
 def _build_nav_html(active_path: str, site_ctx: Dict[str, Any], csrf_token: str) -> str:
     """Render grouped sidebar navigation with Site Manager at top and Build section with Publisher at bottom."""
     chunks = []
@@ -412,12 +427,7 @@ def _build_nav_html(active_path: str, site_ctx: Dict[str, Any], csrf_token: str)
         if group_label == "Site Manager":
             chunks.append(_build_site_switcher_html(site_ctx, active_path, csrf_token))
         for href, label in links:
-            if href == "/":
-                is_active = active_path == "/"
-            elif href == "/nav":
-                is_active = active_path.startswith(("/nav", "/social", "/ads"))
-            else:
-                is_active = active_path.startswith(href)
+            is_active = _is_nav_link_active(href, active_path)
             cls = "nav-link is-active" if is_active else "nav-link"
             aria_curr = ' aria-current="page"' if is_active else ""
             chunks.append(f'<a class="{cls}" href="{href}"{aria_curr}>{html.escape(label)}</a>')
@@ -513,15 +523,13 @@ def render_admin_shell(
   <div id="icms-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <div class="layout">
     <aside id="icms-sidebar" class="sidebar" aria-label="Admin navigation">
-      <div>
-        <div class="sidebar-head">
-          <span class="brand">{_LOGO_SVG}<span>Integrity<span class="brand-accent">CMS</span></span></span>
-          <button id="icms-sidebar-close" class="sidebar-close" type="button" aria-label="Close navigation">&times;</button>
-        </div>
-        <nav class="sidebar-nav">
-          {nav_html}
-        </nav>
+      <div class="sidebar-head">
+        <span class="brand">{_LOGO_SVG}<span>Integrity<span class="brand-accent">CMS</span></span></span>
+        <button id="icms-sidebar-close" class="sidebar-close" type="button" aria-label="Close navigation">&times;</button>
       </div>
+      <nav class="sidebar-nav">
+        {nav_html}
+      </nav>
       <div class="sidebar-footer">
         <div class="sidebar-meta-row">
           <span>SLOT</span>

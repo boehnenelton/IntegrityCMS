@@ -290,8 +290,8 @@ def _render_page_form(
         f'<div class="icms-col"><label>Template</label><select name="page_template_key">{select_opts["template"]}</select></div>'
         "</div>"
         '<div class="icms-row">'
-        f'<div class="icms-col"><label>Category</label><select name="page_cat_uuid_fk">{select_opts["category"]}</select></div>'
-        f'<div class="icms-col"><label>Author</label><select name="page_author_uuid_fk"><option value="">None</option>{select_opts["author"]}</select></div>'
+        f'<div class="icms-col"><div class="icms-label-row"><label>Category</label><button type="button" class="btn icms-btn-xs" data-icms-quick-modal="category" data-target-select="page_cat_uuid_fk">+ / Edit</button></div><select name="page_cat_uuid_fk">{select_opts["category"]}</select></div>'
+        f'<div class="icms-col"><div class="icms-label-row"><label>Author</label><button type="button" class="btn icms-btn-xs" data-icms-quick-modal="author" data-target-select="page_author_uuid_fk">+ / Edit</button></div><select name="page_author_uuid_fk"><option value="">None</option>{select_opts["author"]}</select></div>'
         f'<div class="icms-col"><label>Publish Timestamp (Pacific Time, YYYY-MM-DD HH:MM)</label>'
         f'<input type="text" name="page_created_at" value="{html.escape(publish_ts_val)}" placeholder="YYYY-MM-DD HH:MM"></div>'
         "</div>"
@@ -374,15 +374,16 @@ def _build_editorial_table_rows(filtered_pages: List[Dict[str, Any]], category_n
         category_label = html.escape(category_name_map.get(page_record.get("page_cat_uuid_fk") or "", "Uncategorized"))
         project_label = html.escape((project_name_map or {}).get(page_record.get("page_project_uuid_fk") or "", "-"))
         updated_label = html.escape(format_pacific_display_timestamp(effective_page_timestamp(page_record)) or "-")
+        safe_uuid = html.escape(str(record_uuid), quote=True)
         table_rows.append(
             f"<tr><td><div class='row-actions'>"
-            f"<a class='btn' href='/editorial/edit/{record_uuid}'>Edit</a>"
-            f"<a class='btn' href='/editorial/preview/{record_uuid}'>Preview</a>"
-            f"<form method='post' action='/editorial/status/{record_uuid}' class='icms-inline-form'>{csrf_input()}"
+            f"<a class='btn' href='/editorial/edit/{safe_uuid}'>Edit</a>"
+            f"<a class='btn' href='/editorial/preview/{safe_uuid}'>Preview</a>"
+            f"<form method='post' action='/editorial/status/{safe_uuid}' class='icms-inline-form'>{csrf_input()}"
             f"<button class='btn' type='submit'>{toggle_label}</button></form>"
-            f"<form method='post' action='/editorial/duplicate/{record_uuid}' class='icms-inline-form'>{csrf_input()}"
+            f"<form method='post' action='/editorial/duplicate/{safe_uuid}' class='icms-inline-form'>{csrf_input()}"
             f"<button class='btn' type='submit'>Duplicate</button></form>"
-            f"<form method='post' action='/editorial/delete/{record_uuid}' class='icms-inline-form'>{csrf_input()}"
+            f"<form method='post' action='/editorial/delete/{safe_uuid}' class='icms-inline-form'>{csrf_input()}"
             f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
             f"<td><strong>{html.escape(page_record.get('page_title') or '')}</strong><br>"
             f"<span class='icms-help'>/{html.escape(page_record.get('page_slug') or '')}</span></td>"
@@ -442,12 +443,10 @@ def editorial_index() -> Any:
     )
 
     body_html = (
-        '<div class="card"><div class="icms-row--md icms-mb-12">'
+        '<div class="card"><div class="icms-toolbar-scroll icms-mb-12">'
         '<a class="btn btn-red" href="/editorial/new">New Post / Page</a>'
-        '<a class="btn" href="/editorial/categories">Categories</a>'
-        '<a class="btn" href="/editorial/authors">Authors</a>'
         '<a class="btn" href="/editorial/import-html">Import HTML</a></div>'
-        f'<div class="icms-row--sm icms-mb-12">{status_tabs_html}</div>'
+        f'<div class="icms-toolbar-scroll icms-mb-12">{status_tabs_html}</div>'
         '<form class="icms-row--md icms-row--end icms-mb-12" method="get" action="/editorial">'
         f'<div class="icms-col--sm"><label>Search</label><input type="text" name="q" value="{html.escape(search_query)}" placeholder="Title or slug..."></div>'
         f'<div class="icms-col--sm"><label>Category</label><select name="category"><option value="">All Categories</option>{category_options}</select></div>'
@@ -700,11 +699,22 @@ def editorial_delete(record_uuid: str) -> Any:
     return redirect_with_flash("/editorial", "Deleted page record.")
 
 
+_MAX_MD2HTML_CHARS = 512_000
+
+
 @bp_editorial.route("/editorial/api/md2html", methods=["POST"])
 def editorial_md2html() -> Any:
-    request_payload = request.get_json(silent=True) or {}
-    markdown_text = request_payload.get("markdown") if isinstance(request_payload, dict) else request.form.get("markdown", "")
-    return jsonify({"html": sanitize_html(markdown_to_html(markdown_text or ""))})
+    request_payload = request.get_json(silent=True)
+    if request_payload is not None and not isinstance(request_payload, dict):
+        return jsonify({"ok": False, "error": "Invalid JSON payload."}), 400
+    raw_markdown = request_payload.get("markdown", "") if isinstance(request_payload, dict) else request.form.get("markdown", "")
+    if raw_markdown is None:
+        raw_markdown = ""
+    if not isinstance(raw_markdown, str):
+        return jsonify({"ok": False, "error": "Field 'markdown' must be a string."}), 400
+    if len(raw_markdown) > _MAX_MD2HTML_CHARS:
+        return jsonify({"ok": False, "error": "Markdown payload exceeds maximum allowed size."}), 413
+    return jsonify({"html": sanitize_html(markdown_to_html(raw_markdown))})
 
 
 
@@ -771,7 +781,7 @@ def editorial_authors() -> Any:
             avatar_fk = _validate_author_avatar_fk(crud_service, request.form.get("author_avatar_asset_fk"))
         except ValueError as exc:
             return redirect_with_flash("/editorial/authors", str(exc), "err")
-        links = parse_external_links_text(request.form.get("author_links_text", ""))
+        links = parse_external_links_text(request.form.get("author_links_text", "")[:4000])
         crud_service.create_record(
             "AuthorProfile",
             {
@@ -834,7 +844,7 @@ def editorial_authors_edit(record_uuid: str) -> Any:
             avatar_fk = _validate_author_avatar_fk(crud_service, request.form.get("author_avatar_asset_fk"))
         except ValueError as exc:
             return redirect_with_flash(f"/editorial/authors/edit/{record_uuid}", str(exc), "err")
-        links = parse_external_links_text(request.form.get("author_links_text", ""))
+        links = parse_external_links_text(request.form.get("author_links_text", "")[:4000])
         crud_service.update_record(
             "AuthorProfile",
             record_uuid,
@@ -895,7 +905,7 @@ def _render_import_results_table(report: Optional[Dict[str, Any]]) -> str:
             rec_id = html.escape(str(item.get("record_uuid", "")))
             title = html.escape(str(item.get("title", "")))
             slug = html.escape(str(item.get("slug", "")))
-            detail = f'<a class="becss-inline-link" href="/editorial/edit/{rec_id}">{title}</a> (<code>{slug}</code>)'
+            detail = f'<a class="becss-inline-link" href="/editorial/edit/{html.escape(str(rec_id), quote=True)}">{title}</a> (<code>{slug}</code>)'
         else:
             detail = html.escape(str(item.get("error", "Skipped")))
         rows.append(f"<tr><td><code>{fname}</code></td><td>{status}</td><td>{detail}</td></tr>")
@@ -972,4 +982,88 @@ def editorial_import_html() -> Any:
         breadcrumb="Dashboard / Editorial / Import HTML",
         flash_msg=flash_msg,
         flash_level=flash_level,
+    )
+
+
+def _serialize_editorial_authors(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
+    """Return AuthorProfile rows formatted for the in-editor overlay modal."""
+    authors: List[Dict[str, Any]] = []
+    for author_item in crud_service.list_records("AuthorProfile"):
+        authors.append(
+            {
+                "record_uuid": author_item["record_uuid"],
+                "author_display_name": author_item.get("author_display_name") or "",
+                "author_bio": author_item.get("author_bio") or "",
+                "author_links_text": format_external_links_text(author_item.get("author_links_json")),
+            }
+        )
+    authors.sort(key=lambda item: item["author_display_name"].lower())
+    return authors
+
+
+@bp_editorial.route("/editorial/api/authors", methods=["GET", "POST"])
+def editorial_api_authors() -> Any:
+    """List or create AuthorProfile records via JSON for the in-editor overlay modal."""
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    if request.method == "GET":
+        return jsonify({"ok": True, "authors": _serialize_editorial_authors(crud_service)})
+
+    display_name = request.form.get("author_display_name", "").strip()[:120]
+    if not display_name:
+        return jsonify({"ok": False, "error": "Author display name is required."}), 400
+    links = parse_external_links_text(request.form.get("author_links_text", "")[:4000])
+    with crud_service.db.write_lock():
+        created = crud_service.create_record(
+            "AuthorProfile",
+            {
+                "author_display_name": display_name,
+                "author_bio": request.form.get("author_bio", "").strip()[:2000],
+                "author_avatar_asset_fk": None,
+                "author_links_json": json.dumps(links),
+            },
+        )
+    return (
+        jsonify(
+            {
+                "ok": True,
+                "author": {
+                    "record_uuid": created["record_uuid"],
+                    "author_display_name": display_name,
+                },
+                "authors": _serialize_editorial_authors(crud_service),
+            }
+        ),
+        201,
+    )
+
+
+@bp_editorial.route("/editorial/api/authors/<record_uuid>", methods=["POST"])
+def editorial_api_author_update(record_uuid: str) -> Any:
+    """Update an existing AuthorProfile via JSON for the in-editor overlay modal."""
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    display_name = request.form.get("author_display_name", "").strip()[:120]
+    if not display_name:
+        return jsonify({"ok": False, "error": "Author display name is required."}), 400
+    links = parse_external_links_text(request.form.get("author_links_text", "")[:4000])
+    with crud_service.db.write_lock():
+        existing = crud_service.get_record("AuthorProfile", record_uuid)
+        if not existing:
+            return jsonify({"ok": False, "error": "Author not found."}), 404
+        crud_service.update_record(
+            "AuthorProfile",
+            record_uuid,
+            {
+                "author_display_name": display_name,
+                "author_bio": request.form.get("author_bio", "").strip()[:2000],
+                "author_links_json": json.dumps(links),
+            },
+        )
+    return jsonify(
+        {
+            "ok": True,
+            "author": {"record_uuid": record_uuid, "author_display_name": display_name},
+            "authors": _serialize_editorial_authors(crud_service),
+        }
     )

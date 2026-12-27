@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+import tempfile
 from contextlib import contextmanager
 from src.infra.inf_time import utc_now_iso
 from pathlib import Path
@@ -33,6 +34,7 @@ from lib_bejson_Core_mfdb_core import (
 from src.domain.dom_schema_105 import get_site_registry_entities
 from src.domain.dom_security import validate_external_build_root
 from src.infra.inf_db_105 import unpack_105_records
+from src.infra.inf_db_105 import clear_db_caches
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_lifecycle import acquire_operation_lock, bootstrap_cms
 
@@ -457,4 +459,118 @@ class SiteRegistryService:
             "build_mode": mode,
             "external_build_root": cfg.get("external_build_root", ""),
             "mode_slots": self.list_slots(mode=mode),
+        }
+
+    @staticmethod
+    def _copy_slot_data_safe(source_data_dir: Path, staging_data_dir: Path) -> Tuple[int, int]:
+        skip_top_dirs = {"tmp", "logs"}
+        files_copied = 0
+        bytes_copied = 0
+        for src_file in source_data_dir.rglob("*"):
+            if src_file.is_symlink() or not src_file.is_file():
+                continue
+            rel_path = src_file.relative_to(source_data_dir)
+            if not rel_path.parts:
+                continue
+            if rel_path.parts[0] in skip_top_dirs:
+                continue
+            if any(part.startswith(".") for part in rel_path.parts):
+                continue
+            if src_file.name.endswith(".lock") or src_file.name.endswith(".tmp"):
+                continue
+            dest_file = staging_data_dir / rel_path
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_file, dest_file)
+            files_copied += 1
+            bytes_copied += src_file.stat().st_size
+        return files_copied, bytes_copied
+
+    def _promote_cloned_data_dir(self, staging_data_dir: Path, target_data_dir: Path) -> None:
+        prev_backup: Optional[Path] = None
+        if target_data_dir.exists():
+            prev_backup = Path(
+                tempfile.mkdtemp(prefix=".slot_prev_", dir=str(target_data_dir.parent))
+            )
+            shutil.rmtree(prev_backup)
+            target_data_dir.rename(prev_backup)
+        try:
+            staging_data_dir.rename(target_data_dir)
+        except OSError:
+            if prev_backup is not None and prev_backup.exists() and not target_data_dir.exists():
+                prev_backup.rename(target_data_dir)
+            raise
+        if prev_backup is not None and prev_backup.exists():
+            shutil.rmtree(prev_backup, ignore_errors=True)
+
+    def clone_slot(
+        self,
+        source_slot_key: str,
+        target_slot_key: str,
+        overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        """Clone an initialized site slot (MFDB + content_bodies + assets + apps) into another slot."""
+        src_key = (source_slot_key or "").strip()
+        dst_key = (target_slot_key or "").strip()
+        if src_key not in ALL_SLOT_KEYS:
+            raise ValueError(f"Unknown source site slot key: {src_key!r}")
+        if dst_key not in ALL_SLOT_KEYS:
+            raise ValueError(f"Unknown target site slot key: {dst_key!r}")
+        if src_key == dst_key:
+            raise ValueError("Source and target site slots must be different.")
+
+        cfg = self.get_config()
+        src_mode, src_data_dir, src_build_dir = self._compute_slot_dirs(src_key, cfg)
+        dst_mode, dst_data_dir, dst_build_dir = self._compute_slot_dirs(dst_key, cfg)
+        source_paths = self.base_paths.with_slot(src_key, src_mode, src_data_dir, src_build_dir)
+        target_paths = self.base_paths.with_slot(dst_key, dst_mode, dst_data_dir, dst_build_dir)
+
+        if not source_paths.manifest_path.exists():
+            raise ValueError(f"Source slot {src_key!r} is not initialized.")
+        if target_paths.manifest_path.exists() and not overwrite:
+            raise ValueError(f"Target slot {dst_key!r} is already initialized; pass overwrite=True to replace it.")
+
+        with self._acquire_slot_lock(source_paths, "slot_clone"):
+            with self._registry_lock():
+                dst_data_dir.parent.mkdir(parents=True, exist_ok=True)
+                staging_dir = Path(tempfile.mkdtemp(prefix=".slot_clone_", dir=str(dst_data_dir.parent)))
+                try:
+                    files_copied, bytes_copied = self._copy_slot_data_safe(src_data_dir, staging_dir)
+                    staged_manifest = staging_dir / "site_master" / "105a.mfdb.bejson"
+                    verify_errors = mfdb_core_deep_verify(str(staged_manifest))
+                    if verify_errors:
+                        raise ValueError(
+                            f"Cloned MFDB verification failed with {len(verify_errors)} error(s); target slot untouched."
+                        )
+                    self._promote_cloned_data_dir(staging_dir, dst_data_dir)
+                finally:
+                    if staging_dir.exists():
+                        shutil.rmtree(staging_dir, ignore_errors=True)
+
+                if dst_build_dir.exists() and not dst_build_dir.is_symlink():
+                    shutil.rmtree(dst_build_dir, ignore_errors=True)
+                target_paths.ensure_runtime_dirs()
+                clear_db_caches(target_paths.manifest_path)
+                now = utc_now_iso()
+                for row in self._load_records("SiteSlot"):
+                    if row.get("slot_key") == dst_key:
+                        mfdb_core_update_entity_record_batch_105(
+                            self._registry_manifest_str,
+                            "SiteSlot",
+                            row["record_uuid"],
+                            {
+                                "slot_data_dir": self._serialize_slot_dir(dst_data_dir, dst_mode),
+                                "slot_build_dir": self._serialize_slot_dir(dst_build_dir, dst_mode),
+                                "slot_is_initialized": True,
+                                "slot_last_opened_at": now,
+                            },
+                        )
+                        break
+
+        return {
+            "source_slot": src_key,
+            "target_slot": dst_key,
+            "files_copied": files_copied,
+            "bytes_copied": bytes_copied,
+            "overwrite": overwrite,
+            "verify_errors": 0,
         }

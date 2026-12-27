@@ -112,6 +112,7 @@
     syncLayout();
     initDocSourceToggle();
     initServerFilePicker();
+    initQuickTaxonomyModals();
   }
 
   function initDocSourceToggle() {
@@ -196,27 +197,74 @@
       modal.setAttribute("role", "dialog");
       modal.setAttribute("aria-modal", "true");
       modal.setAttribute("aria-label", "Server File Browser");
-      modal.innerHTML =
-        '<div class="icms-fs-modal__head">' +
-          '<h3 class="icms-fs-modal__title" data-fs-title>Select Server File</h3>' +
-          '<button type="button" class="btn" data-fs-close>Close</button>' +
-        '</div>' +
-        '<div class="icms-fs-modal__toolbar">' +
-          '<div class="icms-fs-modal__roots" data-fs-roots></div>' +
-          '<div class="icms-fs-modal__crumbs" data-fs-crumbs></div>' +
-          '<input type="search" data-fs-search placeholder="Filter filenames in this folder...">' +
-        '</div>' +
-        '<div class="icms-fs-modal__body">' +
-          '<p class="muted" data-fs-status></p>' +
-          '<div class="icms-fs-grid" data-fs-grid></div>' +
-        '</div>' +
-        '<div class="icms-fs-modal__foot">' +
-          '<span class="muted" data-fs-sel-count></span>' +
-          '<div class="icms-row--sm">' +
-            '<button type="button" class="btn" data-fs-cancel>Cancel</button>' +
-            '<button type="button" class="btn btn-red" data-fs-confirm hidden>Use Selected</button>' +
-          '</div>' +
-        '</div>';
+      var headBar = document.createElement("div");
+      headBar.className = "icms-fs-modal__head";
+      var modalHeading = document.createElement("h3");
+      modalHeading.className = "icms-fs-modal__title";
+      modalHeading.setAttribute("data-fs-title", "");
+      modalHeading.textContent = "Select Server File";
+      var closeHeaderBtn = document.createElement("button");
+      closeHeaderBtn.type = "button";
+      closeHeaderBtn.className = "btn";
+      closeHeaderBtn.setAttribute("data-fs-close", "");
+      closeHeaderBtn.textContent = "Close";
+      headBar.appendChild(modalHeading);
+      headBar.appendChild(closeHeaderBtn);
+
+      var toolbarBar = document.createElement("div");
+      toolbarBar.className = "icms-fs-modal__toolbar";
+      var rootsWrap = document.createElement("div");
+      rootsWrap.className = "icms-fs-modal__roots";
+      rootsWrap.setAttribute("data-fs-roots", "");
+      var crumbsWrap = document.createElement("div");
+      crumbsWrap.className = "icms-fs-modal__crumbs";
+      crumbsWrap.setAttribute("data-fs-crumbs", "");
+      var filterInput = document.createElement("input");
+      filterInput.type = "search";
+      filterInput.setAttribute("data-fs-search", "");
+      filterInput.placeholder = "Filter filenames in this folder...";
+      toolbarBar.appendChild(rootsWrap);
+      toolbarBar.appendChild(crumbsWrap);
+      toolbarBar.appendChild(filterInput);
+
+      var modalBody = document.createElement("div");
+      modalBody.className = "icms-fs-modal__body";
+      var statusParagraph = document.createElement("p");
+      statusParagraph.className = "muted";
+      statusParagraph.setAttribute("data-fs-status", "");
+      var gridWrap = document.createElement("div");
+      gridWrap.className = "icms-fs-grid";
+      gridWrap.setAttribute("data-fs-grid", "");
+      modalBody.appendChild(statusParagraph);
+      modalBody.appendChild(gridWrap);
+
+      var footBar = document.createElement("div");
+      footBar.className = "icms-fs-modal__foot";
+      var selCountSpan = document.createElement("span");
+      selCountSpan.className = "muted";
+      selCountSpan.setAttribute("data-fs-sel-count", "");
+      var footActions = document.createElement("div");
+      footActions.className = "icms-row--sm";
+      var cancelFootBtn = document.createElement("button");
+      cancelFootBtn.type = "button";
+      cancelFootBtn.className = "btn";
+      cancelFootBtn.setAttribute("data-fs-cancel", "");
+      cancelFootBtn.textContent = "Cancel";
+      var confirmFootBtn = document.createElement("button");
+      confirmFootBtn.type = "button";
+      confirmFootBtn.className = "btn btn-red";
+      confirmFootBtn.setAttribute("data-fs-confirm", "");
+      confirmFootBtn.hidden = true;
+      confirmFootBtn.textContent = "Use Selected";
+      footActions.appendChild(cancelFootBtn);
+      footActions.appendChild(confirmFootBtn);
+      footBar.appendChild(selCountSpan);
+      footBar.appendChild(footActions);
+
+      modal.appendChild(headBar);
+      modal.appendChild(toolbarBar);
+      modal.appendChild(modalBody);
+      modal.appendChild(footBar);
       document.body.appendChild(modal);
 
       modal.querySelector("[data-fs-close]").addEventListener("click", closeModal);
@@ -468,6 +516,460 @@
           }
         });
       }
+    });
+  }
+
+
+  function initQuickTaxonomyModals() {
+    var triggers = document.querySelectorAll("[data-icms-quick-modal]");
+    if (!triggers.length) {
+      return;
+    }
+
+    var modalEl = null;
+    var titleEl = null;
+    var statusEl = null;
+    var formTitleEl = null;
+    var formEl = null;
+    var formFieldsEl = null;
+    var submitBtnEl = null;
+    var resetBtnEl = null;
+    var listEl = null;
+    var activeKind = "category";
+    var activeTargetSelectName = "";
+    var activeTriggerEl = null;
+    var editingRecordUuid = "";
+    var currentItems = [];
+
+    function getCsrfToken() {
+      var metaEl = document.querySelector('meta[name="csrf-token"]');
+      return metaEl ? (metaEl.getAttribute("content") || "") : "";
+    }
+
+    function setStatus(message, isError) {
+      if (!statusEl) {
+        return;
+      }
+      if (!message) {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+        statusEl.classList.remove("is-error");
+        return;
+      }
+      statusEl.hidden = false;
+      statusEl.textContent = message;
+      statusEl.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function closeModal() {
+      if (!modalEl || modalEl.hidden) {
+        return;
+      }
+      modalEl.hidden = true;
+      editingRecordUuid = "";
+      setStatus("", false);
+      if (activeTriggerEl && typeof activeTriggerEl.focus === "function") {
+        activeTriggerEl.focus();
+      }
+    }
+
+    function createFieldGroup(labelText, inputEl) {
+      var wrapperEl = document.createElement("div");
+      var labelEl = document.createElement("label");
+      labelEl.textContent = labelText;
+      wrapperEl.appendChild(labelEl);
+      wrapperEl.appendChild(inputEl);
+      return wrapperEl;
+    }
+
+    function populateParentSelect(selectEl, items, excludeUuid, selectedParentUuid) {
+      selectEl.replaceChildren();
+      var noneOpt = document.createElement("option");
+      noneOpt.value = "";
+      noneOpt.textContent = "None (Top Level)";
+      selectEl.appendChild(noneOpt);
+      items.forEach(function (catItem) {
+        if (excludeUuid && catItem.record_uuid === excludeUuid) {
+          return;
+        }
+        var optEl = document.createElement("option");
+        optEl.value = catItem.record_uuid;
+        optEl.textContent = catItem.label || catItem.cat_name || catItem.record_uuid;
+        if (selectedParentUuid && catItem.record_uuid === selectedParentUuid) {
+          optEl.selected = true;
+        }
+        selectEl.appendChild(optEl);
+      });
+    }
+
+    function renderForm(recordItem) {
+      formFieldsEl.replaceChildren();
+      editingRecordUuid = recordItem ? (recordItem.record_uuid || "") : "";
+      var isEditing = Boolean(editingRecordUuid);
+      if (activeKind === "category") {
+        formTitleEl.textContent = isEditing ? "Edit Category" : "Create Category";
+        submitBtnEl.textContent = isEditing ? "Save Category" : "Create Category";
+        resetBtnEl.hidden = !isEditing;
+
+        var nameInput = document.createElement("input");
+        nameInput.type = "text";
+        nameInput.name = "cat_name";
+        nameInput.required = true;
+        nameInput.placeholder = "Category name";
+        nameInput.value = recordItem ? (recordItem.cat_name || "") : "";
+        formFieldsEl.appendChild(createFieldGroup("Name", nameInput));
+
+        var slugInput = document.createElement("input");
+        slugInput.type = "text";
+        slugInput.name = "cat_slug";
+        slugInput.placeholder = "Auto-generated from name if blank";
+        slugInput.value = recordItem ? (recordItem.cat_slug || "") : "";
+        if (recordItem && recordItem.is_default) {
+          slugInput.readOnly = true;
+        }
+        formFieldsEl.appendChild(createFieldGroup("Slug", slugInput));
+
+        var descInput = document.createElement("input");
+        descInput.type = "text";
+        descInput.name = "cat_description";
+        descInput.placeholder = "Optional description";
+        descInput.value = recordItem ? (recordItem.cat_description || "") : "";
+        formFieldsEl.appendChild(createFieldGroup("Description", descInput));
+
+        var parentSelect = document.createElement("select");
+        parentSelect.name = "cat_parent_uuid_fk";
+        populateParentSelect(
+          parentSelect,
+          currentItems,
+          editingRecordUuid,
+          recordItem ? (recordItem.cat_parent_uuid_fk || "") : ""
+        );
+        if (recordItem && recordItem.is_default) {
+          parentSelect.disabled = true;
+        }
+        formFieldsEl.appendChild(createFieldGroup("Parent Category", parentSelect));
+
+        var orderInput = document.createElement("input");
+        orderInput.type = "number";
+        orderInput.name = "cat_order";
+        orderInput.value = recordItem ? String(recordItem.cat_order || 0) : "0";
+        formFieldsEl.appendChild(createFieldGroup("Order", orderInput));
+
+        var activeWrap = document.createElement("label");
+        activeWrap.className = "icms-check-label icms-mb-12";
+        var activeCheckbox = document.createElement("input");
+        activeCheckbox.type = "checkbox";
+        activeCheckbox.name = "cat_active";
+        activeCheckbox.value = "1";
+        activeCheckbox.className = "icms-check-input";
+        activeCheckbox.checked = recordItem ? Boolean(recordItem.cat_active) : true;
+        if (recordItem && recordItem.is_default) {
+          activeCheckbox.disabled = true;
+        }
+        var activeText = document.createElement("span");
+        activeText.textContent = "Active in Static Category Feeds";
+        activeWrap.appendChild(activeCheckbox);
+        activeWrap.appendChild(activeText);
+        formFieldsEl.appendChild(activeWrap);
+      } else {
+        formTitleEl.textContent = isEditing ? "Edit Author" : "Create Author";
+        submitBtnEl.textContent = isEditing ? "Save Author" : "Create Author";
+        resetBtnEl.hidden = !isEditing;
+
+        var authorNameInput = document.createElement("input");
+        authorNameInput.type = "text";
+        authorNameInput.name = "author_display_name";
+        authorNameInput.required = true;
+        authorNameInput.placeholder = "Author display name";
+        authorNameInput.value = recordItem ? (recordItem.author_display_name || "") : "";
+        formFieldsEl.appendChild(createFieldGroup("Display Name", authorNameInput));
+
+        var authorBioInput = document.createElement("textarea");
+        authorBioInput.name = "author_bio";
+        authorBioInput.placeholder = "Short author bio";
+        authorBioInput.value = recordItem ? (recordItem.author_bio || "") : "";
+        formFieldsEl.appendChild(createFieldGroup("Bio", authorBioInput));
+
+        var authorLinksInput = document.createElement("textarea");
+        authorLinksInput.name = "author_links_text";
+        authorLinksInput.placeholder = "Label | https://example.com (one per line)";
+        authorLinksInput.value = recordItem ? (recordItem.author_links_text || "") : "";
+        formFieldsEl.appendChild(createFieldGroup("External Links", authorLinksInput));
+      }
+    }
+
+    function syncPageSelects(items, preferredUuid) {
+      var selectorList = [];
+      if (activeTargetSelectName) {
+        selectorList.push('select[name="' + activeTargetSelectName + '"]');
+      }
+      if (activeKind === "category") {
+        selectorList.push('select[name="page_cat_uuid_fk"]');
+        selectorList.push('select[name="category"]');
+      } else {
+        selectorList.push('select[name="page_author_uuid_fk"]');
+      }
+      var seenSelects = [];
+      selectorList.forEach(function (selectorStr) {
+        var foundSelects = document.querySelectorAll(selectorStr);
+        foundSelects.forEach(function (selectEl) {
+          if (seenSelects.indexOf(selectEl) !== -1) {
+            return;
+          }
+          seenSelects.push(selectEl);
+          var previousVal = selectEl.value;
+          var firstOpt = selectEl.options.length ? selectEl.options[0] : null;
+          var keepFirst = firstOpt && firstOpt.value === "";
+          var firstLabel = keepFirst ? firstOpt.textContent : "";
+          selectEl.replaceChildren();
+          if (keepFirst) {
+            var emptyOpt = document.createElement("option");
+            emptyOpt.value = "";
+            emptyOpt.textContent = firstLabel;
+            selectEl.appendChild(emptyOpt);
+          }
+          items.forEach(function (entryItem) {
+            var optEl = document.createElement("option");
+            optEl.value = entryItem.record_uuid;
+            optEl.textContent = activeKind === "category"
+              ? (entryItem.label || entryItem.cat_name || entryItem.record_uuid)
+              : (entryItem.author_display_name || entryItem.record_uuid);
+            selectEl.appendChild(optEl);
+          });
+          if (preferredUuid && (!activeTargetSelectName || selectEl.name === activeTargetSelectName)) {
+            selectEl.value = preferredUuid;
+          } else if (previousVal) {
+            selectEl.value = previousVal;
+          }
+        });
+      });
+    }
+
+    function renderList() {
+      listEl.replaceChildren();
+      if (!currentItems.length) {
+        var emptyEl = document.createElement("p");
+        emptyEl.className = "muted";
+        emptyEl.textContent = activeKind === "category" ? "No categories yet." : "No authors yet.";
+        listEl.appendChild(emptyEl);
+        return;
+      }
+      currentItems.forEach(function (entryItem) {
+        var rowEl = document.createElement("div");
+        rowEl.className = "icms-quick-modal__item";
+        if (editingRecordUuid && editingRecordUuid === entryItem.record_uuid) {
+          rowEl.classList.add("is-editing");
+        }
+        var mainEl = document.createElement("div");
+        mainEl.className = "icms-quick-modal__item-main";
+        var itemTitleEl = document.createElement("div");
+        itemTitleEl.className = "icms-quick-modal__item-title";
+        itemTitleEl.textContent = activeKind === "category"
+          ? (entryItem.label || entryItem.cat_name || entryItem.record_uuid)
+          : (entryItem.author_display_name || entryItem.record_uuid);
+        var itemMetaEl = document.createElement("div");
+        itemMetaEl.className = "icms-quick-modal__item-meta";
+        if (activeKind === "category") {
+          itemMetaEl.textContent = "/" + (entryItem.cat_slug || "") + (entryItem.cat_active ? "" : " (HIDDEN)");
+        } else {
+          itemMetaEl.textContent = (entryItem.author_bio || "No bio").slice(0, 72);
+        }
+        mainEl.appendChild(itemTitleEl);
+        mainEl.appendChild(itemMetaEl);
+
+        var actionsEl = document.createElement("div");
+        actionsEl.className = "row-actions";
+        var editBtnEl = document.createElement("button");
+        editBtnEl.type = "button";
+        editBtnEl.className = "btn icms-btn-xs";
+        editBtnEl.textContent = "Edit";
+        editBtnEl.addEventListener("click", function () {
+          setStatus("", false);
+          renderForm(entryItem);
+          renderList();
+        });
+        actionsEl.appendChild(editBtnEl);
+
+        if (activeTargetSelectName) {
+          var useBtnEl = document.createElement("button");
+          useBtnEl.type = "button";
+          useBtnEl.className = "btn icms-btn-xs";
+          useBtnEl.textContent = "Use";
+          useBtnEl.addEventListener("click", function () {
+            syncPageSelects(currentItems, entryItem.record_uuid);
+            closeModal();
+          });
+          actionsEl.appendChild(useBtnEl);
+        }
+
+        rowEl.appendChild(mainEl);
+        rowEl.appendChild(actionsEl);
+        listEl.appendChild(rowEl);
+      });
+    }
+
+    function fetchRecords() {
+      var endpointUrl = activeKind === "category" ? "/editorial/api/categories" : "/editorial/api/authors";
+      setStatus("Loading...", false);
+      window.fetch(endpointUrl, { headers: { Accept: "application/json" } })
+        .then(function (resp) { return resp.json(); })
+        .then(function (payload) {
+          if (!payload || !payload.ok) {
+            setStatus((payload && payload.error) || "Failed to load records.", true);
+            return;
+          }
+          currentItems = activeKind === "category" ? (payload.categories || []) : (payload.authors || []);
+          setStatus("", false);
+          renderForm(null);
+          renderList();
+        })
+        .catch(function () {
+          setStatus("Network error while loading records.", true);
+        });
+    }
+
+    function ensureModal() {
+      if (modalEl) {
+        return modalEl;
+      }
+      modalEl = document.createElement("div");
+      modalEl.id = "icms-quick-taxonomy-modal";
+      modalEl.className = "icms-fs-modal";
+      modalEl.hidden = true;
+      modalEl.setAttribute("role", "dialog");
+      modalEl.setAttribute("aria-modal", "true");
+
+      var headEl = document.createElement("div");
+      headEl.className = "icms-fs-modal__head";
+      titleEl = document.createElement("h3");
+      titleEl.className = "icms-fs-modal__title";
+      var closeBtnEl = document.createElement("button");
+      closeBtnEl.type = "button";
+      closeBtnEl.className = "btn";
+      closeBtnEl.textContent = "Close";
+      closeBtnEl.addEventListener("click", closeModal);
+      headEl.appendChild(titleEl);
+      headEl.appendChild(closeBtnEl);
+
+      var bodyEl = document.createElement("div");
+      bodyEl.className = "icms-fs-modal__body";
+
+      statusEl = document.createElement("div");
+      statusEl.className = "icms-quick-modal__status";
+      statusEl.hidden = true;
+      bodyEl.appendChild(statusEl);
+
+      var gridEl = document.createElement("div");
+      gridEl.className = "icms-quick-modal__body";
+
+      var formPanelEl = document.createElement("div");
+      formPanelEl.className = "icms-quick-modal__panel";
+      formTitleEl = document.createElement("h4");
+      formTitleEl.className = "icms-quick-modal__heading";
+      formEl = document.createElement("form");
+      formFieldsEl = document.createElement("div");
+      var formActionsEl = document.createElement("div");
+      formActionsEl.className = "icms-row--sm";
+      submitBtnEl = document.createElement("button");
+      submitBtnEl.type = "submit";
+      submitBtnEl.className = "btn btn-red";
+      resetBtnEl = document.createElement("button");
+      resetBtnEl.type = "button";
+      resetBtnEl.className = "btn";
+      resetBtnEl.textContent = "New";
+      resetBtnEl.hidden = true;
+      resetBtnEl.addEventListener("click", function () {
+        setStatus("", false);
+        renderForm(null);
+        renderList();
+      });
+      formActionsEl.appendChild(submitBtnEl);
+      formActionsEl.appendChild(resetBtnEl);
+      formEl.appendChild(formFieldsEl);
+      formEl.appendChild(formActionsEl);
+      formPanelEl.appendChild(formTitleEl);
+      formPanelEl.appendChild(formEl);
+
+      var listPanelEl = document.createElement("div");
+      listPanelEl.className = "icms-quick-modal__panel";
+      var listHeadingEl = document.createElement("h4");
+      listHeadingEl.className = "icms-quick-modal__heading";
+      listHeadingEl.textContent = "Existing";
+      listEl = document.createElement("div");
+      listEl.className = "icms-quick-modal__list";
+      listPanelEl.appendChild(listHeadingEl);
+      listPanelEl.appendChild(listEl);
+
+      gridEl.appendChild(formPanelEl);
+      gridEl.appendChild(listPanelEl);
+      bodyEl.appendChild(gridEl);
+
+      modalEl.appendChild(headEl);
+      modalEl.appendChild(bodyEl);
+      document.body.appendChild(modalEl);
+
+      formEl.addEventListener("submit", function (submitEvent) {
+        submitEvent.preventDefault();
+        var baseEndpoint = activeKind === "category" ? "/editorial/api/categories" : "/editorial/api/authors";
+        var targetEndpoint = editingRecordUuid
+          ? (baseEndpoint + "/" + encodeURIComponent(editingRecordUuid))
+          : baseEndpoint;
+        var formData = new window.FormData(formEl);
+        if (activeKind === "category") {
+          var activeCheck = formEl.querySelector('input[name="cat_active"]');
+          formData.set("cat_active", (activeCheck && activeCheck.checked) ? "1" : "0");
+        }
+        var csrfToken = getCsrfToken();
+        if (csrfToken) {
+          formData.set("_csrf_token", csrfToken);
+        }
+        submitBtnEl.disabled = true;
+        window.fetch(targetEndpoint, {
+          method: "POST",
+          headers: csrfToken ? { "X-CSRF-Token": csrfToken, Accept: "application/json" } : { Accept: "application/json" },
+          body: formData
+        })
+          .then(function (resp) { return resp.json(); })
+          .then(function (payload) {
+            submitBtnEl.disabled = false;
+            if (!payload || !payload.ok) {
+              setStatus((payload && payload.error) || "Save failed.", true);
+              return;
+            }
+            currentItems = activeKind === "category" ? (payload.categories || []) : (payload.authors || []);
+            var savedRecord = activeKind === "category" ? payload.category : payload.author;
+            var savedUuid = savedRecord ? (savedRecord.record_uuid || "") : "";
+            syncPageSelects(currentItems, savedUuid);
+            setStatus(editingRecordUuid ? "Saved changes." : "Created and selected.", false);
+            renderForm(null);
+            renderList();
+          })
+          .catch(function () {
+            submitBtnEl.disabled = false;
+            setStatus("Network error while saving.", true);
+          });
+      });
+
+      document.addEventListener("keydown", function (keyEvent) {
+        if (keyEvent.key === "Escape" && modalEl && !modalEl.hidden) {
+          closeModal();
+        }
+      });
+
+      return modalEl;
+    }
+
+    triggers.forEach(function (triggerEl) {
+      triggerEl.addEventListener("click", function () {
+        activeKind = triggerEl.getAttribute("data-icms-quick-modal") === "author" ? "author" : "category";
+        activeTargetSelectName = triggerEl.getAttribute("data-target-select") || "";
+        activeTriggerEl = triggerEl;
+        ensureModal();
+        titleEl.textContent = activeKind === "category" ? "Editorial Categories" : "Editorial Authors";
+        modalEl.setAttribute("aria-label", titleEl.textContent);
+        modalEl.hidden = false;
+        fetchRecords();
+      });
     });
   }
 

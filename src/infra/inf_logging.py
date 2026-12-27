@@ -63,7 +63,7 @@ def _close_handler_quietly(handler: logging.Handler) -> None:
     try:
         handler.close()
     except OSError:
-        pass
+        return
 
 
 def _build_utc_formatter() -> logging.Formatter:

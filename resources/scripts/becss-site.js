@@ -131,6 +131,9 @@
   function initImageFallbacks() {
     var imgs = document.querySelectorAll("img[data-fallback]");
     for (var i = 0; i < imgs.length; i++) {
+      if (imgs[i].getAttribute("loading") === "lazy") {
+        continue;
+      }
       if (imgs[i].complete && imgs[i].naturalWidth === 0) {
         applyImageFallback(imgs[i]);
       }
@@ -395,6 +398,262 @@
     }
   }
 
+
+  function resolveSiteRootPrefix() {
+    var scriptNodes = document.querySelectorAll("script[src]");
+    for (var scriptIdx = 0; scriptIdx < scriptNodes.length; scriptIdx += 1) {
+      var rawSrc = scriptNodes[scriptIdx].getAttribute("src") || "";
+      var markerPos = rawSrc.indexOf("becss-site.js");
+      if (markerPos !== -1) {
+        return rawSrc.slice(0, markerPos);
+      }
+    }
+    var brandLink = document.querySelector(".becss-topbar__brand");
+    if (brandLink) {
+      var rawHref = brandLink.getAttribute("href") || "";
+      if (rawHref.slice(-10) === "index.html") {
+        return rawHref.slice(0, -10);
+      }
+    }
+    return "";
+  }
+
+  function initSiteSearch() {
+    var actionsBar = document.querySelector(".becss-topbar__actions");
+    if (!actionsBar || actionsBar.querySelector("[data-becss-search-open]")) {
+      return;
+    }
+
+    var openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "becss-topbar__search-btn";
+    openBtn.setAttribute("data-becss-search-open", "");
+    openBtn.setAttribute("aria-label", "Search site");
+    openBtn.textContent = "SEARCH";
+    actionsBar.insertBefore(openBtn, actionsBar.firstChild);
+
+    var sitePrefix = resolveSiteRootPrefix();
+    var indexItems = null;
+    var indexLoading = false;
+    var backdropEl = null;
+    var modalEl = null;
+    var inputEl = null;
+    var statusEl = null;
+    var resultsEl = null;
+
+    function renderResults(queryText) {
+      if (!resultsEl || !statusEl) {
+        return;
+      }
+      while (resultsEl.firstChild) {
+        resultsEl.removeChild(resultsEl.firstChild);
+      }
+      if (!indexItems) {
+        statusEl.textContent = indexLoading ? "Loading search index..." : "Search index unavailable.";
+        return;
+      }
+      var normalizedQuery = (queryText || "").trim().toLowerCase();
+      var queryTokens = normalizedQuery ? normalizedQuery.split(/\s+/) : [];
+      var scored = [];
+      for (var itemIdx = 0; itemIdx < indexItems.length; itemIdx += 1) {
+        var entry = indexItems[itemIdx];
+        if (!queryTokens.length) {
+          scored.push({ score: 1, entry: entry });
+          continue;
+        }
+        var titleLower = String(entry.title || "").toLowerCase();
+        var summaryLower = String(entry.summary || "").toLowerCase();
+        var metaLower = (
+          String(entry.type || "") +
+          " " +
+          String(entry.category || "") +
+          " " +
+          (Array.isArray(entry.tags) ? entry.tags.join(" ") : "")
+        ).toLowerCase();
+        var totalScore = 0;
+        var matchedAll = true;
+        for (var tokenIdx = 0; tokenIdx < queryTokens.length; tokenIdx += 1) {
+          var token = queryTokens[tokenIdx];
+          var tokenScore = 0;
+          if (titleLower.indexOf(token) !== -1) {
+            tokenScore += 4;
+          }
+          if (metaLower.indexOf(token) !== -1) {
+            tokenScore += 2;
+          }
+          if (summaryLower.indexOf(token) !== -1) {
+            tokenScore += 1;
+          }
+          if (tokenScore === 0) {
+            matchedAll = false;
+            break;
+          }
+          totalScore += tokenScore;
+        }
+        if (matchedAll) {
+          scored.push({ score: totalScore, entry: entry });
+        }
+      }
+      scored.sort(function (leftItem, rightItem) {
+        return rightItem.score - leftItem.score;
+      });
+      var visibleCount = Math.min(scored.length, 25);
+      statusEl.textContent = normalizedQuery
+        ? scored.length + " result(s) for \"" + queryText.trim() + "\""
+        : indexItems.length + " indexed item(s)";
+      for (var resultIdx = 0; resultIdx < visibleCount; resultIdx += 1) {
+        var rec = scored[resultIdx].entry;
+        var linkEl = document.createElement("a");
+        linkEl.className = "becss-search-result";
+        linkEl.setAttribute("href", sitePrefix + String(rec.url || "").replace(/^\/+/, ""));
+
+        var metaEl = document.createElement("div");
+        metaEl.className = "becss-search-result__meta";
+        metaEl.textContent =
+          String(rec.type || "page").toUpperCase() +
+          (rec.category ? " / " + rec.category : "") +
+          (rec.date ? " / " + rec.date : "");
+        linkEl.appendChild(metaEl);
+
+        var titleEl = document.createElement("div");
+        titleEl.className = "becss-search-result__title";
+        titleEl.textContent = String(rec.title || "Untitled");
+        linkEl.appendChild(titleEl);
+
+        if (rec.summary) {
+          var summaryEl = document.createElement("div");
+          summaryEl.className = "becss-search-result__summary";
+          summaryEl.textContent = String(rec.summary);
+          linkEl.appendChild(summaryEl);
+        }
+        resultsEl.appendChild(linkEl);
+      }
+    }
+
+    function ensureIndexLoaded() {
+      if (indexItems !== null || indexLoading) {
+        renderResults(inputEl ? inputEl.value : "");
+        return;
+      }
+      indexLoading = true;
+      renderResults(inputEl ? inputEl.value : "");
+      fetch(sitePrefix + "search-index.json", { credentials: "same-origin" })
+        .then(function (resp) {
+          if (!resp.ok) {
+            throw new Error("HTTP " + resp.status);
+          }
+          return resp.json();
+        })
+        .then(function (payload) {
+          indexItems = Array.isArray(payload && payload.items) ? payload.items : [];
+          indexLoading = false;
+          renderResults(inputEl ? inputEl.value : "");
+        })
+        .catch(function () {
+          indexItems = [];
+          indexLoading = false;
+          if (statusEl) {
+            statusEl.textContent = "Unable to load search-index.json.";
+          }
+        });
+    }
+
+    function closeModal() {
+      if (backdropEl) {
+        backdropEl.classList.remove("is-open");
+      }
+      if (modalEl) {
+        modalEl.classList.remove("is-open");
+        modalEl.setAttribute("aria-hidden", "true");
+      }
+      document.body.classList.remove("is-drawer-open");
+    }
+
+    function ensureModal() {
+      if (modalEl) {
+        return;
+      }
+      backdropEl = document.createElement("div");
+      backdropEl.className = "becss-search-backdrop";
+      backdropEl.addEventListener("click", closeModal);
+
+      modalEl = document.createElement("div");
+      modalEl.className = "becss-search-modal";
+      modalEl.setAttribute("role", "dialog");
+      modalEl.setAttribute("aria-modal", "true");
+      modalEl.setAttribute("aria-label", "Site Search");
+      modalEl.setAttribute("aria-hidden", "true");
+
+      var headerEl = document.createElement("div");
+      headerEl.className = "becss-search-modal__header";
+
+      inputEl = document.createElement("input");
+      inputEl.type = "search";
+      inputEl.className = "becss-search-modal__input";
+      inputEl.placeholder = "Search pages, docs, projects, videos...";
+      inputEl.setAttribute("aria-label", "Search site");
+      inputEl.addEventListener("input", function () {
+        renderResults(inputEl.value);
+      });
+
+      var closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "becss-search-modal__close";
+      closeBtn.setAttribute("aria-label", "Close search");
+      closeBtn.textContent = "X";
+      closeBtn.addEventListener("click", closeModal);
+
+      headerEl.appendChild(inputEl);
+      headerEl.appendChild(closeBtn);
+
+      statusEl = document.createElement("div");
+      statusEl.className = "becss-search-modal__status";
+
+      resultsEl = document.createElement("div");
+      resultsEl.className = "becss-search-modal__results";
+
+      modalEl.appendChild(headerEl);
+      modalEl.appendChild(statusEl);
+      modalEl.appendChild(resultsEl);
+
+      document.body.appendChild(backdropEl);
+      document.body.appendChild(modalEl);
+    }
+
+    function openModal() {
+      ensureModal();
+      backdropEl.classList.add("is-open");
+      modalEl.classList.add("is-open");
+      modalEl.setAttribute("aria-hidden", "false");
+      document.body.classList.add("is-drawer-open");
+      ensureIndexLoaded();
+      if (inputEl) {
+        inputEl.focus();
+      }
+    }
+
+    openBtn.addEventListener("click", openModal);
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && modalEl && modalEl.classList.contains("is-open")) {
+        closeModal();
+        return;
+      }
+      if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "k") {
+        ev.preventDefault();
+        openModal();
+        return;
+      }
+      if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        var activeTag = document.activeElement ? document.activeElement.tagName : "";
+        if (activeTag !== "INPUT" && activeTag !== "TEXTAREA" && activeTag !== "SELECT") {
+          ev.preventDefault();
+          openModal();
+        }
+      }
+    });
+  }
+
   function boot() {
     initImageFallbacks();
     initCopyButtons();
@@ -403,6 +662,7 @@
     initFeedSort();
     initDocFeedFilter();
     initProjectTabs();
+    initSiteSearch();
     markActiveNav();
   }
 

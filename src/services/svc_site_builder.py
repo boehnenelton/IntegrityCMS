@@ -24,6 +24,7 @@ ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
+from src.domain.dom_link_checker import check_build_internal_links
 from src.domain.dom_projects import is_project_published
 from src.domain.dom_home_widgets import (
     parse_home_layout_config,
@@ -36,6 +37,7 @@ from src.domain.dom_seo_generator import (
     generate_json_feed,
     generate_robots_txt,
     generate_rss_xml,
+    generate_search_index_json,
     generate_sitemap_xml,
 )
 from src.domain.dom_portfolio_renderer import PortfolioRenderer
@@ -69,7 +71,7 @@ from src.services.svc_build_assets import (
     materialize_theme_and_assets,
     promote_staging_dir,
     prune_unused_assets as prune_unused_build_assets,
-    write_build_hash_digest,
+    write_build_manifest_and_diff,
 )
 from src.services.svc_build_feeds import (
     render_author_profiles,
@@ -305,10 +307,28 @@ class StaticSiteBuilder:
         fluff_violations, token_violations = self._stage8_lint_outputs(
             written_html_paths, log_lines, target_dir=staging_dir, emitted_content=emitted
         )
+        link_check = check_build_internal_links(staging_dir)
+        if link_check.get("broken_count", 0):
+            self._log(
+                log_lines,
+                f"Stage 8 WARN: Internal link check found {link_check['broken_count']} broken reference(s) ({link_check['links_checked']} checked)",
+            )
+        else:
+            self._log(
+                log_lines,
+                f"Stage 8 OK: Internal link check = 0 broken ({link_check['links_checked']} checked across {link_check['files_scanned']} files)",
+            )
         build_ok = not fluff_violations and not token_violations
         build_hash = ""
+        build_diff: Dict[str, Any] = {}
         if build_ok:
-            build_hash = write_build_hash_digest(staging_dir, log_lines, self._log)
+            build_hash, build_diff = write_build_manifest_and_diff(
+                staging_dir,
+                self.paths.builds_dir,
+                log_lines,
+                self._log,
+                link_check=link_check,
+            )
             promote_staging_dir(staging_dir, self.paths.builds_dir)
         else:
             self._log(log_lines, "Stage 8 ABORT: Preserved previous build/ after lint violations")
@@ -318,7 +338,10 @@ class StaticSiteBuilder:
             "pruned_assets": pruned_files,
             "fluff_violations": fluff_violations,
             "token_violations": token_violations,
+            "broken_links": link_check.get("broken_links", []),
+            "link_check": link_check,
             "build_hash": build_hash,
+            "build_diff": build_diff,
             "theme": active_theme,
             "theme_pack": theme_pack,
             "build_dir": str(self.paths.builds_dir),
@@ -813,8 +836,8 @@ class StaticSiteBuilder:
                         skipped_unchanged += 1
                         written_paths.append(out_file)
                         continue
-                except OSError:
-                    pass
+                except OSError as exc:
+                    LOGGER.debug("Incremental hash read skipped for %s: %s", out_file, exc)
             out_file.write_bytes(encoded_html)
             written_paths.append(out_file)
         self._log(
@@ -856,6 +879,143 @@ class StaticSiteBuilder:
                 }
             )
         return syndication_items
+
+
+    def _search_items_editorial(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
+        if not (snapshot.get("archetypes") or {}).get("editorial", True):
+            return []
+        items: List[Dict[str, Any]] = []
+        for synd_item in self._build_syndication_items(snapshot):
+            rel_url = str(synd_item.get("url") or "").lstrip("/")
+            if rel_url not in emitted:
+                continue
+            item_type = "page" if rel_url.startswith("page/") else "blog"
+            category_name = synd_item.get("category") or ""
+            items.append(
+                {
+                    "title": synd_item.get("title") or "Untitled",
+                    "url": rel_url,
+                    "type": item_type,
+                    "category": category_name,
+                    "summary": synd_item.get("summary") or "",
+                    "date": format_pacific_date(synd_item.get("date") or "")[0],
+                    "tags": [item_type, category_name],
+                }
+            )
+        return items
+
+    def _search_items_documents(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
+        if not (snapshot.get("archetypes") or {}).get("documentation", True):
+            return []
+        build_ctx: BuildContext = snapshot["build_ctx"]
+        items: List[Dict[str, Any]] = []
+        for doc_record in snapshot.get("documents", []):
+            if not is_published_status(doc_record.get("doc_status")):
+                continue
+            cat_slug = build_ctx.category_slug(doc_record.get("doc_cat_uuid_fk"), default_slug="general")
+            cat_name = build_ctx.category_name(doc_record.get("doc_cat_uuid_fk"), default_name="General")
+            doc_slug = sanitize_slug(doc_record.get("doc_slug"), fallback=sanitize_slug(doc_record["record_uuid"]))
+            rel_url = f"docs/{cat_slug}/{doc_slug}/index.html"
+            if rel_url not in emitted:
+                continue
+            items.append(
+                {
+                    "title": doc_record.get("doc_title") or "Untitled Document",
+                    "url": rel_url,
+                    "type": "document",
+                    "category": cat_name,
+                    "summary": doc_record.get("doc_summary") or "",
+                    "date": format_pacific_date(doc_record.get("doc_updated_at") or "")[0],
+                    "tags": ["document", str(doc_record.get("doc_format") or "markdown"), cat_name],
+                }
+            )
+        return items
+
+    def _search_items_projects(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
+        if not (snapshot.get("archetypes") or {}).get("portfolio", True):
+            return []
+        build_ctx: BuildContext = snapshot["build_ctx"]
+        items: List[Dict[str, Any]] = []
+        for proj_record in snapshot.get("projects", []):
+            if not is_project_published(proj_record):
+                continue
+            proj_slug = build_ctx.project_slug(proj_record["record_uuid"])
+            rel_url = f"projects/{proj_slug}/index.html"
+            if rel_url not in emitted:
+                continue
+            raw_stack = str(proj_record.get("project_tech_stack") or "")
+            stack_tags = [part.strip() for part in raw_stack.split(",") if part.strip()]
+            items.append(
+                {
+                    "title": proj_record.get("project_title") or "Untitled Project",
+                    "url": rel_url,
+                    "type": "project",
+                    "category": "Projects",
+                    "summary": proj_record.get("project_subtitle") or "",
+                    "date": format_pacific_date(proj_record.get("project_created_at") or "")[0],
+                    "tags": ["project", *stack_tags[:6]],
+                }
+            )
+        return items
+
+    def _search_items_videos(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
+        if not (snapshot.get("archetypes") or {}).get("video_hub", True):
+            return []
+        items: List[Dict[str, Any]] = []
+        for vid_record in snapshot.get("videos", []):
+            vid_meta = decode_video_metadata(vid_record.get("extmedia_description") or "")
+            if normalize_video_visibility(vid_meta.get("visibility")) != "public":
+                continue
+            vid_slug = sanitize_slug(vid_record.get("extmedia_slug"), fallback=sanitize_slug(vid_record["record_uuid"]))
+            rel_url = f"videos/{vid_slug}/index.html"
+            if rel_url not in emitted:
+                continue
+            items.append(
+                {
+                    "title": vid_record.get("extmedia_title") or "Untitled Video",
+                    "url": rel_url,
+                    "type": "video",
+                    "category": "Videos",
+                    "summary": vid_meta.get("summary") or "",
+                    "date": format_pacific_date(vid_record.get("extmedia_published_at") or "")[0],
+                    "tags": ["video", str(vid_record.get("extmedia_platform") or "")],
+                }
+            )
+        return items
+
+    def _search_items_bulletins(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
+        if not (snapshot.get("archetypes") or {}).get("editorial", True) or "bulletins/index.html" not in emitted:
+            return []
+        items: List[Dict[str, Any]] = []
+        for bul_record in snapshot.get("bulletins", []):
+            if not is_published_status(bul_record.get("bulletin_status")):
+                continue
+            bul_slug = sanitize_slug(bul_record.get("bulletin_slug"), fallback=sanitize_slug(bul_record["record_uuid"]))
+            items.append(
+                {
+                    "title": bul_record.get("bulletin_title") or "Bulletin",
+                    "url": f"bulletins/index.html#bulletin-{bul_slug}",
+                    "type": "bulletin",
+                    "category": "Bulletins",
+                    "summary": bul_record.get("bulletin_summary") or "",
+                    "date": format_pacific_date(bul_record.get("bulletin_published_at") or "")[0],
+                    "tags": ["bulletin"],
+                }
+            )
+        return items
+
+    def _build_search_index_items(
+        self,
+        snapshot: Dict[str, Any],
+        emitted: Dict[str, str],
+    ) -> List[Dict[str, Any]]:
+        return (
+            self._search_items_editorial(snapshot, emitted)
+            + self._search_items_documents(snapshot, emitted)
+            + self._search_items_projects(snapshot, emitted)
+            + self._search_items_videos(snapshot, emitted)
+            + self._search_items_bulletins(snapshot, emitted)
+        )
 
     def _stage7_emit_seo(
         self,
@@ -903,8 +1063,16 @@ class StaticSiteBuilder:
         (out_root / "feed.json").write_text(
             generate_json_feed(base_url, site_title, site_description, syndication_items), encoding="utf-8"
         )
+        search_items = self._build_search_index_items(snapshot, emitted)
+        (out_root / "search-index.json").write_text(
+            generate_search_index_json(search_items, site_title=site_title),
+            encoding="utf-8",
+        )
         (out_root / "_headers").write_text(PUBLIC_SITE_HEADERS, encoding="utf-8")
-        self._log(log_lines, "Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, feed.json, and _headers")
+        self._log(
+            log_lines,
+            f"Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, feed.json, search-index.json ({len(search_items)} items), and _headers",
+        )
 
     def _stage8_lint_outputs(
         self,

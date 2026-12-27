@@ -14,11 +14,13 @@ import tempfile
 import zipfile
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
+from src.domain.dom_link_checker import check_build_internal_links
 from src.domain.dom_security import ALLOWED_SKELETON_SLOT_KEYS, validate_template_name
 from src.domain.dom_theme_engine import normalize_theme
 from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
-from src.infra.inf_web_shell import csrf_input, render_admin_shell
+from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.web.ui_components import redirect_with_flash
+from src.services.svc_build_assets import read_build_manifest
 from src.services.svc_cloudflare import deploy_to_cloudflare_pages
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import acquire_operation_lock, get_dashboard_summary
@@ -41,6 +43,62 @@ def _read_bounded_build_log(log_path) -> str:
         raw_text = log_handle.read().decode("utf-8", errors="replace")
     lines = raw_text.splitlines()
     return "\n".join(lines[-_MAX_BUILD_LOG_LINES:])
+
+def _render_build_diff_and_links_card(builds_dir) -> str:
+    manifest = read_build_manifest(builds_dir)
+    diff = manifest.get("diff") if isinstance(manifest.get("diff"), dict) else {}
+    link_check = manifest.get("link_check") if isinstance(manifest.get("link_check"), dict) else {}
+    build_hash = str(manifest.get("build_hash") or "")
+    added_list = list(diff.get("added") or [])
+    modified_list = list(diff.get("modified") or [])
+    removed_list = list(diff.get("removed") or [])
+    unchanged_count = int(diff.get("unchanged_count", 0) or 0)
+    broken_links = list(link_check.get("broken_links") or [])
+    links_checked = int(link_check.get("links_checked", 0) or 0)
+
+    summary_html = (
+        f'<p>Manifest hash: <code>{html.escape(build_hash[:12] or "none")}</code> | '
+        f'Added: <strong>{len(added_list)}</strong> | '
+        f'Modified: <strong>{len(modified_list)}</strong> | '
+        f'Removed: <strong>{len(removed_list)}</strong> | '
+        f'Unchanged: <strong>{unchanged_count}</strong></p>'
+        f'<p>Internal links checked: <strong>{links_checked}</strong> | '
+        f'Broken references: <strong>{len(broken_links)}</strong></p>'
+    )
+    changed_rows: list[str] = []
+    for change_type, path_list in (("ADDED", added_list), ("MODIFIED", modified_list), ("REMOVED", removed_list)):
+        for rel_path in path_list[:20]:
+            changed_rows.append(f"<tr><td>{change_type}</td><td><code>{html.escape(str(rel_path))}</code></td></tr>")
+    diff_table_html = (
+        render_scroll_table(["Change", "File"], "".join(changed_rows))
+        if changed_rows
+        else '<p class="icms-help">No changed files recorded in the latest manifest.</p>'
+    )
+    broken_rows = "".join(
+        f"<tr><td><code>{html.escape(str(item.get('source', '')))}</code></td>"
+        f"<td><code>{html.escape(str(item.get('target', '')))}</code></td>"
+        f"<td>{html.escape(str(item.get('reason', '')))}</td></tr>"
+        for item in broken_links[:25]
+    )
+    broken_html = (
+        '<h3 class="icms-mt-12">Broken Internal References</h3>'
+        + render_scroll_table(["Source Page", "Broken Target", "Reason"], broken_rows)
+        if broken_rows
+        else ""
+    )
+    return (
+        '<div class="card"><h2>3. Build Diff &amp; Internal Link Audit</h2>'
+        + summary_html
+        + '<div class="row-actions icms-mb-12">'
+        + '<form class="icms-inline-form" method="post" action="/publish/check-links">'
+        + csrf_input()
+        + '<button class="btn" type="submit">Run Internal Link Check</button></form>'
+        + "</div>"
+        + diff_table_html
+        + broken_html
+        + "</div>"
+    )
+
 
 
 @bp_publisher.route("/publish")
@@ -85,7 +143,8 @@ def publish_index() -> Any:
         f'<label>Cloudflare Project</label><input type="text" name="cloudflare_project" value="{html.escape(site_config.get("cloudflare_project", ""))}">'
         '<button class="btn btn-red" type="submit">DEPLOY TO CLOUDFLARE PAGES</button></form></div>'
         '</div>'
-        f'<div class="card"><h2>Live Build Log</h2><pre class="icms-pre">{html.escape(log_text)}</pre></div>'
+        + _render_build_diff_and_links_card(paths.builds_dir)
+        + f'<div class="card"><h2>Live Build Log</h2><pre class="icms-pre">{html.escape(log_text)}</pre></div>'
     )
     return render_admin_shell(
         "Publish & Deploy",
@@ -206,4 +265,25 @@ def publish_download_zip() -> Any:
     response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{paths.site_key}_site.zip")
     response.call_on_close(buffer.close)
     return response
+
+
+@bp_publisher.route("/publish/check-links", methods=["POST"])
+def publish_check_links() -> Any:
+    paths = current_app.config["CMS_PATHS"]
+    report = check_build_internal_links(paths.builds_dir)
+    if request.accept_mimetypes.best == "application/json":
+        return jsonify(report), (200 if report.get("ok") else 400)
+    if report.get("error"):
+        return redirect_with_flash("/publish", str(report["error"]), "err")
+    broken_count = int(report.get("broken_count", 0))
+    if broken_count:
+        return redirect_with_flash(
+            "/publish",
+            f"Internal link audit found {broken_count} broken reference(s) across {report['files_scanned']} page(s).",
+            "err",
+        )
+    return redirect_with_flash(
+        "/publish",
+        f"Internal link audit clean: 0 broken references ({report['links_checked']} checked across {report['files_scanned']} pages).",
+    )
 

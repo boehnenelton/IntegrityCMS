@@ -101,7 +101,7 @@ def render_feed_card(
             img_src = escape_user_text(f"{safe_prefix}assets/{raw_asset_ref}", quote=True)
         media_block = (
             f'<div class="becss-card__media {theme_cls}">'
-            f'<img src="{img_src}" alt="{safe_title}" loading="lazy" '
+            f'<img src="{img_src}" alt="{safe_title}" decoding="async" '
             f'data-fallback="{backdrop_src}">'
             f'<div class="becss-card__overlay card-text-overlay-fallback">'
             f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'
@@ -111,7 +111,7 @@ def render_feed_card(
     else:
         media_block = (
             f'<div class="becss-card__media {theme_cls} is-default-backdrop">'
-            f'<img src="{backdrop_src}" alt="{safe_title}" loading="lazy" '
+            f'<img src="{backdrop_src}" alt="{safe_title}" decoding="async" '
             f'data-light-backdrop="{light_backdrop_src}" data-dark-backdrop="{dark_backdrop_src}">'
             f'<div class="becss-card__overlay">'
             f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'

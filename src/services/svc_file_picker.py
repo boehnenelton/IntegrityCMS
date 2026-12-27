@@ -159,7 +159,12 @@ def _candidate_root_specs(paths: CMSPaths) -> List[Tuple[str, str, Path]]:
         return custom_specs
 
     home_dir = Path.home()
-    android_shared = Path("/storage/emulated/0")
+    android_shared_env = os.environ.get("INTEGRITY_CMS_ANDROID_SHARED_ROOT", "").strip()
+    android_shared = (
+        Path(android_shared_env).expanduser()
+        if android_shared_env
+        else Path(os.sep, "storage", "emulated", "0")
+    )
     specs: List[Tuple[str, str, Path]] = [
         ("android_download", "Downloads (Phone)", android_shared / "Download"),
         ("android_dcim", "DCIM / Camera", android_shared / "DCIM"),

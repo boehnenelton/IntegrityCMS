@@ -20,6 +20,7 @@ from flask import Blueprint, current_app, request
 
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
+from src.services.svc_themes import clone_theme_pack
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_registry import EXTERNAL_SLOT_KEYS, INTERNAL_SLOT_KEYS, SiteRegistryService
 from src.web.ui_components import redirect_with_flash
@@ -126,6 +127,41 @@ def _render_taxonomy_gates_card(current_paths) -> str:
     )
 
 
+
+
+def _render_clone_slot_card(mode_slots: list[dict[str, Any]], active_key: str) -> str:
+    source_options = "".join(
+        f'<option value="{html.escape(slot_record["slot_key"])}"{" selected" if slot_record["slot_key"] == active_key else ""}>'
+        f'{html.escape(slot_record["slot_label"])} ({html.escape(slot_record["slot_key"])})'
+        f'{" - Initialized" if slot_record.get("slot_is_initialized") else " - Dormant"}</option>'
+        for slot_record in mode_slots
+    )
+    default_target = next(
+        (slot_record["slot_key"] for slot_record in mode_slots if slot_record["slot_key"] != active_key),
+        active_key,
+    )
+    target_options = "".join(
+        f'<option value="{html.escape(slot_record["slot_key"])}"{" selected" if slot_record["slot_key"] == default_target else ""}>'
+        f'{html.escape(slot_record["slot_label"])} ({html.escape(slot_record["slot_key"])})'
+        f'{" - Initialized" if slot_record.get("slot_is_initialized") else " - Dormant"}</option>'
+        for slot_record in mode_slots
+    )
+    return (
+        '<div class="card"><h2>Clone Site Slot</h2>'
+        '<p class="icms-help">Copy MFDB tables, content bodies, media assets, and standalone apps from one slot into another (for staging, backups, or cross-slot migration).</p>'
+        '<form method="post" action="/sites/clone">'
+        + csrf_input()
+        + '<div class="icms-row icms-mb-10">'
+        + f'<div class="icms-col"><label>Source Slot</label><select name="source_slot">{source_options}</select></div>'
+        + f'<div class="icms-col"><label>Target Slot</label><select name="target_slot">{target_options}</select></div>'
+        + '</div>'
+        + '<label class="icms-row--sm icms-row--center icms-mb-10">'
+        + '<input class="icms-check-input" type="checkbox" name="overwrite" value="1"> Overwrite target slot if already initialized</label>'
+        + '<button class="btn" type="submit">Clone Slot Data</button>'
+        + '</form></div>'
+    )
+
+
 @bp_sites.route("/sites")
 def sites_index() -> Any:
     paths = current_app.config["CMS_PATHS"]
@@ -175,6 +211,7 @@ def sites_index() -> Any:
         '<div class="card">'
         f"<h2>{html.escape(build_mode.title())} Site Slots ({len(mode_slots)})</h2>"
         f"{slots_table}</div>"
+        + _render_clone_slot_card(mode_slots, active_key)
     )
     return render_admin_shell(
         "Site Manager",
@@ -203,6 +240,23 @@ def sites_switch() -> Any:
         return redirect_with_flash(next_url, f"Loaded site slot: {new_paths.site_key}")
     except ValueError as exc:
         return redirect_with_flash(next_url, str(exc), "err")
+
+
+@bp_sites.route("/sites/clone", methods=["POST"])
+def sites_clone() -> Any:
+    registry = _get_registry()
+    source_slot = request.form.get("source_slot", "").strip()
+    target_slot = request.form.get("target_slot", "").strip()
+    overwrite = request.form.get("overwrite") == "1"
+    try:
+        with _get_state_lock():
+            result = registry.clone_slot(source_slot, target_slot, overwrite=overwrite)
+        return redirect_with_flash(
+            "/sites",
+            f"Cloned {result['source_slot']} to {result['target_slot']} ({result['files_copied']} file(s), {result['bytes_copied']} B).",
+        )
+    except (OSError, ValueError) as exc:
+        return redirect_with_flash("/sites", str(exc), "err")
 
 
 @bp_sites.route("/sites/rename", methods=["POST"])
@@ -242,6 +296,21 @@ def _render_theme_pack_card(paths) -> str:
         + f'<select class="icms-mb-0" id="theme_pack_select" name="theme_pack">{options}</select>'
         + "</div>"
         + '<button class="btn btn-red" type="submit">Apply Theme Bundle</button>'
+        + "</form>"
+        + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/theme-pack/clone">'
+        + csrf_input()
+        + '<div class="icms-col--md">'
+        + '<label for="clone_source_pack">Clone From Theme</label>'
+        + f'<select class="icms-mb-0" id="clone_source_pack" name="source_pack">{options}</select>'
+        + "</div>"
+        + '<div class="icms-col--md">'
+        + '<label for="clone_new_pack">New Theme Name</label>'
+        + '<input class="icms-mb-0" id="clone_new_pack" type="text" name="new_theme_pack" placeholder="my-custom-theme" required>'
+        + "</div>"
+        + '<label class="icms-checkbox-inline">'
+        + '<input type="checkbox" name="activate_after_clone" value="1"> Activate'
+        + "</label>"
+        + '<button class="btn" type="submit">Clone Theme</button>'
         + "</form></div>"
     )
 
@@ -254,6 +323,24 @@ def build_config_theme_pack() -> Any:
             return redirect_with_flash("/build-config", f"Theme bundle not found: {requested}", "err")
         EntityCRUDService(paths).set_site_config("theme_pack", requested, group="theme")
     return redirect_with_flash("/build-config", f"Active theme bundle set to: {requested}")
+
+
+@bp_sites.route("/build-config/theme-pack/clone", methods=["POST"])
+def build_config_theme_pack_clone() -> Any:
+    source_pack = request.form.get("source_pack", "default")
+    new_pack = request.form.get("new_theme_pack", "")
+    activate = request.form.get("activate_after_clone", "") == "1"
+    try:
+        with _get_state_lock():
+            paths = current_app.config["CMS_PATHS"]
+            cloned = clone_theme_pack(paths, source_pack, new_pack, activate=activate)
+    except ValueError as exc:
+        return redirect_with_flash("/build-config", str(exc), "err")
+    suffix = " and activated" if cloned["activated"] else ""
+    return redirect_with_flash(
+        "/build-config",
+        f"Cloned theme '{cloned['source_pack']}' to '{cloned['new_pack']}' ({cloned['files_copied']} files){suffix}.",
+    )
 
 
 @bp_sites.route("/build-config/taxonomies", methods=["POST"])

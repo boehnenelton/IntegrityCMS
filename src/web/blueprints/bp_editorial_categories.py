@@ -15,7 +15,7 @@ import html
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, current_app, jsonify, request
 
 from src.domain.dom_security import safe_int, sanitize_slug
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
@@ -217,29 +217,45 @@ def _build_category_table_rows(
     return "".join(table_rows)
 
 
+def _is_editorial_category(record: Optional[Dict[str, Any]]) -> bool:
+    """Return True if a Category record belongs to the editorial archetype."""
+    if not record:
+        return False
+    arch_id = str(record.get("cat_archetype_id") or "editorial").strip().lower()
+    return arch_id == "editorial"
+
+
 @bp_editorial_categories.route("/editorial/categories", methods=["GET", "POST"])
 def editorial_categories() -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
     if request.method == "POST":
-        category_name = request.form.get("cat_name", "").strip()
+        category_name = request.form.get("cat_name", "").strip()[:120]
         if not category_name:
             return redirect_with_flash("/editorial/categories", "Category name is required.", "err")
         parent_uuid_value = request.form.get("cat_parent_uuid_fk", "").strip() or None
-        raw_slug = request.form.get("cat_slug", "").strip() or sanitize_slug(category_name)
-        unique_slug = ensure_unique_category_slug(crud_service.list_records("Category"), raw_slug)
-        crud_service.create_record(
-            "Category",
-            {
-                "cat_slug": unique_slug,
-                "cat_name": category_name,
-                "cat_description": request.form.get("cat_description", "").strip(),
-                "cat_parent_uuid_fk": parent_uuid_value,
-                "cat_archetype_id": request.form.get("cat_archetype_id", "editorial"),
-                "cat_order": safe_int(request.form.get("cat_order"), 0),
-                "cat_active": (request.form.get("cat_active") in ("1", "true", "on", "yes")) if "_cat_active_present" in request.form else (request.form.get("cat_active") in ("1", "true", "on", "yes") or "cat_active" not in request.form),
-            },
+        raw_slug = request.form.get("cat_slug", "").strip()[:120] or sanitize_slug(category_name)
+        cat_active = (
+            (request.form.get("cat_active") in ("1", "true", "on", "yes"))
+            if "_cat_active_present" in request.form
+            else (request.form.get("cat_active") in ("1", "true", "on", "yes") or "cat_active" not in request.form)
         )
+        with crud_service.db.write_lock():
+            if parent_uuid_value and not _is_editorial_category(crud_service.get_record("Category", parent_uuid_value)):
+                return redirect_with_flash("/editorial/categories", "Selected parent category not found.", "err")
+            unique_slug = ensure_unique_category_slug(crud_service.list_records("Category"), raw_slug)
+            crud_service.create_record(
+                "Category",
+                {
+                    "cat_slug": unique_slug,
+                    "cat_name": category_name,
+                    "cat_description": request.form.get("cat_description", "").strip()[:500],
+                    "cat_parent_uuid_fk": parent_uuid_value,
+                    "cat_archetype_id": "editorial",
+                    "cat_order": safe_int(request.form.get("cat_order"), 0),
+                    "cat_active": cat_active,
+                },
+            )
         return redirect_with_flash("/editorial/categories", f"Created category: {category_name}")
 
     all_categories = get_editorial_categories(crud_service)
@@ -270,13 +286,8 @@ def editorial_categories() -> Any:
 def editorial_categories_edit(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
-    all_categories = crud_service.list_records("Category")
-    existing_category = crud_service.get_record("Category", record_uuid)
-    if not existing_category:
-        return redirect_with_flash("/editorial/categories", "Category not found.", "err")
-
     if request.method == "POST":
-        category_name = request.form.get("cat_name", "").strip()
+        category_name = request.form.get("cat_name", "").strip()[:120]
         if not category_name:
             return redirect_with_flash(
                 f"/editorial/categories/edit/{record_uuid}",
@@ -284,33 +295,44 @@ def editorial_categories_edit(record_uuid: str) -> Any:
                 "err",
             )
         proposed_parent_uuid = request.form.get("cat_parent_uuid_fk", "").strip() or None
-        if category_would_cycle(all_categories, record_uuid, proposed_parent_uuid):
-            return redirect_with_flash(
-                f"/editorial/categories/edit/{record_uuid}",
-                "Invalid parent: category cannot be its own ancestor.",
-                "err",
+        with crud_service.db.write_lock():
+            locked_categories = crud_service.list_records("Category")
+            locked_existing = crud_service.get_record("Category", record_uuid)
+            if not _is_editorial_category(locked_existing):
+                return redirect_with_flash("/editorial/categories", "Category not found.", "err")
+            if proposed_parent_uuid and not _is_editorial_category(crud_service.get_record("Category", proposed_parent_uuid)):
+                return redirect_with_flash(f"/editorial/categories/edit/{record_uuid}", "Selected parent category not found.", "err")
+            if category_would_cycle(locked_categories, record_uuid, proposed_parent_uuid):
+                return redirect_with_flash(
+                    f"/editorial/categories/edit/{record_uuid}",
+                    "Invalid parent: category cannot be its own ancestor.",
+                    "err",
+                )
+            is_default = is_default_uncategorized(locked_existing)
+            raw_slug = DEFAULT_EDITORIAL_CATEGORY_SLUG if is_default else (request.form.get("cat_slug", "").strip()[:120] or sanitize_slug(category_name))
+            unique_slug = (
+                DEFAULT_EDITORIAL_CATEGORY_SLUG
+                if is_default
+                else ensure_unique_category_slug(locked_categories, raw_slug, exclude_uuid=record_uuid)
             )
-        is_default = is_default_uncategorized(existing_category)
-        raw_slug = DEFAULT_EDITORIAL_CATEGORY_SLUG if is_default else (request.form.get("cat_slug", "").strip() or sanitize_slug(category_name))
-        unique_slug = (
-            DEFAULT_EDITORIAL_CATEGORY_SLUG
-            if is_default
-            else ensure_unique_category_slug(all_categories, raw_slug, exclude_uuid=record_uuid)
-        )
-        crud_service.update_record(
-            "Category",
-            record_uuid,
-            {
-                "cat_slug": unique_slug,
-                "cat_name": category_name,
-                "cat_description": request.form.get("cat_description", "").strip(),
-                "cat_parent_uuid_fk": None if is_default else proposed_parent_uuid,
-                "cat_archetype_id": "editorial",
-                "cat_order": safe_int(request.form.get("cat_order"), 999 if is_default else 0),
-                "cat_active": True if is_default else (request.form.get("cat_active") in ("1", "true", "on", "yes")),
-            },
-        )
+            crud_service.update_record(
+                "Category",
+                record_uuid,
+                {
+                    "cat_slug": unique_slug,
+                    "cat_name": category_name,
+                    "cat_description": request.form.get("cat_description", "").strip()[:500],
+                    "cat_parent_uuid_fk": None if is_default else proposed_parent_uuid,
+                    "cat_archetype_id": "editorial",
+                    "cat_order": safe_int(request.form.get("cat_order"), 999 if is_default else 0),
+                    "cat_active": True if is_default else (request.form.get("cat_active") in ("1", "true", "on", "yes")),
+                },
+            )
         return redirect_with_flash("/editorial/categories", f"Updated category: {category_name}")
+
+    existing_category = crud_service.get_record("Category", record_uuid)
+    if not _is_editorial_category(existing_category):
+        return redirect_with_flash("/editorial/categories", "Category not found.", "err")
 
     form_html = _render_category_form(
         get_editorial_categories(crud_service),
@@ -332,13 +354,14 @@ def editorial_categories_edit(record_uuid: str) -> Any:
 def editorial_categories_toggle(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
-    existing_category = crud_service.get_record("Category", record_uuid)
-    if not existing_category:
-        return redirect_with_flash("/editorial/categories", "Category not found.", "err")
-    if is_default_uncategorized(existing_category):
-        return redirect_with_flash("/editorial/categories", "The default Uncategorized category must stay active.", "err")
-    next_active = not bool(existing_category.get("cat_active", True))
-    crud_service.update_record("Category", record_uuid, {"cat_active": next_active})
+    with crud_service.db.write_lock():
+        existing_category = crud_service.get_record("Category", record_uuid)
+        if not _is_editorial_category(existing_category):
+            return redirect_with_flash("/editorial/categories", "Category not found.", "err")
+        if is_default_uncategorized(existing_category):
+            return redirect_with_flash("/editorial/categories", "The default Uncategorized category must stay active.", "err")
+        next_active = not bool(existing_category.get("cat_active", True))
+        crud_service.update_record("Category", record_uuid, {"cat_active": next_active})
     state_label = "activated" if next_active else "hidden"
     return redirect_with_flash("/editorial/categories", f"Category {state_label}.")
 
@@ -347,25 +370,24 @@ def editorial_categories_toggle(record_uuid: str) -> Any:
 def editorial_categories_delete(record_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     crud_service = EntityCRUDService(paths)
-    target_category = crud_service.get_record("Category", record_uuid)
-    if not target_category:
-        return redirect_with_flash("/editorial/categories", "Category not found.", "err")
-    if is_default_uncategorized(target_category):
-        return redirect_with_flash("/editorial/categories", "The default Uncategorized category cannot be deleted.", "err")
-    for ref_entity, ref_field in (
-        ("DocumentRecord", "doc_cat_uuid_fk"),
-        ("ProjectShowcase", "project_cat_uuid_fk"),
-        ("ExternalMedia", "extmedia_cat_uuid_fk"),
-    ):
-        for ref_row in crud_service.list_records(ref_entity):
-            if ref_row.get(ref_field) == record_uuid:
+    with crud_service.db.write_lock():
+        target_category = crud_service.get_record("Category", record_uuid)
+        if not _is_editorial_category(target_category):
+            return redirect_with_flash("/editorial/categories", "Category not found.", "err")
+        if is_default_uncategorized(target_category):
+            return redirect_with_flash("/editorial/categories", "The default Uncategorized category cannot be deleted.", "err")
+        for ref_entity, ref_field in (
+            ("DocumentRecord", "doc_cat_uuid_fk"),
+            ("ProjectShowcase", "project_cat_uuid_fk"),
+            ("ExternalMedia", "extmedia_cat_uuid_fk"),
+        ):
+            if any(ref_row.get(ref_field) == record_uuid for ref_row in crud_service.list_records(ref_entity)):
                 return redirect_with_flash(
                     "/editorial/categories",
                     f"Cannot delete category while referenced by existing {ref_entity} content.",
                     "err",
                 )
-    default_category = crud_service.ensure_default_editorial_category()
-    with crud_service.db.write_lock():
+        default_category = crud_service.ensure_default_editorial_category()
         page_reassign = {
             page_item["record_uuid"]: {"page_cat_uuid_fk": default_category["record_uuid"]}
             for page_item in crud_service.list_records("PageRecord")
@@ -381,18 +403,131 @@ def editorial_categories_delete(record_uuid: str) -> Any:
         }
         if child_detach:
             crud_service.db.batch_update_records("Category", child_detach)
-    try:
-        crud_service.delete_record("Category", record_uuid)
-    except Exception as delete_error:
-        LOGGER.warning("Category delete blocked for %s: %s", record_uuid, delete_error)
-        return redirect_with_flash(
-            "/editorial/categories",
-            f"Cannot delete category while referenced by existing content: {delete_error}",
-            "err",
-        )
+        try:
+            crud_service.delete_record("Category", record_uuid)
+        except Exception as delete_error:
+            LOGGER.warning("Category delete blocked for %s: %s", record_uuid, delete_error)
+            return redirect_with_flash(
+                "/editorial/categories",
+                "Cannot delete category while referenced by existing content.",
+                "err",
+            )
     if reassigned_count:
         return redirect_with_flash(
             "/editorial/categories",
             f"Deleted category and reassigned {reassigned_count} page(s) to Uncategorized.",
         )
     return redirect_with_flash("/editorial/categories", "Deleted category.")
+
+
+def _serialize_editorial_categories(crud_service: EntityCRUDService) -> List[Dict[str, Any]]:
+    """Return ordered editorial categories formatted for quick-create/edit overlay modals."""
+    all_categories = get_editorial_categories(crud_service)
+    ordered = build_category_tree_rows(all_categories)
+    items: List[Dict[str, Any]] = []
+    for cat_item, depth in ordered:
+        prefix = "-- " * depth if depth else ""
+        items.append(
+            {
+                "record_uuid": cat_item["record_uuid"],
+                "cat_name": cat_item.get("cat_name") or "",
+                "cat_slug": cat_item.get("cat_slug") or "",
+                "cat_description": cat_item.get("cat_description") or "",
+                "cat_parent_uuid_fk": cat_item.get("cat_parent_uuid_fk") or "",
+                "cat_order": safe_int(cat_item.get("cat_order"), 0),
+                "cat_active": bool(cat_item.get("cat_active", True)),
+                "is_default": is_default_uncategorized(cat_item),
+                "label": f"{prefix}{cat_item.get('cat_name') or ''}",
+            }
+        )
+    return items
+
+
+@bp_editorial_categories.route("/editorial/api/categories", methods=["GET", "POST"])
+def editorial_api_categories() -> Any:
+    """List or create Editorial categories via JSON for the in-editor overlay modal."""
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    if request.method == "GET":
+        return jsonify({"ok": True, "categories": _serialize_editorial_categories(crud_service)})
+
+    category_name = request.form.get("cat_name", "").strip()[:120]
+    if not category_name:
+        return jsonify({"ok": False, "error": "Category name is required."}), 400
+    parent_uuid_value = request.form.get("cat_parent_uuid_fk", "").strip() or None
+    raw_slug = request.form.get("cat_slug", "").strip()[:120] or sanitize_slug(category_name)
+    cat_active = request.form.get("cat_active", "1") in ("1", "true", "on", "yes")
+    with crud_service.db.write_lock():
+        if parent_uuid_value and not _is_editorial_category(crud_service.get_record("Category", parent_uuid_value)):
+            return jsonify({"ok": False, "error": "Selected parent category not found."}), 400
+        unique_slug = ensure_unique_category_slug(crud_service.list_records("Category"), raw_slug)
+        created = crud_service.create_record(
+            "Category",
+            {
+                "cat_name": category_name,
+                "cat_slug": unique_slug,
+                "cat_parent_uuid_fk": parent_uuid_value,
+                "cat_description": request.form.get("cat_description", "").strip()[:500],
+                "cat_archetype_id": "editorial",
+                "cat_order": safe_int(request.form.get("cat_order"), 0),
+                "cat_active": cat_active,
+            },
+        )
+    return (
+        jsonify(
+            {
+                "ok": True,
+                "category": {
+                    "record_uuid": created["record_uuid"],
+                    "cat_name": created.get("cat_name") or category_name,
+                    "cat_slug": created.get("cat_slug") or unique_slug,
+                },
+                "categories": _serialize_editorial_categories(crud_service),
+            }
+        ),
+        201,
+    )
+
+
+@bp_editorial_categories.route("/editorial/api/categories/<record_uuid>", methods=["POST"])
+def editorial_api_category_update(record_uuid: str) -> Any:
+    """Update an existing Editorial category via JSON for the in-editor overlay modal."""
+    paths = current_app.config["CMS_PATHS"]
+    crud_service = EntityCRUDService(paths)
+    category_name = request.form.get("cat_name", "").strip()[:120]
+    if not category_name:
+        return jsonify({"ok": False, "error": "Category name is required."}), 400
+    proposed_parent = request.form.get("cat_parent_uuid_fk", "").strip() or None
+    with crud_service.db.write_lock():
+        all_categories = crud_service.list_records("Category")
+        existing = crud_service.get_record("Category", record_uuid)
+        if not _is_editorial_category(existing):
+            return jsonify({"ok": False, "error": "Category not found."}), 404
+        if proposed_parent and not _is_editorial_category(crud_service.get_record("Category", proposed_parent)):
+            return jsonify({"ok": False, "error": "Selected parent category not found."}), 400
+        if category_would_cycle(all_categories, record_uuid, proposed_parent):
+            return jsonify({"ok": False, "error": "Invalid parent: category cannot be its own ancestor."}), 400
+        is_default = is_default_uncategorized(existing)
+        raw_slug = DEFAULT_EDITORIAL_CATEGORY_SLUG if is_default else (request.form.get("cat_slug", "").strip()[:120] or sanitize_slug(category_name))
+        unique_slug = DEFAULT_EDITORIAL_CATEGORY_SLUG if is_default else ensure_unique_category_slug(all_categories, raw_slug, exclude_uuid=record_uuid)
+        cat_active = True if is_default else (request.form.get("cat_active", "1") in ("1", "true", "on", "yes"))
+        crud_service.update_record(
+            "Category",
+            record_uuid,
+            {
+                "cat_name": category_name,
+                "cat_slug": unique_slug,
+                "cat_parent_uuid_fk": None if is_default else proposed_parent,
+                "cat_description": request.form.get("cat_description", "").strip()[:500],
+                "cat_archetype_id": "editorial",
+                "cat_order": safe_int(request.form.get("cat_order"), 999 if is_default else 0),
+                "cat_active": cat_active,
+            },
+        )
+    return jsonify(
+        {
+            "ok": True,
+            "category": {"record_uuid": record_uuid, "cat_name": category_name, "cat_slug": unique_slug},
+            "categories": _serialize_editorial_categories(crud_service),
+        }
+    )

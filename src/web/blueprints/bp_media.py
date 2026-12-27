@@ -104,9 +104,9 @@ def _render_media_row(asset_record: dict) -> str:
 
     return (
         f"<tr><td><div class='row-actions'>"
-        f"<form method='post' action='/media/toggle-keep/{rec_uuid}' class='icms-inline-form'>{csrf_input()}"
+        f"<form method='post' action='/media/toggle-keep/{html.escape(str(rec_uuid), quote=True)}' class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn' type='submit'>{pin_label}</button></form>"
-        f"<form method='post' action='/media/delete/{rec_uuid}' class='icms-inline-form'>{csrf_input()}"
+        f"<form method='post' action='/media/delete/{html.escape(str(rec_uuid), quote=True)}' class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
         f"<td>{preview_html}</td>"
         f"<td>{name_cell}</td>"
@@ -156,7 +156,7 @@ def media_index() -> Any:
     active_domain = request.args.get("domain", "").strip().lower()
     active_type = request.args.get("type", "").strip().lower()
     assets = svc.list_assets(domain=active_domain, media_type=active_type)
-    orphans = svc.audit_orphan_assets()
+    orphans = svc.audit_orphaned_storage()
 
     domain_tabs = ['<a class="btn' + (' btn-red' if not active_domain else '') + '" href="/media">All</a>']
     for dom in MEDIA_DOMAINS:
@@ -217,7 +217,13 @@ def media_index() -> Any:
         f'<div class="icms-row--sm icms-mb-10">{type_links}</div>'
         f'{render_scroll_table(["Actions", "Preview", "Filename / URL", "Domain", "Type", "Role", "Retention", "Bytes"], rows_html, empty_message="No media assets yet.")}'
         f'{render_pagination_bar(media_base, page_num, total_pages, total_items)}'
-        f'<p class="icms-help--top">Unregistered files: {len(orphans["unregistered_files"])} | Missing files: {len(orphans["missing_files"])} | Prunable content records: {len(orphans["unused_records"])}</p></div>'
+        f'<p class="icms-help--top">Unregistered files: {len(orphans["unregistered_files"])} | Missing files: {len(orphans["missing_files"])} | Prunable content records: {len(orphans["unused_records"])} | Orphaned bodies: {len(orphans["orphaned_bodies"])} | Orphaned thumbs: {len(orphans["orphaned_thumbs"])} | Reclaimable: {orphans["reclaimable_bytes"]} B</p>'
+        '<form class="icms-row icms-row--center icms-mt-10" method="post" action="/media/gc">'
+        + csrf_input()
+        + '<label class="icms-row--sm icms-row--center">'
+        '<input class="icms-check-input" type="checkbox" name="include_unused_records" value="1"> Also prune unreferenced MediaAsset records</label>'
+        '<button class="btn" type="submit">Run Orphan Garbage Collector</button>'
+        '</form></div>'
     )
     return render_admin_shell(
         "Media Library",
@@ -501,3 +507,28 @@ def media_file_browser() -> Any:
         flash_msg=flash_msg,
         flash_level=flash_level,
     )
+
+
+@bp_media.route("/media/gc", methods=["POST"])
+def media_gc() -> Any:
+    paths = current_app.config["CMS_PATHS"]
+    include_unused = request.form.get("include_unused_records") == "1"
+    try:
+        report = MediaService(paths).garbage_collect_orphans(
+            remove_unregistered=True,
+            remove_orphaned_bodies=True,
+            remove_orphaned_thumbs=True,
+            remove_unused_records=include_unused,
+            dry_run=False,
+        )
+        msg = (
+            f"GC complete: removed {report['total_removed']} item(s) "
+            f"(files={len(report['removed_unregistered'])}, "
+            f"bodies={len(report['removed_orphaned_bodies'])}, "
+            f"thumbs={len(report['removed_orphaned_thumbs'])}, "
+            f"records={len(report['removed_unused_records'])}, "
+            f"freed={report['freed_bytes']} B)."
+        )
+        return redirect_with_flash("/media", msg)
+    except (OSError, ValueError) as exc:
+        return redirect_with_flash("/media", str(exc), "err")

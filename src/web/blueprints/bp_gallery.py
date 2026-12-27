@@ -165,12 +165,12 @@ def _render_image_rows(
             '<button class="btn" type="submit">Set Project Asset</button></form>'
         )
         delete_form = (
-            f'<form method="post" action="/gallery-admin/image/delete/{uid}" class="icms-inline-form">{csrf_input()}'
+            f'<form method="post" action="/gallery-admin/image/delete/{html.escape(str(uid), quote=True)}" class="icms-inline-form">{csrf_input()}'
             '<button class="btn btn-danger" type="submit">Delete</button></form>'
         )
         actions = (
             f'<div class="row-actions">'
-            f'<a class="btn" href="/gallery-admin/image/{uid}">Edit</a>'
+            f'<a class="btn" href="/gallery-admin/image/{html.escape(str(uid), quote=True)}">Edit</a>'
             f"{assign_post_form}{assign_proj_form}{delete_form}"
             "</div>"
         )
@@ -197,8 +197,8 @@ def _render_album_rows(albums: List[Dict[str, Any]]) -> str:
         count = len(album.get("items") or [])
         actions = (
             '<div class="row-actions">'
-            f'<a class="btn" href="/gallery-admin/albums/edit/{uid}">Edit</a>'
-            f'<form method="post" action="/gallery-admin/albums/delete/{uid}" class="icms-inline-form">{csrf_input()}'
+            f'<a class="btn" href="/gallery-admin/albums/edit/{html.escape(str(uid), quote=True)}">Edit</a>'
+            f'<form method="post" action="/gallery-admin/albums/delete/{html.escape(str(uid), quote=True)}" class="icms-inline-form">{csrf_input()}'
             '<button class="btn btn-danger" type="submit">Delete</button></form></div>'
         )
         rows.append(

@@ -700,3 +700,146 @@ class MediaService:
             "unused_records": sorted(unused_records),
             "missing_files": sorted(registered - on_disk),
         }
+
+    def _collect_all_entity_uuids(self) -> set[str]:
+        active_uuids: set[str] = set()
+        for entity_name in self.db.list_entity_names():
+            for row in self.db.load_records(entity_name):
+                rec_uuid = str(row.get("record_uuid") or "").strip()
+                if rec_uuid:
+                    active_uuids.add(rec_uuid)
+        return active_uuids
+
+    def _scan_orphaned_bodies(self) -> List[str]:
+        bodies_dir = self.paths.content_bodies_dir
+        if not bodies_dir.exists() or bodies_dir.is_symlink():
+            return []
+        active_uuids = self._collect_all_entity_uuids()
+        orphans: List[str] = []
+        suffix = ".105a.bejson"
+        for body_path in bodies_dir.iterdir():
+            if body_path.is_symlink() or not body_path.is_file() or body_path.name.startswith("."):
+                continue
+            if not body_path.name.endswith(suffix):
+                continue
+            owner_uuid = body_path.name[: -len(suffix)]
+            if owner_uuid not in active_uuids:
+                orphans.append(body_path.name)
+        return sorted(orphans)
+
+    def _scan_orphaned_thumbs(self, on_disk: set[str]) -> List[str]:
+        thumbs_dir = self.paths.thumbs_dir
+        if not thumbs_dir.exists() or thumbs_dir.is_symlink():
+            return []
+        valid_thumbs = {thumbnail_filename(rel_name) for rel_name in on_disk}
+        valid_thumbs.update(f"{Path(rel_name).stem}_thumb.webp" for rel_name in on_disk)
+        orphans: List[str] = []
+        for thumb_path in thumbs_dir.iterdir():
+            if thumb_path.is_symlink() or not thumb_path.is_file() or thumb_path.name.startswith("."):
+                continue
+            if thumb_path.name not in valid_thumbs:
+                orphans.append(thumb_path.name)
+        return sorted(orphans)
+
+    def audit_orphaned_storage(self) -> Dict[str, Any]:
+        """Audit unregistered asset files, unused records, missing files, orphaned content bodies, and orphaned thumbs."""
+        base_audit = self.audit_orphan_assets()
+        on_disk = self._scan_assets_on_disk()
+        orphaned_bodies = self._scan_orphaned_bodies()
+        orphaned_thumbs = self._scan_orphaned_thumbs(on_disk)
+
+        reclaimable_bytes = 0
+        for rel_file in base_audit["unregistered_files"]:
+            candidate = self.paths.resolve_confined(rel_file, self.paths.assets_dir)
+            if candidate.is_file() and not candidate.is_symlink():
+                reclaimable_bytes += candidate.stat().st_size
+        for body_name in orphaned_bodies:
+            candidate = self.paths.resolve_confined(body_name, self.paths.content_bodies_dir)
+            if candidate.is_file() and not candidate.is_symlink():
+                reclaimable_bytes += candidate.stat().st_size
+        for thumb_name in orphaned_thumbs:
+            candidate = self.paths.resolve_confined(thumb_name, self.paths.thumbs_dir)
+            if candidate.is_file() and not candidate.is_symlink():
+                reclaimable_bytes += candidate.stat().st_size
+
+        return {
+            "unregistered_files": base_audit["unregistered_files"],
+            "unused_records": base_audit["unused_records"],
+            "missing_files": base_audit["missing_files"],
+            "orphaned_bodies": orphaned_bodies,
+            "orphaned_thumbs": orphaned_thumbs,
+            "reclaimable_bytes": reclaimable_bytes,
+        }
+
+    def _unlink_confined_files(self, names: List[str], root_dir: Path, dry_run: bool) -> Tuple[List[str], int]:
+        removed: List[str] = []
+        freed = 0
+        for rel_name in names:
+            target = self.paths.resolve_confined(rel_name, root_dir)
+            if not target.is_file() or target.is_symlink():
+                continue
+            file_size = target.stat().st_size
+            if not dry_run:
+                target.unlink(missing_ok=True)
+            removed.append(rel_name)
+            freed += file_size
+        return removed, freed
+
+    def garbage_collect_orphans(
+        self,
+        remove_unregistered: bool = True,
+        remove_orphaned_bodies: bool = True,
+        remove_orphaned_thumbs: bool = True,
+        remove_unused_records: bool = False,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        """Reclaim orphaned media files, content_bodies, thumbnails, and optionally unreferenced MediaAsset rows."""
+        with self.db.write_lock():
+            audit = self.audit_orphaned_storage()
+            freed_bytes = 0
+            removed_unregistered: List[str] = []
+            removed_bodies: List[str] = []
+            removed_thumbs: List[str] = []
+            removed_unused: List[str] = []
+
+            if remove_unregistered:
+                removed_unregistered, bytes_unreg = self._unlink_confined_files(
+                    audit["unregistered_files"], self.paths.assets_dir, dry_run
+                )
+                freed_bytes += bytes_unreg
+            if remove_orphaned_bodies:
+                removed_bodies, bytes_bodies = self._unlink_confined_files(
+                    audit["orphaned_bodies"], self.paths.content_bodies_dir, dry_run
+                )
+                freed_bytes += bytes_bodies
+            if remove_orphaned_thumbs:
+                removed_thumbs, bytes_thumbs = self._unlink_confined_files(
+                    audit["orphaned_thumbs"], self.paths.thumbs_dir, dry_run
+                )
+                freed_bytes += bytes_thumbs
+            if remove_unused_records and audit["unused_records"]:
+                unused_set = set(audit["unused_records"])
+                for asset_row in self.db.load_records("MediaAsset"):
+                    filename = str(asset_row.get("asset_filename") or "")
+                    if filename not in unused_set:
+                        continue
+                    freed_bytes += int(asset_row.get("asset_file_size") or 0)
+                    if not dry_run:
+                        self.delete_asset(asset_row["record_uuid"])
+                    removed_unused.append(filename)
+
+            total_removed = (
+                len(removed_unregistered)
+                + len(removed_bodies)
+                + len(removed_thumbs)
+                + len(removed_unused)
+            )
+            return {
+                "dry_run": dry_run,
+                "removed_unregistered": removed_unregistered,
+                "removed_orphaned_bodies": removed_bodies,
+                "removed_orphaned_thumbs": removed_thumbs,
+                "removed_unused_records": removed_unused,
+                "freed_bytes": freed_bytes,
+                "total_removed": total_removed,
+            }

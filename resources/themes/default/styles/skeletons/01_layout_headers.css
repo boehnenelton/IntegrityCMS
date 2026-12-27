@@ -7,7 +7,7 @@
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 24px 16px 64px;
+  padding: 12px 14px 32px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -16,7 +16,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 14px;
 }
 
 /* Law 4: Horizontal-Scroll Breadcrumb Rail */
@@ -25,11 +25,11 @@
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-3);
-  min-height: var(--fw-ry-unit);
-  padding: 0 12px;
-  background-color: var(--bg-surface);
-  border-left: 3px solid var(--accent-red);
+  gap: var(--space-2);
+  min-height: 24px;
+  padding: 2px 8px;
+  background-color: transparent;
+  border-left: 2px solid var(--accent-red);
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;
@@ -50,8 +50,8 @@
 .becss-page-header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding-bottom: 16px;
+  gap: var(--space-1);
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 

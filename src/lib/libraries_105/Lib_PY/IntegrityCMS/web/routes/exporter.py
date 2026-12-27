@@ -2,6 +2,7 @@
 Name:           exporter.py
 Description:    Flask Blueprint for Project Exporter: packages scaffolded MTV units into verified standalone ZIP archives (confined to the configured output root).
 Version:        101
+Release_Version: 320
 Changelog:      101 (2026-11-12) output-root confinement, input validation, no exception text leaked to clients
 Author Credit:  Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID:  c2c8a410-98ba-40e6-8e00-8b8fea2e4599

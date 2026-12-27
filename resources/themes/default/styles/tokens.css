@@ -3,8 +3,8 @@
    ========================================================================== */
 
 :root {
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: 'Source Code Pro', monospace;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'SF Pro Display', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-xs: 0.74rem;
   --text-sm: 0.82rem;
   --text-base: 0.92rem;
@@ -38,6 +38,8 @@ html[data-theme="dark"] {
   --border-strong: rgba(255, 255, 255, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
+  --badge-link-fg: #FFFFFF;
+  --badge-link-border: rgba(255, 255, 255, 0.2);
   --radius-main: 0px;
   color-scheme: dark;
 }
@@ -54,6 +56,8 @@ html[data-theme="light"] {
   --border-strong: rgba(0, 0, 0, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
+  --badge-link-fg: #DE2626;
+  --badge-link-border: rgba(222, 38, 38, 0.32);
   --radius-main: 0px;
   color-scheme: light;
 }

@@ -1,13 +1,13 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 517,
-  "Package_Version": 185,
-  "Versioned_UUID": "446ae3ff-a1d2-48b8-9d2a-96c975685211",
-  "Archive_Filename": "IntegrityCMS-V517-PKG185.zip",
-  "Updated_At": "2026-12-25T11:08:00Z",
+  "Project_Version": 525,
+  "Package_Version": 193,
+  "Versioned_UUID": "92985171-bddb-45db-ac5b-169ac923ec7e",
+  "Archive_Filename": "IntegrityCMS-V525-PKG193.zip",
+  "Updated_At": "2026-12-27T08:59:14Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
-    "cms_cli.py": "b34a2b34-5e40-4f5d-83c2-f7d6d7a88d1d",
+    "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
     "src/web/app.py": "b791ed69-95ba-433b-9cc3-47159f0c940f"
   },
   "Change_Log": [
@@ -382,8 +382,56 @@
       "package_version": 185,
       "date": "2026-12-25",
       "summary": "Full Audit Remediation (H-01, H-02, E-01..E-05, B-01, G-01, L-01): pre-flight _ImgBBOnlyRedirectHandler + bounded HTTPError read + multipart/form-data encoding in svc_imgbb.py; db.write_lock() across svc_gallery.py & svc_videos.py, project FK validation, video delete reference cleanup, and cross-taxonomy playlist/album delete guard; eliminated N+1 list_images() hydration and double sidecar reads in svc_gallery.py; Stage 5 SHA-256 unchanged-HTML skip in svc_site_builder.py; upgraded all 5 blueprints/*/blueprint_manifest.bejson to valid BEJSON 105a; pruned 9 dead vendored test/export dirs in libraries_105; added LOGGER.debug to silent excepts; synced bejson_project.json/README/schema_blueprint and added tests/test_v517_full_audit_remediation.py (373 tests)."
+    },
+    {
+      "version": 518,
+      "package_version": 186,
+      "date": "2026-12-25",
+      "summary": "Removed redundant Categories/Authors buttons from /editorial top bar; made Editorial toolbars, status strips, and sub-nav tabs single-row horizontally scrollable; fixed Admin sidebar vertical scrolling (removed stray wrapper div) and added Editorial Categories & Editorial Authors sidebar links; added in-editor + / Edit overlay modals with CSRF-protected JSON CRUD APIs."
+    },
+    {
+      "version": 519,
+      "package_version": 187,
+      "date": "2026-12-25",
+      "summary": "Reconciled drift1 (V516/PKG184) vs drift2 (V518/PKG186): restored all 53 vendored src/lib/libraries_105/Lib_PY/ files for 100% upstream vendor immutability while retaining all V517 security/concurrency/efficiency/BEJSON remediations and V518 Editorial UX, horizontal-scroll toolbar, overlay modal, and sidebar scroll fixes; normalized .nomedia."
+    },
+    {
+      "version": 520,
+      "package_version": 188,
+      "date": "2026-12-25",
+      "summary": "Full audit, harden, optimize, and refine pass: eliminated sole remaining .innerHTML sink in admin-shell.js; escaped all record_uuid attributes in bp_editorial.py; wrapped bp_editorial_categories.py POST handlers and svc_documents.py upsert/batch_ingest in db.write_lock() with parent FK validation and field length caps; eliminated duplicate Category table read in bp_portfolio.py:projects_index(); resolved final 2 silent except-pass sites (svc_site_builder.py, inf_logging.py); preserved 100% immutable vendored libraries_105."
+    },
+    {
+      "version": 521,
+      "package_version": 189,
+      "date": "2026-12-25",
+      "summary": "Merged 5-Audit Remediation (M-01..M-07): added cross-process fcntl.flock advisory guard around ResilientPIDLock in inf_db_105.py; eliminated redundant pre-POST Category table read in bp_editorial_categories.py:editorial_categories_edit(); made Android shared picker root configurable via INTEGRITY_CMS_ANDROID_SHARED_ROOT in svc_file_picker.py; resolved AGENTS.md vs dev/UIPref.md Category Ownership precedence overlap and deduplicated UI directives; synced Archive_Filename in bejson_project.json."
+    },
+    {
+      "version": 522,
+      "package_version": 190,
+      "date": "2026-12-26",
+      "summary": "Official Base Red-Team Audit Remediation (RT-01..RT-07): synced all 6 drifted vendored files to official libraries_105 PKG170 and pruned orphaned template (100% parity); hardened /editorial/api/md2html against non-string JSON type confusion and >500 KB DoS payloads; enforced editorial-archetype ownership on Category edit/toggle/delete/API and parent FK validation to block cross-taxonomy category hijacking; unified editorial_categories_delete() under a single write_lock() with opaque flash errors; capped author_links_text[:4000] and cat_slug[:120]; escaped 12 remaining UUID HTML attributes across 6 blueprints; enforced strict >2 MiB response rejection in svc_imgbb.py."
+    },
+    {
+      "version": 523,
+      "package_version": 191,
+      "date": "2026-12-27",
+      "summary": "Implemented top 3 Tier-1 suggested features: (#1) Theme Pack Cloner & Scaffold Generator (svc_themes.py, /build-config/theme-pack/clone, cms_cli.py theme list/clone), (#2) Build Diff & Changed-Files Manifest (.build_manifest.json SHA-256 diff in Stage 8 + /publish summary card), and (#3) Internal Link & Broken-Reference Checker (dom_link_checker.py, Stage 8 audit, /publish/check-links, cms_cli.py check-links); 395 tests passing."
+    },
+    {
+      "version": 524,
+      "package_version": 192,
+      "date": "2026-12-27",
+      "summary": "Implemented next 3 Tier-1 suggested features: (#8) Unused Media & Orphaned Content Body Garbage Collector (audit_orphaned_storage, garbage_collect_orphans, POST /media/gc, cms_cli.py media gc), (#7) Slot Cloning & Cross-Slot Content Migration (SiteRegistryService.clone_slot, POST /sites/clone, cms_cli.py sites list/clone), and (#5) Client-Side Static Full-Text Search Index (generate_search_index_json, Stage 7 search-index.json, zero-CDN becss-site.js modal & Ctrl+K shortcut)."
+    },
+    {
+      "version": 525,
+      "package_version": 193,
+      "date": "2026-12-27",
+      "summary": "Full Administrative CLI Parity (V525 / PKG193): added Tier 4 src/services/svc_cli_admin.py and extended src/services/svc_cli_crud.py and cms_cli.py with Flask-free parity across all 3 audit tiers: (1) status, build-log, export-zip, config list|get|set, snapshot export|restore (--confirm), sites switch|rename|build-mode, theme use|mode, taxonomies list|toggle, and mandatory --confirm safety guard on docs delete; (2) categories, authors, bulletins, pages (--category/--author/--featured-asset/--og-asset/duplicate/import-html), docs (update/ebook-build), and projects (github-sync/subpages-list/subpages-upsert); (3) media (register-url/toggle-keep), videos, gallery, nav, social, ads, widgets, and apps. Added tests/test_v525_cli_admin_parity.py."
     }
   ],
-  "Project_Modified_Date": "2026-12-25T11:08:00+00:00",
-  "Last_Updated": "2026-12-25"
+  "Project_Modified_Date": "2026-12-27T08:36:24+00:00",
+  "Last_Updated": "2026-12-27"
 }

@@ -270,7 +270,7 @@ def _render_linked_posts_card(linked_posts: List[Dict[str, Any]]) -> str:
         post_uuid = html.escape(post["record_uuid"])
         rows.append(
             "<tr>"
-            f"<td><div class='row-actions'><a class='btn' href='/editorial/edit/{post_uuid}'>Edit Post</a></div></td>"
+            f"<td><div class='row-actions'><a class='btn' href='/editorial/edit/{html.escape(str(post_uuid), quote=True)}'>Edit Post</a></div></td>"
             f"<td>{html.escape(post.get('page_title') or '')}</td>"
             f"<td>{html.escape(post.get('page_status') or 'draft')}</td>"
             "</tr>"
@@ -371,7 +371,8 @@ def projects_index() -> Any:
     selected_sub_slug = request.args.get("sub_slug", "").strip()
     selected_rec = crud.get_record("ProjectShowcase", selected_uuid) if selected_uuid else None
 
-    cats_by_uuid = {cat["record_uuid"]: cat.get("cat_name") or "" for cat in crud.list_records("Category")}
+    all_categories = crud.list_records("Category")
+    cats_by_uuid = {cat["record_uuid"]: cat.get("cat_name") or "" for cat in all_categories}
     posts_count_by_proj: Dict[str, int] = {}
     for page_row in crud.list_records("PageRecord"):
         proj_fk = page_row.get("page_project_uuid_fk")
@@ -386,7 +387,7 @@ def projects_index() -> Any:
     else:
         create_form = _render_project_form(
             {},
-            crud.list_records("Category"),
+            all_categories,
             crud.list_records("DocumentRecord"),
             "Create Project",
             action_url="/projects/new",
