@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 525,
-  "Package_Version": 193,
-  "Versioned_UUID": "92985171-bddb-45db-ac5b-169ac923ec7e",
-  "Archive_Filename": "IntegrityCMS-V525-PKG193.zip",
-  "Updated_At": "2026-12-27T08:59:14Z",
+  "Project_Version": 526,
+  "Package_Version": 197,
+  "Versioned_UUID": "f9a4d1c6-5e3b-4ad8-c2f7-202612270197",
+  "Archive_Filename": "IntegrityCMS-V526-PKG197.zip",
+  "Updated_At": "2026-12-27T22:08:00Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
@@ -430,8 +430,32 @@
       "package_version": 193,
       "date": "2026-12-27",
       "summary": "Full Administrative CLI Parity (V525 / PKG193): added Tier 4 src/services/svc_cli_admin.py and extended src/services/svc_cli_crud.py and cms_cli.py with Flask-free parity across all 3 audit tiers: (1) status, build-log, export-zip, config list|get|set, snapshot export|restore (--confirm), sites switch|rename|build-mode, theme use|mode, taxonomies list|toggle, and mandatory --confirm safety guard on docs delete; (2) categories, authors, bulletins, pages (--category/--author/--featured-asset/--og-asset/duplicate/import-html), docs (update/ebook-build), and projects (github-sync/subpages-list/subpages-upsert); (3) media (register-url/toggle-keep), videos, gallery, nav, social, ads, widgets, and apps. Added tests/test_v525_cli_admin_parity.py."
+    },
+    {
+      "version": 526,
+      "package_version": 194,
+      "date": "2026-12-27",
+      "summary": "Per-site Typography Preset build option (V526 / PKG194): added typography.md research spec and wired per-site typography_preset (default | modern_blog) through dom_schema_105.py, dom_security.py, dom_theme_engine.py, svc_build_assets.py, svc_site_builder.py, svc_cli_admin.py, and /build-config UI (POST /build-config/typography-preset)."
+    },
+    {
+      "version": 526,
+      "package_version": 195,
+      "date": "2026-12-27",
+      "summary": "Added cms_cli.py theme typography <default|modern_blog> subcommand and tests/test_v526_typography_preset.py covering CSS composition, security helpers, CLI/status per-slot isolation, and /build-config POST persistence."
+    },
+    {
+      "version": 526,
+      "package_version": 196,
+      "date": "2026-12-27",
+      "summary": "Added persistent per-site font selectors (font_heading, font_body, font_mono) saved in each site slot's SiteConfig across dom_theme_engine.py, dom_schema_105.py, dom_security.py, svc_build_assets.py, svc_site_builder.py, svc_cli_admin.py, /build-config UI (POST /build-config/fonts), and cms_cli.py theme fonts; also targeted exported site .becss-prose/.becss-prose__body/.becss-doc-body/.becss-project-hub/.becss-main selectors for light/dark #DE2626 emphasis."
+    },
+    {
+      "version": 526,
+      "package_version": 197,
+      "date": "2026-12-27",
+      "summary": "Replaced render-blocking CSS @import with conditional <link rel='preconnect'> + <link rel='stylesheet'> injection in StaticSiteBuilder._write_emitted_pages() via build_font_link_tags(), added Active Slot Font Preview strip on /build-config, and expanded tests/test_v526_typography_preset.py to verify POST /build-config/fonts, partial CLI updates, system zero-request output, and HTML <head> injection."
     }
   ],
-  "Project_Modified_Date": "2026-12-27T08:36:24+00:00",
+  "Project_Modified_Date": "2026-12-27T22:08:00+00:00",
   "Last_Updated": "2026-12-27"
 }

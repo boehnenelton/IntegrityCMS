@@ -55,6 +55,10 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "base_url",
         "robots_policy",
         "theme_pack",
+        "typography_preset",
+        "font_heading",
+        "font_body",
+        "font_mono",
         "strip_exif_on_upload",
         "video_embed_hosts",
     }
@@ -474,6 +478,15 @@ def sanitize_theme_pack(theme_pack: Optional[str]) -> str:
     """Validate a theme bundle directory name under resources/themes/<name>."""
     cleaned = (theme_pack or "default").strip().lower()
     return cleaned if _THEME_PACK_RE.match(cleaned) else "default"
+
+
+_VALID_TYPOGRAPHY_PRESETS = frozenset({"default", "modern_blog"})
+
+
+def sanitize_typography_preset(typography_preset: Optional[str]) -> str:
+    """Validate a per-site typography preset selection."""
+    cleaned = (typography_preset or "default").strip().lower()
+    return cleaned if cleaned in _VALID_TYPOGRAPHY_PRESETS else "default"
 
 
 def escape_user_text(raw: Any, quote: bool = True) -> str:

@@ -268,6 +268,10 @@ def materialize_theme_and_assets(
     target_dir: Path | None = None,
     assets: List[Dict[str, Any]] | None = None,
     active_project_slugs: Set[str] | None = None,
+    typography_preset: str = "default",
+    font_heading: str = "default",
+    font_body: str = "default",
+    font_mono: str = "default",
 ) -> None:
     """Execute Stage 2: copy storage assets, standalone apps, composed CSS, and site JS."""
     out_root = target_dir or paths.builds_dir
@@ -285,12 +289,25 @@ def materialize_theme_and_assets(
             shutil.rmtree(dst_apps)
         _copy_tree_confined_no_symlinks(paths, paths.standalone_apps_dir, dst_apps)
 
-    css_text = compose_theme_css(paths.theme_styles_dir(theme_pack), active_theme)
+    css_text = compose_theme_css(
+        paths.theme_styles_dir(theme_pack),
+        active_theme,
+        typography_preset=typography_preset,
+        font_heading=font_heading,
+        font_body=font_body,
+        font_mono=font_mono,
+    )
     (out_root / "style.css").write_text(css_text, encoding="utf-8")
     site_js_src = paths.scripts_dir / "becss-site.js"
     if site_js_src.exists():
         shutil.copy2(site_js_src, out_root / "becss-site.js")
-    log_fn(log_lines, f"Stage 2 OK: Materialized assets, style.css ({theme_pack}/{active_theme}), and becss-site.js")
+    log_fn(
+        log_lines,
+        (
+            f"Stage 2 OK: Materialized assets, style.css "
+            f"({theme_pack}/{active_theme}/{typography_preset}; fonts={font_heading}/{font_body}/{font_mono}), and becss-site.js"
+        ),
+    )
 
 
 def collect_protected_assets(

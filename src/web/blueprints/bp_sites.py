@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.domain.dom_security import sanitize_theme_pack
+from src.domain.dom_security import sanitize_theme_pack, sanitize_typography_preset
+from src.domain.dom_theme_engine import FONT_CHOICES_MONO, FONT_CHOICES_SANS, normalize_font_choice
 
 import html
 import threading
@@ -279,10 +280,38 @@ def _render_theme_pack_card(paths) -> str:
     active_pack = sanitize_theme_pack(cfg_map.get("theme_pack", "default"))
     if active_pack not in packs:
         active_pack = "default"
+    active_typography = sanitize_typography_preset(cfg_map.get("typography_preset", "default"))
+    active_font_heading = normalize_font_choice(cfg_map.get("font_heading", "default"), kind="sans")
+    active_font_body = normalize_font_choice(cfg_map.get("font_body", "default"), kind="sans")
+    active_font_mono = normalize_font_choice(cfg_map.get("font_mono", "default"), kind="mono")
     options = "".join(
         f'<option value="{html.escape(pack_name)}"{" selected" if pack_name == active_pack else ""}>'
         f"{html.escape(pack_name)} (resources/themes/{html.escape(pack_name)}/)</option>"
         for pack_name in packs
+    )
+    typography_choices = (
+        ("default", "Default (theme bundle tokens)"),
+        ("modern_blog", "Modern Blog (Plus Jakarta Sans + Inter + JetBrains Mono, fluid clamp, 65ch)"),
+    )
+    typography_options = "".join(
+        f'<option value="{html.escape(preset_key)}"{" selected" if preset_key == active_typography else ""}>'
+        f"{html.escape(preset_label)}</option>"
+        for preset_key, preset_label in typography_choices
+    )
+    heading_font_options = "".join(
+        f'<option value="{html.escape(font_spec["key"])}"{" selected" if font_spec["key"] == active_font_heading else ""}>'
+        f"{html.escape(font_spec['label'])}</option>"
+        for font_spec in FONT_CHOICES_SANS
+    )
+    body_font_options = "".join(
+        f'<option value="{html.escape(font_spec["key"])}"{" selected" if font_spec["key"] == active_font_body else ""}>'
+        f"{html.escape(font_spec['label'])}</option>"
+        for font_spec in FONT_CHOICES_SANS
+    )
+    mono_font_options = "".join(
+        f'<option value="{html.escape(font_spec["key"])}"{" selected" if font_spec["key"] == active_font_mono else ""}>'
+        f"{html.escape(font_spec['label'])}</option>"
+        for font_spec in FONT_CHOICES_MONO
     )
     return (
         '<div class="card"><h2>Theme Bundle (Skeletons + Stylesheets)</h2>'
@@ -297,6 +326,45 @@ def _render_theme_pack_card(paths) -> str:
         + "</div>"
         + '<button class="btn btn-red" type="submit">Apply Theme Bundle</button>'
         + "</form>"
+        + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/typography-preset">'
+        + csrf_input()
+        + '<div class="icms-col--lg">'
+        + '<label for="typography_preset_select">Typography Preset (Per Site Build)</label>'
+        + f'<select class="icms-mb-0" id="typography_preset_select" name="typography_preset">{typography_options}</select>'
+        + "</div>"
+        + '<button class="btn" type="submit">Apply Typography</button>'
+        + "</form>"
+        + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/fonts">'
+        + csrf_input()
+        + '<div class="icms-col--md">'
+        + '<label for="font_heading_select">Heading Font (Saved Per Slot)</label>'
+        + f'<select class="icms-mb-0" id="font_heading_select" name="font_heading">{heading_font_options}</select>'
+        + "</div>"
+        + '<div class="icms-col--md">'
+        + '<label for="font_body_select">Body Font (Saved Per Slot)</label>'
+        + f'<select class="icms-mb-0" id="font_body_select" name="font_body">{body_font_options}</select>'
+        + "</div>"
+        + '<div class="icms-col--md">'
+        + '<label for="font_mono_select">Code Font (Saved Per Slot)</label>'
+        + f'<select class="icms-mb-0" id="font_mono_select" name="font_mono">{mono_font_options}</select>'
+        + "</div>"
+        + '<button class="btn btn-red" type="submit">Save Fonts</button>'
+        + "</form>"
+        + (
+            '<div class="icms-mt-12" style="padding:10px 12px;border:1px solid var(--border-color,#27272A);border-radius:0;">'
+            + (
+                f'<div style="font-size:0.74rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--fg-muted,#8E8E93);margin-bottom:6px;">'
+                f'Active Slot Font Preview · Heading: {html.escape(active_font_heading)} · '
+                f'Body: {html.escape(active_font_body)} · Code: {html.escape(active_font_mono)}</div>'
+            )
+            + f'<div style="font-family:var(--font-heading,var(--font-sans));font-weight:700;font-size:1.1rem;margin-bottom:4px;">'
+            f'Heading Sample ({html.escape(active_font_heading)})</div>'
+            + f'<div style="font-family:var(--font-sans);font-size:0.95rem;margin-bottom:4px;">'
+            f'Body prose sample rendered with {html.escape(active_font_body)} for the active site slot.</div>'
+            + f'<code style="font-family:var(--font-mono);font-size:0.88rem;">'
+            f'code_sample({html.escape(active_font_mono)}) == "saved"</code>'
+            + "</div>"
+        )
         + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/theme-pack/clone">'
         + csrf_input()
         + '<div class="icms-col--md">'
@@ -323,6 +391,36 @@ def build_config_theme_pack() -> Any:
             return redirect_with_flash("/build-config", f"Theme bundle not found: {requested}", "err")
         EntityCRUDService(paths).set_site_config("theme_pack", requested, group="theme")
     return redirect_with_flash("/build-config", f"Active theme bundle set to: {requested}")
+
+
+@bp_sites.route("/build-config/typography-preset", methods=["POST"])
+def build_config_typography_preset() -> Any:
+    requested = sanitize_typography_preset(request.form.get("typography_preset", "default"))
+    with _get_state_lock():
+        paths = current_app.config["CMS_PATHS"]
+        EntityCRUDService(paths).set_site_config("typography_preset", requested, group="theme")
+    return redirect_with_flash("/build-config", f"Typography preset set to: {requested}")
+
+
+@bp_sites.route("/build-config/fonts", methods=["POST"])
+def build_config_fonts() -> Any:
+    selected_heading = normalize_font_choice(request.form.get("font_heading", "default"), kind="sans")
+    selected_body = normalize_font_choice(request.form.get("font_body", "default"), kind="sans")
+    selected_mono = normalize_font_choice(request.form.get("font_mono", "default"), kind="mono")
+    with _get_state_lock():
+        paths = current_app.config["CMS_PATHS"]
+        EntityCRUDService(paths).set_site_configs(
+            {
+                "font_heading": selected_heading,
+                "font_body": selected_body,
+                "font_mono": selected_mono,
+            },
+            group="theme",
+        )
+    return redirect_with_flash(
+        "/build-config",
+        f"Fonts saved for this site slot: heading={selected_heading}, body={selected_body}, code={selected_mono}",
+    )
 
 
 @bp_sites.route("/build-config/theme-pack/clone", methods=["POST"])

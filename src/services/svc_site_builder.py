@@ -31,7 +31,7 @@ from src.domain.dom_home_widgets import (
     render_home_custom_section,
     render_home_widget,
 )
-from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_url
+from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_theme_pack, sanitize_typography_preset, sanitize_url
 from src.domain.dom_routes import is_legacy_project_subpage_alias
 from src.domain.dom_seo_generator import (
     generate_json_feed,
@@ -49,7 +49,7 @@ from src.domain.dom_strategy_renderers import (
     TAXONOMY_SKELETONS,
     VideoHubRenderer,
 )
-from src.domain.dom_theme_engine import normalize_theme
+from src.domain.dom_theme_engine import build_font_link_tags, normalize_font_choice, normalize_theme
 from src.domain.dom_videos import (
     decode_video_metadata,
     expand_video_shortcodes,
@@ -264,6 +264,10 @@ class StaticSiteBuilder:
     ) -> Dict[str, Any]:
         active_theme = snapshot["active_theme"]
         theme_pack = snapshot["theme_pack"]
+        typography_preset = snapshot["typography_preset"]
+        font_heading = snapshot["font_heading"]
+        font_body = snapshot["font_body"]
+        font_mono = snapshot["font_mono"]
         apps_enabled = snapshot["archetypes"].get("apps", True)
         if not clean:
             _copy_incremental_safe(self.paths.builds_dir, staging_dir)
@@ -282,10 +286,25 @@ class StaticSiteBuilder:
                 for proj in snapshot.get("projects", [])
                 if is_project_published(proj)
             },
+            typography_preset=typography_preset,
+            font_heading=font_heading,
+            font_body=font_body,
+            font_mono=font_mono,
         )
         emitted = self._stage4_render_archetypes(snapshot, log_lines)
         emitted.update(self._stage5_render_portal_and_feeds(snapshot))
-        written_html_paths = self._write_emitted_pages(emitted, log_lines, target_dir=staging_dir)
+        font_links_html = build_font_link_tags(
+            typography_preset=typography_preset,
+            font_heading=font_heading,
+            font_body=font_body,
+            font_mono=font_mono,
+        )
+        written_html_paths = self._write_emitted_pages(
+            emitted,
+            log_lines,
+            target_dir=staging_dir,
+            font_links_html=font_links_html,
+        )
         if not clean:
             _prune_stale_incremental_html(staging_dir, written_html_paths)
             if not apps_enabled and (staging_dir / "standalone_apps").exists():
@@ -367,6 +386,10 @@ class StaticSiteBuilder:
         active_theme = normalize_theme(site_config.get("active_theme", "dark"))
         raw_pack = sanitize_theme_pack(site_config.get("theme_pack", "default"))
         theme_pack = raw_pack if raw_pack in self.paths.list_theme_packs() else "default"
+        typography_preset = sanitize_typography_preset(site_config.get("typography_preset", "default"))
+        font_heading = normalize_font_choice(site_config.get("font_heading", "default"), kind="sans")
+        font_body = normalize_font_choice(site_config.get("font_body", "default"), kind="sans")
+        font_mono = normalize_font_choice(site_config.get("font_mono", "default"), kind="mono")
 
         default_cat = ensure_default_editorial_category(self.db)
         categories = self.db.load_records("Category")
@@ -458,6 +481,10 @@ class StaticSiteBuilder:
             "site_config": site_config,
             "active_theme": active_theme,
             "theme_pack": theme_pack,
+            "typography_preset": typography_preset,
+            "font_heading": font_heading,
+            "font_body": font_body,
+            "font_mono": font_mono,
             "archetypes": archetypes,
             "build_ctx": build_ctx,
             "categories": categories,
@@ -820,12 +847,18 @@ class StaticSiteBuilder:
         return render_template(build_ctx.load_template("scaffold_404.html"), tokens, strict=True)
 
     def _write_emitted_pages(
-        self, emitted: Dict[str, str], log_lines: List[str], target_dir: Path | None = None
+        self,
+        emitted: Dict[str, str],
+        log_lines: List[str],
+        target_dir: Path | None = None,
+        font_links_html: str = "",
     ) -> List[Path]:
         out_root = target_dir or self.paths.builds_dir
         written_paths: List[Path] = []
         skipped_unchanged = 0
         for rel_path, content in emitted.items():
+            if font_links_html and rel_path.endswith(".html") and "</head>" in content and font_links_html not in content:
+                content = content.replace("</head>", f"{font_links_html}\n</head>", 1)
             out_file = self.paths.resolve_confined(rel_path, out_root)
             out_file.parent.mkdir(parents=True, exist_ok=True)
             encoded_html = content.encode("utf-8")

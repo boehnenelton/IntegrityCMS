@@ -31,7 +31,8 @@ ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_link_checker import check_build_internal_links
-from src.domain.dom_security import sanitize_theme_pack
+from src.domain.dom_security import sanitize_theme_pack, sanitize_typography_preset
+from src.domain.dom_theme_engine import normalize_font_choice
 from src.infra.inf_logging import configure_logging, reset_log_context, set_log_context
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_cli_admin import (
@@ -166,6 +167,49 @@ def cmd_theme(paths: CMSPaths, args: argparse.Namespace) -> int:
             bootstrap_cms(paths)
         EntityCRUDService(paths).set_site_config("active_theme", args.color_mode)
         return _emit_tuple(0, {"ok": True, "active_theme": args.color_mode})
+    if args.theme_action == "typography":
+        if not paths.manifest_path.exists():
+            bootstrap_cms(paths)
+        preset_name = sanitize_typography_preset(args.preset_name)
+        EntityCRUDService(paths).set_site_config("typography_preset", preset_name, group="theme")
+        return _emit_tuple(0, {"ok": True, "typography_preset": preset_name})
+    if args.theme_action == "fonts":
+        if not paths.manifest_path.exists():
+            bootstrap_cms(paths)
+        crud = EntityCRUDService(paths)
+        current_cfg = crud.get_site_config_map()
+        selected_heading = (
+            normalize_font_choice(args.heading, kind="sans")
+            if args.heading is not None
+            else normalize_font_choice(current_cfg.get("font_heading", "default"), kind="sans")
+        )
+        selected_body = (
+            normalize_font_choice(args.body, kind="sans")
+            if args.body is not None
+            else normalize_font_choice(current_cfg.get("font_body", "default"), kind="sans")
+        )
+        selected_mono = (
+            normalize_font_choice(args.mono, kind="mono")
+            if args.mono is not None
+            else normalize_font_choice(current_cfg.get("font_mono", "default"), kind="mono")
+        )
+        crud.set_site_configs(
+            {
+                "font_heading": selected_heading,
+                "font_body": selected_body,
+                "font_mono": selected_mono,
+            },
+            group="theme",
+        )
+        return _emit_tuple(
+            0,
+            {
+                "ok": True,
+                "font_heading": selected_heading,
+                "font_body": selected_body,
+                "font_mono": selected_mono,
+            },
+        )
     return 2
 
 
@@ -616,6 +660,18 @@ def _register_theme_and_sites_subparsers(sub: argparse._SubParsersAction) -> Non
     theme_use.add_argument("pack_name")
     theme_mode = theme_sub.add_parser("mode", help="Switch active color mode (dark or light)")
     theme_mode.add_argument("color_mode", choices=["dark", "light"])
+    theme_typography = theme_sub.add_parser(
+        "typography",
+        help="Switch per-site typography preset (default or modern_blog)",
+    )
+    theme_typography.add_argument("preset_name", choices=["default", "modern_blog"])
+    theme_fonts = theme_sub.add_parser(
+        "fonts",
+        help="Persist per-site heading, body, and code fonts for future builds",
+    )
+    theme_fonts.add_argument("--heading", default=None, help="Heading font family (e.g. 'Plus Jakarta Sans', 'Lora', 'system', 'default')")
+    theme_fonts.add_argument("--body", default=None, help="Body font family (e.g. 'Inter', 'DM Sans', 'Source Serif 4', 'system', 'default')")
+    theme_fonts.add_argument("--mono", default=None, help="Code/mono font family (e.g. 'JetBrains Mono', 'Fira Code', 'system', 'default')")
 
     sites_parser = sub.add_parser("sites", help="List, switch, rename, clone, or configure build-mode for site slots")
     sites_sub = sites_parser.add_subparsers(dest="sites_action", required=True)
