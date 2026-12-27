@@ -112,7 +112,7 @@ class TestV526TypographyPreset(unittest.TestCase):
         self.assertIn(".becss-prose label,", default_css_text)
         self.assertIn("/* Light-theme exported site & body/post emphasis: ONLY bold, labels, and links in #DE2626; headers are black */", default_light_css)
         self.assertIn(".becss-prose strong,", default_light_css)
-        self.assertIn(".becss-prose__body a,", default_light_css)
+        self.assertIn(".becss-prose__body a:not(.becss-project-link-pill)", default_light_css)
 
         # No render-blocking @import emitted by compose_theme_css for modern_blog / custom fonts
         self.assertNotIn("@import url('https://fonts.googleapis.com/css2?family=Lora", modern_css_text)

@@ -72,43 +72,63 @@
 .becss-prose label,
 .becss-prose .eyebrow,
 .becss-prose .badge-label,
-.becss-prose a,
+.becss-prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .becss-prose__body strong,
 .becss-prose__body b,
 .becss-prose__body label,
 .becss-prose__body .eyebrow,
 .becss-prose__body .badge-label,
-.becss-prose__body a,
+.becss-prose__body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .becss-doc-body strong,
 .becss-doc-body b,
 .becss-doc-body label,
-.becss-doc-body a,
+.becss-doc-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .becss-project-hub strong,
 .becss-project-hub b,
 .becss-project-hub label,
-.becss-project-hub a,
+.becss-project-hub a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .becss-main strong,
 .becss-main b,
 .becss-main label,
-.becss-main a,
+.becss-main a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .prose strong,
 .prose b,
 .prose label,
 .prose .eyebrow,
 .prose .badge-label,
-.prose a,
+.prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .article-body strong,
 .article-body b,
 .article-body label,
 .article-body .eyebrow,
 .article-body .badge-label,
-.article-body a,
+.article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 .icms-article-body strong,
 .icms-article-body b,
 .icms-article-body label,
 .icms-article-body .eyebrow,
 .icms-article-body .badge-label,
-.icms-article-body a {
+.icms-article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]) {
   color: var(--accent-red);
+}
+
+/* Keep button & pill link contrast clean in light mode (never red text on red fill or dark fill) */
+.becss-project-link-pill:hover,
+.becss-project-link-pill:focus-visible,
+a.btn-red,
+button.btn-red {
+  background-color: var(--accent-red);
+  color: var(--accent-red-fg);
+}
+
+.becss-home-cta__btn {
+  background-color: var(--fg-primary);
+  color: var(--bg-canvas);
+}
+
+.becss-home-cta__btn:hover,
+.becss-home-cta__btn:focus-visible {
+  background-color: transparent;
+  color: var(--fg-primary);
 }
 

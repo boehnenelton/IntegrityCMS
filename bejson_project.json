@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
   "Project_Version": 526,
-  "Package_Version": 198,
-  "Versioned_UUID": "a1b5e2d7-6f4c-4be9-d3a8-202612270198",
-  "Archive_Filename": "IntegrityCMS-V526-PKG198.zip",
-  "Updated_At": "2026-12-27T22:22:00Z",
+  "Package_Version": 199,
+  "Versioned_UUID": "b2c6f3e8-7a5d-4cf0-e4b9-202612270199",
+  "Archive_Filename": "IntegrityCMS-V526-PKG199.zip",
+  "Updated_At": "2026-12-27T22:41:30Z",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
@@ -460,8 +460,14 @@
       "package_version": 198,
       "date": "2026-12-27",
       "summary": "Refined theme color balance: dark theme headers white (#FFFFFF) with ONLY labels #DE2626; light theme headers black (#000000) with ONLY links, bold, and labels #DE2626; visible IntegrityCMS brand renders Integrity in primary + CMS in #DE2626 without affecting <title>; upgraded 02_cards_grid.css feed overlay typography (0.86rem high-contrast scrim, sleek light/hard dark cards, no small red overlay text)."
+    },
+    {
+      "version": 526,
+      "package_version": 199,
+      "date": "2026-12-27",
+      "summary": "Fixed light-theme button font/background collision in light.css and dom_theme_engine.py by excluding .becss-project-link-pill, .becss-home-cta__btn, .btn, and [role=button] from broad prose red-link selectors and explicitly enforcing #FFFFFF text on red-filled/hovered pills and buttons."
     }
   ],
-  "Project_Modified_Date": "2026-12-27T22:22:00+00:00",
+  "Project_Modified_Date": "2026-12-27T22:41:30+00:00",
   "Last_Updated": "2026-12-27"
 }
