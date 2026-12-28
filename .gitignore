@@ -26,3 +26,7 @@ CLAUDE.MD
 !README.MD
 !LICENSE.md
 !LICENSE.MD
+storage/.session_secret
+storage/
+node_modules/
+dist/

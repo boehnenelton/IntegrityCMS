@@ -22,7 +22,7 @@ import stat
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.lib import ensure_libraries_105
 
@@ -37,7 +37,7 @@ from lib_bejson_Core_bejson_core import (
 from lib_bejson_Core_bejson_validator import validate_bejson
 
 from src.infra.inf_db_105 import DB105Gateway, clear_db_caches
-from src.infra.inf_paths import CMSPaths
+from src.infra.inf_paths import CMSPaths, fsync_file
 from src.infra.inf_time import utc_now_iso, utc_stamp_compact
 from src.infra.inf_version import get_project_version
 from src.services.svc_lifecycle import (
@@ -68,6 +68,7 @@ _MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024  # 128 MiB uncompressed ceiling
 
 
 def _slot_dir_pairs(paths: CMSPaths) -> List[Tuple[str, Path]]:
+    """Perform slot dir pairs."""
     return [
         ("site_master", paths.site_master_dir),
         ("content_bodies", paths.content_bodies_dir),
@@ -78,6 +79,7 @@ def _slot_dir_pairs(paths: CMSPaths) -> List[Tuple[str, Path]]:
 
 
 def _iter_slot_files(paths: CMSPaths) -> List[Tuple[str, Path]]:
+    """Perform iter slot files."""
     collected: List[Tuple[str, Path]] = []
     for root_name, src_dir in _slot_dir_pairs(paths):
         if not src_dir.exists() or src_dir.is_symlink():
@@ -100,6 +102,7 @@ def _iter_slot_files(paths: CMSPaths) -> List[Tuple[str, Path]]:
 
 
 def _encode_file_payload(raw_bytes: bytes) -> Tuple[str, bool]:
+    """Perform encode file payload."""
     if b"\x00" not in raw_bytes:
         try:
             return raw_bytes.decode("utf-8"), False
@@ -109,6 +112,7 @@ def _encode_file_payload(raw_bytes: bytes) -> Tuple[str, bool]:
 
 
 def _build_chunked_105_header(paths: CMSPaths, project_version: str) -> Dict[str, Any]:
+    """Build chunked 105 header."""
     doc: Dict[str, Any] = {
         "Format": "BEJSON",
         "Format_Version": "105a",
@@ -186,6 +190,7 @@ def create_slot_snapshot_zip(paths: CMSPaths, dest_zip: Path) -> Dict[str, Any]:
                 for rel_posix, file_path in slot_files:
                     archive.write(file_path, arcname=rel_posix)
                     file_count += 1
+        fsync_file(tmp_path)
         os.replace(tmp_path, dest_zip)
     except Exception:
         tmp_path.unlink(missing_ok=True)
@@ -208,6 +213,7 @@ def populate_slot_snapshot_zip_stream(paths: CMSPaths, buffer: Any) -> int:
 
 
 def _normalize_snapshot_relpath(raw_path: str) -> str:
+    """Normalize snapshot relpath."""
     cleaned = str(raw_path or "").replace("\\", "/").strip()
     if not cleaned or cleaned.startswith("/") or ":" in cleaned.split("/", 1)[0]:
         raise ValueError(f"Invalid snapshot path: {raw_path!r}")
@@ -223,6 +229,7 @@ def _normalize_snapshot_relpath(raw_path: str) -> str:
 
 
 def _extract_chunked_105_entries(doc: Dict[str, Any]) -> List[Tuple[str, bytes]]:
+    """Extract chunked 105 entries."""
     fmt_ver = doc.get("Format_Version")
     records_type = doc.get("Records_Type", [])
     schema_name = doc.get("Schema_Name", "")
@@ -250,15 +257,18 @@ def _extract_chunked_105_entries(doc: Dict[str, Any]) -> List[Tuple[str, bytes]]
             expected_hash = str(row[hash_idx] or "") if hash_idx != -1 else ""
             raw_rows.append((str(row[path_idx] or ""), str(row[content_idx] or ""), bool(row[bin_idx]), expected_hash))
     else:
-        raise ValueError(f"Unrecognized BEJSON 105 snapshot schema: Format_Version={fmt_ver!r}, Schema_Name={schema_name!r}")
+        raise ValueError(
+            f"Unrecognized BEJSON 105 snapshot schema: Format_Version={fmt_ver!r}, Schema_Name={schema_name!r}"
+        )
 
     return _decode_and_verify_rows(raw_rows)
 
 
 def _decode_and_verify_rows(raw_rows: List[Tuple[str, str, bool, str]]) -> List[Tuple[str, bytes]]:
+    """Perform decode and verify rows."""
     if len(raw_rows) > _MAX_SNAPSHOT_FILES:
         raise ValueError(f"Snapshot exceeds maximum file count ({_MAX_SNAPSHOT_FILES}).")
-    seen_lower: set[str] = set()
+    seen_lower: Set[str] = set()
     total_bytes = 0
     entries: List[Tuple[str, bytes]] = []
     for raw_path, content_str, is_binary, expected_hash in raw_rows:
@@ -278,6 +288,7 @@ def _decode_and_verify_rows(raw_rows: List[Tuple[str, str, bool, str]]) -> List[
 
 
 def _read_zip_member_bounded(archive: zipfile.ZipFile, info: zipfile.ZipInfo, remaining_bytes: int) -> bytes:
+    """Read zip member bounded."""
     chunks: List[bytes] = []
     read_total = 0
     with archive.open(info, "r") as stream:
@@ -293,8 +304,9 @@ def _read_zip_member_bounded(archive: zipfile.ZipFile, info: zipfile.ZipInfo, re
 
 
 def _extract_zip_entries(raw_bytes: bytes, max_bytes: int = _MAX_SNAPSHOT_BYTES) -> List[Tuple[str, bytes]]:
+    """Extract zip entries."""
     entries: List[Tuple[str, bytes]] = []
-    seen_lower: set[str] = set()
+    seen_lower: Set[str] = set()
     total_bytes = 0
     with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as archive:
         members = archive.infolist()
@@ -317,6 +329,7 @@ def _extract_zip_entries(raw_bytes: bytes, max_bytes: int = _MAX_SNAPSHOT_BYTES)
 
 
 def _parse_snapshot_payload(raw_bytes: bytes, filename: str) -> Tuple[str, List[Tuple[str, bytes]]]:
+    """Parse snapshot payload."""
     lower_name = (filename or "").lower()
     if raw_bytes[:4] == b"PK\x03\x04" or lower_name.endswith(".zip"):
         try:
@@ -337,6 +350,7 @@ def _parse_snapshot_payload(raw_bytes: bytes, filename: str) -> Tuple[str, List[
 
 
 def _stage_and_verify_snapshot(paths: CMSPaths, entries: List[Tuple[str, bytes]], stage_dir: Path) -> None:
+    """Perform stage and verify snapshot."""
     if not entries:
         raise ValueError("Snapshot contains no restorable files.")
     for rel_posix, payload in entries:
@@ -362,6 +376,7 @@ def _stage_and_verify_snapshot(paths: CMSPaths, entries: List[Tuple[str, bytes]]
 
 
 def _stop_preview_safely(preview_manager: Optional[Any]) -> None:
+    """Perform stop preview safely."""
     if preview_manager is None or not hasattr(preview_manager, "stop"):
         return
     try:
@@ -371,6 +386,7 @@ def _stop_preview_safely(preview_manager: Optional[Any]) -> None:
 
 
 def _unique_backup_root(backups_dir: Path) -> Path:
+    """Perform unique backup root."""
     base_stamp = utc_stamp_compact()
     candidate = backups_dir / f"pre_restore_{base_stamp}"
     suffix = 1
@@ -381,6 +397,7 @@ def _unique_backup_root(backups_dir: Path) -> Path:
 
 
 def _swap_staged_into_live(paths: CMSPaths, stage_dir: Path, moved: List[Tuple[Path, Path]], backup_root: Path) -> None:
+    """Perform swap staged into live."""
     try:
         for root_name, live_dir in _slot_dir_pairs(paths):
             staged_sub = stage_dir / root_name

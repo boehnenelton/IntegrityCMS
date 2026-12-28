@@ -13,10 +13,28 @@ import json
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.domain.dom_bulletins import BULLETIN_PAGE_SIZE, render_bulletin_home_component
-from src.domain.dom_projects import is_project_published, parse_project_meta, render_github_repo_widget, render_project_bulletin_feed
+from src.domain.dom_projects import (
+    is_project_published,
+    parse_project_meta,
+    render_github_repo_widget,
+    render_project_bulletin_feed,
+)
 from src.domain.dom_routes import editorial_page_route
-from src.infra.inf_time import effective_page_timestamp, format_pacific_date, format_pacific_display_date, format_pacific_display_timestamp
-from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_html, sanitize_slug, sanitize_url
+from src.infra.inf_time import (
+    effective_page_timestamp,
+    format_pacific_date,
+    format_pacific_display_date,
+    format_pacific_display_timestamp,
+)
+from src.domain.dom_security import (
+    escape_user_text,
+    is_published_status,
+    safe_int,
+    sanitize_html,
+    sanitize_slug,
+    sanitize_url,
+)
+from src.infra.inf_schema_fields import FIELDS
 
 HOME_LAYOUT_GROUP = "home_layout"
 
@@ -79,9 +97,13 @@ CTA_VARIANT_CLASSES: Dict[str, str] = {
 LOGGER = logging.getLogger(__name__)
 
 def _page_href(build_ctx: Any, page_record: Dict[str, Any]) -> str:
-    cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
-    page_slug = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
-    return editorial_page_route(page_record.get("page_type") or "blog", cat_slug, page_slug)
+    """Perform page href."""
+    cat_slug = build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+    page_slug = sanitize_slug(
+        page_record.get(FIELDS.PAGE_SLUG),
+        fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID])
+    )
+    return editorial_page_route(page_record.get(FIELDS.PAGE_TYPE) or "blog", cat_slug, page_slug)
 
 
 def _render_news_latest_bulletin_feed(
@@ -90,6 +112,7 @@ def _render_news_latest_bulletin_feed(
     build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render news latest bulletin feed."""
     heading = (params.get("heading") or "Bulletins").strip()
     limit = max(1, min(BULLETIN_PAGE_SIZE, safe_int(params.get("limit"), BULLETIN_PAGE_SIZE)))
     bulletins = list(getattr(build_ctx, "bulletins", []) or [])
@@ -108,11 +131,15 @@ def _render_bulletin_banner(
     _build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render bulletin banner."""
     badge = escape_user_text((params.get("badge") or "BULLETIN").strip())
     heading = escape_user_text((params.get("heading") or "").strip())
     body = escape_user_text((params.get("body") or "").strip())
     btn_text = escape_user_text((params.get("button_text") or "").strip())
-    btn_url = escape_user_text(sanitize_url(params.get("button_url") or "", allow_relative=True, default=""), quote=True)
+    btn_url = escape_user_text(
+        sanitize_url(params.get("button_url") or "", allow_relative=True, default=""),
+        quote=True
+    )
     if not heading and not body:
         return "", []
     btn_html = (
@@ -138,15 +165,22 @@ def _render_cta_card(
     _build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render cta card."""
     heading = escape_user_text((params.get("heading") or "").strip())
     body = escape_user_text((params.get("body") or "").strip())
     if not heading and not body:
         return "", []
     badge = escape_user_text((params.get("badge") or "").strip())
     btn_text = escape_user_text((params.get("button_text") or "").strip())
-    btn_url = escape_user_text(sanitize_url(params.get("button_url") or "", allow_relative=True, default=""), quote=True)
+    btn_url = escape_user_text(
+        sanitize_url(params.get("button_url") or "", allow_relative=True, default=""),
+        quote=True
+    )
     sec_text = escape_user_text((params.get("secondary_text") or "").strip())
-    sec_url = escape_user_text(sanitize_url(params.get("secondary_url") or "", allow_relative=True, default=""), quote=True)
+    sec_url = escape_user_text(
+        sanitize_url(params.get("secondary_url") or "", allow_relative=True, default=""),
+        quote=True
+    )
     variant = CTA_VARIANT_CLASSES.get((params.get("variant") or "surface").strip().lower(), "becss-home-cta--surface")
 
     badge_html = f'<span class="becss-badge">{badge}</span>' if badge else ""
@@ -159,7 +193,8 @@ def _render_cta_card(
     actions_html = f'<div class="becss-home-cta__actions">{"".join(actions)}</div>' if actions else ""
 
     markup = (
-        f'<article class="becss-home-widget--4x4 becss-home-cta {variant}" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        f'<article class="becss-home-widget--4x4 becss-home-cta {variant}" '
+        f'data-home-slot="{escape_user_text(slot_id, quote=True)}">'
         f"{badge_html}"
         f'<h2 class="becss-home-cta__title">{heading}</h2>'
         f"{body_html}"
@@ -175,19 +210,24 @@ def _render_category_spotlight(
     build_ctx: Any,
     published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render category spotlight."""
     cat_uuid = (params.get("category_uuid") or "").strip()
     limit = max(1, min(6, safe_int(params.get("limit"), 4)))
-    matched = [page for page in published_pages if page.get("page_cat_uuid_fk") == cat_uuid] if cat_uuid else list(published_pages)
+    matched = (
+        [page for page in published_pages
+        if page.get(FIELDS.PAGE_CAT_UUID_FK) == cat_uuid] if cat_uuid else list(published_pages)
+    )
     heading = escape_user_text((params.get("heading") or build_ctx.category_name(cat_uuid) or "Spotlight").strip())
     items_html: List[str] = []
     for item in matched[:limit]:
         item_href = escape_user_text(_page_href(build_ctx, item), quote=True)
-        item_title = escape_user_text(item.get("page_title") or "Untitled")
+        item_title = escape_user_text(item.get(FIELDS.PAGE_TITLE) or "Untitled")
         item_raw_ts = effective_page_timestamp(item)
         item_iso = format_pacific_date(item_raw_ts)[0]
         item_disp = format_pacific_display_date(item_raw_ts)
         date_el = (
-            f'<time class="becss-home-news-rail__date" datetime="{item_iso}" title="{item_iso} PT">{escape_user_text(item_disp)}</time>'
+            f'<time class="becss-home-news-rail__date" datetime="{item_iso}" title="{item_iso} PT">'
+            f'{escape_user_text(item_disp)}</time>'
             if item_disp
             else ""
         )
@@ -204,11 +244,13 @@ def _render_category_spotlight(
     )
     footer_href = f"category/{build_ctx.category_slug(cat_uuid)}/index.html" if cat_uuid else "blog/index.html"
     markup = (
-        f'<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        '<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" '
+        f'data-home-slot="{escape_user_text(slot_id, quote=True)}">'
         '<span class="becss-badge">SPOTLIGHT</span>'
         f'<h2 class="becss-home-cta__title">{heading}</h2>'
         f"{list_block}"
-        f'<div class="becss-home-cta__actions"><a class="becss-home-cta__link" href="{escape_user_text(footer_href, quote=True)}">View All &rarr;</a></div>'
+        '<div class="becss-home-cta__actions"><a class="becss-home-cta__link" '
+        f'href="{escape_user_text(footer_href, quote=True)}">View All &rarr;</a></div>'
         "</article>"
     )
     return markup, []
@@ -220,6 +262,7 @@ def _render_quick_links(
     _build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render quick links."""
     badge = escape_user_text((params.get("badge") or "QUICK LINKS").strip())
     heading = escape_user_text((params.get("heading") or "Resources").strip())
     rows: List[str] = []
@@ -237,7 +280,8 @@ def _render_quick_links(
     if not rows:
         return "", []
     markup = (
-        f'<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        '<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" '
+        f'data-home-slot="{escape_user_text(slot_id, quote=True)}">'
         f'<span class="becss-badge">{badge}</span>'
         f'<h2 class="becss-home-cta__title">{heading}</h2>'
         f'<ul class="becss-home-news-rail__list">{"".join(rows)}</ul>'
@@ -252,13 +296,15 @@ def _render_custom_html_card(
     _build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render custom html card."""
     badge = escape_user_text((params.get("badge") or "NOTE").strip())
     heading = escape_user_text((params.get("heading") or "").strip())
     safe_body = sanitize_html(params.get("body_html") or "")
     if not heading and not safe_body.strip():
         return "", []
     markup = (
-        f'<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        '<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" '
+        f'data-home-slot="{escape_user_text(slot_id, quote=True)}">'
         f'<span class="becss-badge">{badge}</span>'
         f'<h2 class="becss-home-cta__title">{heading}</h2>'
         f'<div class="becss-home-cta__body">{safe_body}</div>'
@@ -269,13 +315,14 @@ def _render_custom_html_card(
 
 
 def _find_project_by_slug(build_ctx: Any, project_slug: str) -> Optional[Dict[str, Any]]:
+    """Find project by slug."""
     wanted = sanitize_slug(project_slug, fallback="")
     if not wanted:
         return None
     for proj in (getattr(build_ctx, "projects_by_uuid", {}) or {}).values():
         if not is_project_published(proj):
             continue
-        if build_ctx.project_slug(proj["record_uuid"]) == wanted:
+        if build_ctx.project_slug(proj[FIELDS.RECORD_UUID]) == wanted:
             return proj
     return None
 
@@ -286,14 +333,18 @@ def _render_project_bulletin_feed(
     build_ctx: Any,
     published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
-    project_slug = (params.get("project_slug") or "").strip()
+    """Render project bulletin feed."""
+    project_slug = (params.get(FIELDS.PROJECT_SLUG) or "").strip()
     limit = max(1, min(20, safe_int(params.get("limit"), 10)))
     target_proj = _find_project_by_slug(build_ctx, project_slug) if project_slug else None
     if project_slug:
         if target_proj:
-            matched = [row for row in published_pages if row.get("page_project_uuid_fk") == target_proj["record_uuid"]]
-            default_heading = f"{target_proj.get('project_title') or 'Project'} Updates"
-            archive_href = f"projects/{build_ctx.project_slug(target_proj['record_uuid'])}/index.html"
+            matched = (
+                [row for row in published_pages
+                if row.get(FIELDS.PAGE_PROJECT_UUID_FK) == target_proj[FIELDS.RECORD_UUID]]
+            )
+            default_heading = f"{target_proj.get(FIELDS.PROJECT_TITLE) or 'Project'} Updates"
+            archive_href = f"projects/{build_ctx.project_slug(target_proj[FIELDS.RECORD_UUID])}/index.html"
             archive_label = "Project Hub"
         else:
             matched = []
@@ -306,7 +357,7 @@ def _render_project_bulletin_feed(
             for uuid_key, proj_rec in (getattr(build_ctx, "projects_by_uuid", {}) or {}).items()
             if is_project_published(proj_rec)
         }
-        matched = [row for row in published_pages if row.get("page_project_uuid_fk") in published_proj_uuids]
+        matched = [row for row in published_pages if row.get(FIELDS.PAGE_PROJECT_UUID_FK) in published_proj_uuids]
         default_heading = "Project Updates"
         archive_href = "projects/index.html"
         archive_label = "All Projects"
@@ -321,7 +372,7 @@ def _render_project_bulletin_feed(
         archive_href=archive_href,
         archive_label=archive_label,
     )
-    return markup, [row["record_uuid"] for row in matched[:limit]]
+    return markup, [row[FIELDS.RECORD_UUID] for row in matched[:limit]]
 
 
 def _render_github_repo_widget(
@@ -330,17 +381,18 @@ def _render_github_repo_widget(
     build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
-    project_slug = (params.get("project_slug") or "").strip()
+    """Render github repo widget."""
+    project_slug = (params.get(FIELDS.PROJECT_SLUG) or "").strip()
     repo_url = (params.get("repo_url") or "").strip()
     heading = (params.get("heading") or "").strip()
     stats: Dict[str, Any] = {}
     target_proj = _find_project_by_slug(build_ctx, project_slug) if project_slug else None
     if target_proj:
-        meta = parse_project_meta(target_proj.get("project_spec_meta_json") or "")
+        meta = parse_project_meta(target_proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
         bindings = meta.get("bindings") or {}
-        repo_url = repo_url or bindings.get("project_repo") or target_proj.get("project_github_url") or ""
+        repo_url = repo_url or bindings.get("project_repo") or target_proj.get(FIELDS.PROJECT_GITHUB_URL) or ""
         stats = meta.get("stats") or {}
-        heading = heading or target_proj.get("project_title") or ""
+        heading = heading or target_proj.get(FIELDS.PROJECT_TITLE) or ""
     widget_html = render_github_repo_widget(repo_url, stats, heading=heading)
     if not widget_html:
         return "", []
@@ -353,6 +405,7 @@ def _render_featured_projects(
     build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render featured projects."""
     heading = escape_user_text((params.get("heading") or "Featured Projects").strip())
     max_items = max(1, min(12, safe_int(params.get("max_items"), 4)))
     published_projects = [
@@ -362,18 +415,18 @@ def _render_featured_projects(
     ]
     published_projects.sort(
         key=lambda item: (
-            str(item.get("project_created_at") or ""),
-            (item.get("project_title") or "").lower(),
+            str(item.get(FIELDS.PROJECT_CREATED_AT) or ""),
+            (item.get(FIELDS.PROJECT_TITLE) or "").lower(),
         ),
         reverse=True,
     )
     cards: List[str] = []
     for proj in published_projects[:max_items]:
-        proj_slug = build_ctx.project_slug(proj["record_uuid"])
+        proj_slug = build_ctx.project_slug(proj[FIELDS.RECORD_UUID])
         proj_href = escape_user_text(f"projects/{proj_slug}/index.html", quote=True)
-        proj_title = escape_user_text(proj.get("project_title") or "Untitled Project")
-        proj_sub = escape_user_text(proj.get("project_sub") or "")
-        era = escape_user_text(proj.get("project_era") or "")
+        proj_title = escape_user_text(proj.get(FIELDS.PROJECT_TITLE) or "Untitled Project")
+        proj_sub = escape_user_text(proj.get(FIELDS.PROJECT_SUB) or "")
+        era = escape_user_text(proj.get(FIELDS.PROJECT_ERA) or "")
         era_html = f'<span class="becss-badge">Era {era}</span> ' if era else ""
         sub_html = f'<p class="becss-home-cta__body">{proj_sub}</p>' if proj_sub else ""
         cards.append(
@@ -388,11 +441,13 @@ def _render_featured_projects(
         else '<p class="becss-home-cta__body">No published projects yet.</p>'
     )
     markup = (
-        f'<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="{escape_user_text(slot_id, quote=True)}">'
+        '<article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" '
+        f'data-home-slot="{escape_user_text(slot_id, quote=True)}">'
         '<span class="becss-badge">PROJECTS</span>'
         f'<h2 class="becss-home-cta__title">{heading}</h2>'
         f"{list_block}"
-        '<div class="becss-home-cta__actions"><a class="becss-home-cta__link" href="projects/index.html">All Projects &rarr;</a></div>'
+        '<div class="becss-home-cta__actions"><a class="becss-home-cta__link" href="projects/index.html">'
+        'All Projects &rarr;</a></div>'
         "</article>"
     )
     return markup, []
@@ -404,13 +459,17 @@ def _render_none(
     _build_ctx: Any,
     _published_pages: List[Dict[str, Any]],
 ) -> Tuple[str, List[str]]:
+    """Render none."""
     return "", []
 
 
 HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
     "news_latest_bulletin_feed": {
         "label": "Bulletins Compact Collapsible Feed",
-        "description": "Scrollable 2-column table of the latest 10 short bulletins with click-to-expand cards and Read links.",
+        "description": (
+            "Scrollable 2-column table of the latest 10 short bulletins "
+            "with click-to-expand cards and Read links."
+        ),
         "compatible_slots": ("8x3",),
         "params": [
             {"name": "heading", "label": "Widget Heading", "type": "text", "default": "Bulletins"},
@@ -433,7 +492,10 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
     },
     "cta_card": {
         "label": "Customizable Call-to-Action (4x4)",
-        "description": "High-contrast CTA card with badge, headline, body, primary button, and optional secondary link.",
+        "description": (
+            "High-contrast CTA card with badge, headline, body, "
+            "primary button, and optional secondary link."
+        ),
         "compatible_slots": ("4x4",),
         "params": [
             {"name": "badge", "label": "Badge / Eyebrow", "type": "text", "default": "FEATURED"},
@@ -475,7 +537,12 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
         "params": [
             {"name": "badge", "label": "Badge", "type": "text", "default": "QUICK LINKS"},
             {"name": "heading", "label": "Heading", "type": "text", "default": "Key Resources"},
-            {"name": "links_lines", "label": "Links (Label | URL per line)", "type": "textarea", "default": "Editorial Feed | blog/index.html"},
+            {
+                "name": "links_lines",
+                "label": "Links (Label | URL per line)",
+                "type": "textarea",
+                "default": "Editorial Feed | blog/index.html"
+            },
         ],
         "renderer": _render_quick_links,
     },
@@ -502,18 +569,29 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
     },
     "project_bulletin_feed": {
         "label": "Project-Scoped Bulletin Feed (8x3 / 4x4)",
-        "description": "Compact scrollable bulletin feed of editorial posts bound to a project (or all project-bound posts).",
+        "description": (
+            "Compact scrollable bulletin feed of editorial posts bound to a project "
+            "(or all project-bound posts)."
+        ),
         "compatible_slots": ("8x3", "4x4"),
         "params": [
             {"name": "heading", "label": "Widget Heading", "type": "text", "default": "Project Updates"},
-            {"name": "project_slug", "label": "Project (blank = all projects)", "type": "project_select", "default": ""},
+            {
+                "name": "project_slug",
+                "label": "Project (blank = all projects)",
+                "type": "project_select",
+                "default": ""
+            },
             {"name": "limit", "label": "Max Posts (1-20)", "type": "number", "default": "10"},
         ],
         "renderer": _render_project_bulletin_feed,
     },
     "github_repo_widget": {
         "label": "GitHub Repository Widget (4x4 / 8x3)",
-        "description": "Compact GitHub repo card bound to a project slug or GitHub URL with synced stats, topics, and quick links.",
+        "description": (
+            "Compact GitHub repo card bound to a project slug or GitHub URL with synced stats, topics, and quick "
+            "links."
+        ),
         "compatible_slots": ("4x4", "8x3"),
         "params": [
             {"name": "heading", "label": "Heading (Optional)", "type": "text", "default": ""},
@@ -533,6 +611,7 @@ HOME_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
 
 
 def widgets_for_slot_size(slot_size: str) -> List[Tuple[str, Dict[str, Any]]]:
+    """Perform widgets for slot size."""
     return [
         (widget_key, spec)
         for widget_key, spec in HOME_WIDGET_REGISTRY.items()
@@ -541,6 +620,7 @@ def widgets_for_slot_size(slot_size: str) -> List[Tuple[str, Dict[str, Any]]]:
 
 
 def parse_widget_json(raw_json: Optional[str], fallback: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """Parse widget json."""
     base = dict(fallback or {})
     if not raw_json:
         return base
@@ -576,13 +656,25 @@ def parse_home_layout_config(site_config: Dict[str, str]) -> Dict[str, Any]:
     return {
         "top_enabled": resolved["home_top_enabled"].strip().lower() == "true",
         "top_type": top_type,
-        "top_config": parse_widget_json(resolved["home_top_widget_config"], DEFAULT_NEWS_8X3_CONFIG if top_type == "news_latest_bulletin_feed" else {}),
+        "top_config": parse_widget_json(
+            resolved["home_top_widget_config"],
+            DEFAULT_NEWS_8X3_CONFIG if top_type == "news_latest_bulletin_feed" else {}
+        ),
         "mid_left_type": left_type,
-        "mid_left_config": parse_widget_json(resolved["home_mid_left_widget_config"], DEFAULT_LEFT_CTA_CONFIG if left_type == "cta_card" else {}),
+        "mid_left_config": parse_widget_json(
+            resolved["home_mid_left_widget_config"],
+            DEFAULT_LEFT_CTA_CONFIG if left_type == "cta_card" else {}
+        ),
         "mid_right_type": right_type,
-        "mid_right_config": parse_widget_json(resolved["home_mid_right_widget_config"], DEFAULT_RIGHT_CTA_CONFIG if right_type == "cta_card" else {}),
+        "mid_right_config": parse_widget_json(
+            resolved["home_mid_right_widget_config"],
+            DEFAULT_RIGHT_CTA_CONFIG if right_type == "cta_card" else {}
+        ),
         "featured_heading": resolved["home_featured_heading"].strip() or "Featured Posts",
-        "featured_mode": resolved["home_featured_mode"] if resolved["home_featured_mode"] in ("latest_published", "category_filtered") else "latest_published",
+        "featured_mode": resolved["home_featured_mode"] if resolved["home_featured_mode"] in (
+            "latest_published",
+            "category_filtered"
+        ) else "latest_published",
         "featured_category_uuid": resolved["home_featured_category_uuid"].strip(),
         "featured_limit": max(1, min(48, safe_int(resolved["home_featured_limit"], 12))),
         "exclude_top_ids": resolved["home_exclude_top_ids"].strip().lower() == "true",
@@ -616,17 +708,18 @@ def _render_home_article_block(
     article_record: Dict[str, Any],
     build_ctx: Any,
 ) -> str:
-    article_uuid = article_record["record_uuid"]
+    """Render home article block."""
+    article_uuid = article_record[FIELDS.RECORD_UUID]
     article_href = _page_href(build_ctx, article_record)
-    title_html = escape_user_text(article_record.get("page_title") or "Untitled Article")
+    title_html = escape_user_text(article_record.get(FIELDS.PAGE_TITLE) or "Untitled Article")
 
     meta_parts: List[str] = []
-    author_uuid = article_record.get("page_author_uuid_fk") or ""
+    author_uuid = article_record.get(FIELDS.PAGE_AUTHOR_UUID_FK) or ""
     author_rec = getattr(build_ctx, "authors_by_uuid", {}).get(author_uuid)
-    if author_rec and author_rec.get("author_display_name"):
-        author_slug = build_ctx.author_slug(author_rec["record_uuid"])
+    if author_rec and author_rec.get(FIELDS.AUTHOR_DISPLAY_NAME):
+        author_slug = build_ctx.author_slug(author_rec[FIELDS.RECORD_UUID])
         meta_parts.append(
-            f'<a href="author/{author_slug}/index.html">{escape_user_text(author_rec["author_display_name"])}</a>'
+            f'<a href="author/{author_slug}/index.html">{escape_user_text(author_rec[FIELDS.AUTHOR_DISPLAY_NAME])}</a>'
         )
     ts_raw = effective_page_timestamp(article_record)
     display_ts = format_pacific_display_timestamp(ts_raw)
@@ -683,8 +776,8 @@ def render_home_custom_section(
                 (
                     page_item
                     for page_item in published_pages
-                    if page_item.get("record_uuid") == target_uuid
-                    and is_published_status(page_item.get("page_status"))
+                    if page_item.get(FIELDS.RECORD_UUID) == target_uuid
+                    and is_published_status(page_item.get(FIELDS.PAGE_STATUS))
                 ),
                 None,
             )

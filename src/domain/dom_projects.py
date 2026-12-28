@@ -1,6 +1,6 @@
 # Domains: [global, python, data_bejson, branding, libraries_105]
 """
-Tier 2 Domain: ProjectShowcase Structured Metadata, Optional Bindings, Sub-Pages & External Links.
+Tier 3 Domain: ProjectShowcase Structured Metadata, Optional Bindings, Sub-Pages & External Links.
 Pure domain normalization and sanitized Markdown rendering (zero Flask, zero filesystem I/O).
 """
 
@@ -10,14 +10,20 @@ import logging
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
 import markdown
 
 from src.domain.dom_routes import editorial_page_route
 from src.domain.dom_security import escape_user_text, safe_int, sanitize_html, sanitize_slug, sanitize_url
-from src.infra.inf_time import effective_page_timestamp, format_pacific_date, format_pacific_display_date, pacific_sort_key
+from src.infra.inf_time import (
+    effective_page_timestamp,
+    format_pacific_date,
+    format_pacific_display_date,
+    pacific_sort_key,
+)
+from src.infra.inf_schema_fields import FIELDS
 
 MAX_EXTERNAL_LINKS = 40
 MAX_SUB_PAGES = 30
@@ -36,7 +42,7 @@ def is_project_published(project_record: Optional[Dict[str, Any]]) -> bool:
     """Return True when a ProjectShowcase record should be publicly emitted (legacy blank = published)."""
     if not isinstance(project_record, dict):
         return False
-    raw = str(project_record.get("project_status") or "").strip().lower()
+    raw = str(project_record.get(FIELDS.PROJECT_STATUS) or "").strip().lower()
     return raw in ("", "published")
 
 
@@ -145,6 +151,7 @@ def render_project_markdown(md_text: str) -> str:
 
 
 def _sanitize_project_media_filename(raw_name: Any) -> str:
+    """Sanitize project media filename."""
     candidate = Path(str(raw_name or "").strip()).name
     if not candidate or "/" in candidate or "\\" in candidate or ".." in candidate:
         return ""
@@ -194,7 +201,7 @@ def normalize_external_links(raw_links: Any) -> List[Dict[str, str]]:
     if not isinstance(raw_links, list):
         return []
     cleaned: List[Dict[str, str]] = []
-    seen_urls: set[str] = set()
+    seen_urls: Set[str] = set()
     for item in raw_links:
         if len(cleaned) >= MAX_EXTERNAL_LINKS:
             break
@@ -233,7 +240,8 @@ def format_external_links_text(links: List[Dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
-def _dedupe_sub_slug(candidate: str, used_slugs: set[str]) -> str:
+def _dedupe_sub_slug(candidate: str, used_slugs: Set[str]) -> str:
+    """Perform dedupe sub slug."""
     base = sanitize_slug(candidate, fallback="page")
     if base in RESERVED_SUB_SLUGS:
         base = f"page-{base}"
@@ -250,7 +258,7 @@ def normalize_sub_pages(raw_pages: Any) -> List[Dict[str, Any]]:
     if not isinstance(raw_pages, list):
         return []
     cleaned: List[Dict[str, Any]] = []
-    used_slugs: set[str] = set()
+    used_slugs: Set[str] = set()
     for idx, item in enumerate(raw_pages):
         if len(cleaned) >= MAX_SUB_PAGES:
             break
@@ -388,15 +396,18 @@ def render_project_bulletin_feed(
 
     rows: List[str] = []
     for page_item in ordered:
-        cat_slug = build_ctx.category_slug(page_item.get("page_cat_uuid_fk"))
-        cat_name = build_ctx.category_name(page_item.get("page_cat_uuid_fk"))
-        page_slug = sanitize_slug(page_item.get("page_slug"), fallback=sanitize_slug(page_item["record_uuid"]))
+        cat_slug = build_ctx.category_slug(page_item.get(FIELDS.PAGE_CAT_UUID_FK))
+        cat_name = build_ctx.category_name(page_item.get(FIELDS.PAGE_CAT_UUID_FK))
+        page_slug = sanitize_slug(
+            page_item.get(FIELDS.PAGE_SLUG),
+            fallback=sanitize_slug(page_item[FIELDS.RECORD_UUID])
+        )
         item_href = escape_user_text(
-            editorial_page_route(page_item.get("page_type") or "blog", cat_slug, page_slug, rel_prefix=rel_prefix),
+            editorial_page_route(page_item.get(FIELDS.PAGE_TYPE) or "blog", cat_slug, page_slug, rel_prefix=rel_prefix),
             quote=True,
         )
-        title = escape_user_text(page_item.get("page_title") or "Untitled Post")
-        excerpt = escape_user_text((page_item.get("page_excerpt") or "").strip())
+        title = escape_user_text(page_item.get(FIELDS.PAGE_TITLE) or "Untitled Post")
+        excerpt = escape_user_text((page_item.get(FIELDS.PAGE_EXCERPT) or "").strip())
         raw_ts = effective_page_timestamp(page_item)
         date_iso = format_pacific_date(raw_ts)[0]
         date_disp = format_pacific_display_date(raw_ts)
@@ -422,25 +433,24 @@ def render_project_bulletin_feed(
         )
 
     if rows:
-        list_body = f'<div class="becss-bulletin-box__scroll" role="region" aria-label="{safe_heading}">{"".join(rows)}</div>'
+        list_body = (
+            f'<div class="becss-bulletin-box__scroll" role="region" aria-label="{safe_heading}">'
+            f'{"".join(rows)}</div>'
+        )
     else:
         list_body = '<div class="becss-bulletin-box__empty">No project-bound posts published yet.</div>'
 
     archive_html = (
-        f'<a class="becss-bulletin-box__archive" href="{escape_user_text(archive_href, quote=True)}">{escape_user_text(archive_label)} &rarr;</a>'
+        f'<a class="becss-bulletin-box__archive" href="{escape_user_text(archive_href, quote=True)}">'
+        f'{escape_user_text(archive_label)} &rarr;</a>'
         if archive_href
         else ""
     )
     return (
-        f'<section class="becss-home-zone--bulletin becss-project-bulletins" data-home-slot="{safe_slot}" aria-label="{safe_heading}">'
-        '<div class="becss-bulletin-box">'
-        '<div class="becss-bulletin-box__bar">'
-        f'<h2 class="becss-bulletin-box__heading">{safe_heading}</h2>'
-        f'{archive_html}'
-        '</div>'
-        f'{list_body}'
-        '</div>'
-        '</section>'
+        f'<section class="becss-home-zone--bulletin becss-project-bulletins" data-home-slot="{safe_slot}" '
+        f'aria-label="{safe_heading}"><div class="becss-bulletin-box">'
+        f'<div class="becss-bulletin-box__bar"><h2 class="becss-bulletin-box__heading">{safe_heading}</h2>'
+        f"{archive_html}</div>{list_body}</div></section>"
     )
 
 
@@ -466,7 +476,7 @@ def render_github_repo_widget(
     if str(meta.get("license") or "").strip():
         badges.append(f'<span class="becss-pill">{escape_user_text(str(meta["license"]).strip())}</span>')
 
-    desc_text = str(meta.get("description") or "").strip()
+    desc_text = str(meta.get(FIELDS.DESCRIPTION) or "").strip()
     desc_html = f'<p class="becss-gh-widget__desc">{escape_user_text(desc_text)}</p>' if desc_text else ""
 
     stat_items: List[str] = []
@@ -480,7 +490,8 @@ def render_github_repo_widget(
         val = meta.get(key)
         if val is not None and str(val).strip() != "":
             stat_items.append(
-                f'<span class="becss-gh-widget__stat"><strong>{label}:</strong> {escape_user_text(str(val).strip())}</span>'
+                f'<span class="becss-gh-widget__stat"><strong>{label}:</strong>'
+                f' {escape_user_text(str(val).strip())}</span>'
             )
     stats_html = f'<div class="becss-gh-widget__stats">{"".join(stat_items)}</div>' if stat_items else ""
 
@@ -502,9 +513,12 @@ def render_github_repo_widget(
         f'{desc_html}{stats_html}{topics_html}'
         f'{render_clone_repo_bar(base_url)}'
         '<div class="becss-gh-widget__links">'
-        f'<a class="becss-project-link-pill" href="{esc_base}" target="_blank" rel="noopener noreferrer">Repo ({esc_repo})</a>'
-        f'<a class="becss-project-link-pill" href="{esc_base}/issues" target="_blank" rel="noopener noreferrer">Issues</a>'
-        f'<a class="becss-project-link-pill" href="{esc_base}/releases" target="_blank" rel="noopener noreferrer">Releases</a>'
+        f'<a class="becss-project-link-pill" href="{esc_base}" target="_blank" rel="noopener noreferrer">'
+        f'Repo ({esc_repo})</a>'
+        f'<a class="becss-project-link-pill" href="{esc_base}/issues" target="_blank" rel="noopener noreferrer">'
+        'Issues</a>'
+        f'<a class="becss-project-link-pill" href="{esc_base}/releases" target="_blank" rel="noopener noreferrer">'
+        'Releases</a>'
         '</div>'
         '</section>'
     )

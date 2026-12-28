@@ -112,9 +112,9 @@ EXPECTED_ROUTES = {
         "/publish/download-zip", "/publish/check-links",
     ],
     "bp_home_editor.py": ["/home-editor", "/home-editor/save"],
-    "bp_sites.py": ["/sites", "/sites/switch", "/sites/clone", "/sites/rename", "/build-config/theme-pack", "/build-config/theme-pack/clone", "/build-config/taxonomies", "/build-config"],
+    "bp_sites.py": ["/sites", "/sites/switch", "/sites/clone", "/sites/rename", "/build-config/theme-pack", "/build-config/theme-pack/clone", "/build-config/typography-preset", "/build-config/fonts", "/build-config/taxonomies", "/build-config"],
     "bp_system.py": [
-        "/system",
+        "/about", "/system",
         "/system/config",
         "/system/favicon",
         "/system/export/<target>",

@@ -28,7 +28,6 @@ from src.infra.inf_time import (
 _parse_pacific_datetime = parse_pacific_datetime
 
 __all__ = [
-    "PACIFIC_TZ",
     "_parse_pacific_datetime",
     "default_backdrop_filename",
     "format_pacific_date",
@@ -38,16 +37,60 @@ __all__ = [
 
 
 def default_backdrop_filename(theme_name: str) -> str:
+    """Perform default backdrop filename."""
     active = normalize_theme(theme_name)
     return "branding/feed_img_light.webp" if active == "light" else "branding/feed_img_dark.webp"
 
 
 def _author_initial(author_name: str) -> str:
+    """Perform author initial."""
     cleaned = (author_name or "").strip()
     for char in cleaned:
         if char.isalnum():
             return char.upper()
     return "A"
+
+
+def _render_card_media_block(
+    featured_asset_filename: Optional[str],
+    safe_prefix: str,
+    safe_title: str,
+    safe_cat: str,
+    theme_cls: str,
+    backdrop_src: str,
+    light_backdrop_src: str,
+    dark_backdrop_src: str,
+) -> str:
+    """Render the card thumbnail or default theme backdrop media block."""
+    overlay_badge = f'<span class="becss-card__overlay-badge">{safe_cat}</span>' if safe_cat else ""
+    if featured_asset_filename and featured_asset_filename.strip():
+        raw_asset_ref = featured_asset_filename.strip()
+        if raw_asset_ref.lower().startswith(("https://", "http://")):
+            img_src = escape_user_text(
+                sanitize_url(raw_asset_ref, allow_relative=False, default=backdrop_src), quote=True
+            )
+        elif raw_asset_ref.startswith("projects/"):
+            img_src = escape_user_text(f"{safe_prefix}{raw_asset_ref}", quote=True)
+        else:
+            img_src = escape_user_text(f"{safe_prefix}assets/{raw_asset_ref}", quote=True)
+        return (
+            f'<div class="becss-card__media {theme_cls}">'
+            f'<img src="{img_src}" alt="{safe_title}" decoding="async" '
+            f'data-fallback="{backdrop_src}">'
+            f'<div class="becss-card__overlay card-text-overlay-fallback">'
+            f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'
+            f"{overlay_badge}"
+            f"</div></div>"
+        )
+    return (
+        f'<div class="becss-card__media {theme_cls} is-default-backdrop">'
+        f'<img src="{backdrop_src}" alt="{safe_title}" decoding="async" '
+        f'data-light-backdrop="{light_backdrop_src}" data-dark-backdrop="{dark_backdrop_src}">'
+        f'<div class="becss-card__overlay">'
+        f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'
+        f"{overlay_badge}"
+        f"</div></div>"
+    )
 
 
 def render_feed_card(
@@ -89,35 +132,16 @@ def render_feed_card(
     safe_full = escape_user_text(pacific_full, quote=True)
     safe_display_date = escape_user_text(display_date)
 
-    overlay_badge = f'<span class="becss-card__overlay-badge">{safe_cat}</span>' if safe_cat else ""
-    has_custom = bool(featured_asset_filename and featured_asset_filename.strip())
-    if has_custom:
-        raw_asset_ref = featured_asset_filename.strip()
-        if raw_asset_ref.lower().startswith(("https://", "http://")):
-            img_src = escape_user_text(sanitize_url(raw_asset_ref, allow_relative=False, default=backdrop_src), quote=True)
-        elif raw_asset_ref.startswith("projects/"):
-            img_src = escape_user_text(f"{safe_prefix}{raw_asset_ref}", quote=True)
-        else:
-            img_src = escape_user_text(f"{safe_prefix}assets/{raw_asset_ref}", quote=True)
-        media_block = (
-            f'<div class="becss-card__media {theme_cls}">'
-            f'<img src="{img_src}" alt="{safe_title}" decoding="async" '
-            f'data-fallback="{backdrop_src}">'
-            f'<div class="becss-card__overlay card-text-overlay-fallback">'
-            f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'
-            f"{overlay_badge}"
-            f"</div></div>"
-        )
-    else:
-        media_block = (
-            f'<div class="becss-card__media {theme_cls} is-default-backdrop">'
-            f'<img src="{backdrop_src}" alt="{safe_title}" decoding="async" '
-            f'data-light-backdrop="{light_backdrop_src}" data-dark-backdrop="{dark_backdrop_src}">'
-            f'<div class="becss-card__overlay">'
-            f'<span class="becss-card__overlay-rule" aria-hidden="true"></span>'
-            f"{overlay_badge}"
-            f"</div></div>"
-        )
+    media_block = _render_card_media_block(
+        featured_asset_filename,
+        safe_prefix,
+        safe_title,
+        safe_cat,
+        theme_cls,
+        backdrop_src,
+        light_backdrop_src,
+        dark_backdrop_src,
+    )
 
     kicker_html = f'<span class="becss-card__kicker">{safe_cat}</span>' if safe_cat else ""
     excerpt_html = f'<p class="becss-card__excerpt">{safe_excerpt}</p>' if safe_excerpt else ""

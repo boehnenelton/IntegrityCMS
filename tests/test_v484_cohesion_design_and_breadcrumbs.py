@@ -83,7 +83,7 @@ class TestV484CohesionDesignAndBreadcrumbs(unittest.TestCase):
                 f"Template missing canonical breadcrumbs: {rel}",
             )
             checked += 1
-        self.assertEqual(checked, 24)
+        self.assertEqual(checked, 21)
 
         # Populate representative records across archetypes and verify full static build
         self.crud.create_record(

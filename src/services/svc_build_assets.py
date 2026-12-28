@@ -14,13 +14,14 @@ import secrets
 import re
 import shutil
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Set
+from typing import Any, Callable, Dict, List, Set, Tuple
 
 from src.domain.dom_card_renderer import default_backdrop_filename
 from src.domain.dom_theme_engine import compose_theme_css
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_lifecycle import ensure_default_brand_asset_files
 from src.services.svc_media import RETAINED_DOMAINS
+from src.infra.inf_schema_fields import FIELDS
 
 ASSET_REF_RE = re.compile(r"assets/([A-Za-z0-9._\-/]+)")
 
@@ -42,7 +43,7 @@ def read_build_manifest(build_dir: Path) -> Dict[str, Any]:
     return loaded if isinstance(loaded, dict) else {}
 
 
-def _hash_non_dot_files(target_dir: Path) -> tuple[str, Dict[str, str]]:
+def _hash_non_dot_files(target_dir: Path) -> Tuple[str, Dict[str, str]]:
     """Compute overall SHA-256 digest and per-file SHA-256 map in one streaming pass."""
     overall_hasher = hashlib.sha256()
     file_hashes: Dict[str, str] = {}
@@ -85,7 +86,7 @@ def write_build_manifest_and_diff(
     log_lines: List[str],
     log_fn: Callable[[List[str], str], None],
     link_check: Dict[str, Any] | None = None,
-) -> tuple[str, Dict[str, Any]]:
+) -> Tuple[str, Dict[str, Any]]:
     """Write .build_hash.sha256 and .build_manifest.json with exact added/modified/removed diff."""
     digest_hex, current_files = _hash_non_dot_files(staging_dir)
     prev_manifest = read_build_manifest(previous_build_dir)
@@ -130,7 +131,8 @@ def write_build_manifest_and_diff(
     )
     log_fn(
         log_lines,
-        f"Stage 8 OK: Build manifest diff (+{len(added)} ~{len(modified)} -{len(removed)}, {unchanged_count} unchanged) [{digest_hex[:12]}...]",
+        f"Stage 8 OK: Build manifest diff (+{len(added)} ~{len(modified)} -{len(removed)}, {unchanged_count} "
+        f"unchanged) [{digest_hex[:12]}...]",
     )
     return digest_hex, diff_summary
 
@@ -229,12 +231,12 @@ def copy_storage_assets_and_favicon(
             shutil.copy2(brand_file, dest_path)
 
     for asset_row in assets:
-        if (asset_row.get("asset_role") or "") != "favicon" or not asset_row.get("asset_filename"):
+        if (asset_row.get(FIELDS.ASSET_ROLE) or "") != "favicon" or not asset_row.get(FIELDS.ASSET_FILENAME):
             continue
         try:
-            fav_src = paths.resolve_confined(str(asset_row["asset_filename"]), out_assets)
+            fav_src = paths.resolve_confined(str(asset_row[FIELDS.ASSET_FILENAME]), out_assets)
         except ValueError as exc:
-            LOGGER.warning("Skipped unconfined favicon asset %s: %s", asset_row.get("asset_filename"), exc)
+            LOGGER.warning("Skipped unconfined favicon asset %s: %s", asset_row.get(FIELDS.ASSET_FILENAME), exc)
             continue
         if fav_src.is_file() and not fav_src.is_symlink():
             shutil.copy2(fav_src, out_root / "favicon.ico")
@@ -268,6 +270,10 @@ def materialize_theme_and_assets(
     target_dir: Path | None = None,
     assets: List[Dict[str, Any]] | None = None,
     active_project_slugs: Set[str] | None = None,
+    typography_preset: str = "default",
+    font_heading: str = "default",
+    font_body: str = "default",
+    font_mono: str = "default",
 ) -> None:
     """Execute Stage 2: copy storage assets, standalone apps, composed CSS, and site JS."""
     out_root = target_dir or paths.builds_dir
@@ -277,7 +283,13 @@ def materialize_theme_and_assets(
     out_root.mkdir(parents=True, exist_ok=True)
     out_assets.mkdir(parents=True, exist_ok=True)
 
-    copy_storage_assets_and_favicon(paths, out_root, out_assets, assets or [], active_project_slugs=active_project_slugs)
+    copy_storage_assets_and_favicon(
+        paths,
+        out_root,
+        out_assets,
+        assets or [],
+        active_project_slugs=active_project_slugs
+    )
 
     if apps_enabled and paths.standalone_apps_dir.exists():
         dst_apps = out_root / "standalone_apps"
@@ -285,12 +297,26 @@ def materialize_theme_and_assets(
             shutil.rmtree(dst_apps)
         _copy_tree_confined_no_symlinks(paths, paths.standalone_apps_dir, dst_apps)
 
-    css_text = compose_theme_css(paths.theme_styles_dir(theme_pack), active_theme)
+    css_text = compose_theme_css(
+        paths.theme_styles_dir(theme_pack),
+        active_theme,
+        typography_preset=typography_preset,
+        font_heading=font_heading,
+        font_body=font_body,
+        font_mono=font_mono,
+    )
     (out_root / "style.css").write_text(css_text, encoding="utf-8")
     site_js_src = paths.scripts_dir / "becss-site.js"
     if site_js_src.exists():
         shutil.copy2(site_js_src, out_root / "becss-site.js")
-    log_fn(log_lines, f"Stage 2 OK: Materialized assets, style.css ({theme_pack}/{active_theme}), and becss-site.js")
+    log_fn(
+        log_lines,
+        (
+            f"Stage 2 OK: Materialized assets, style.css "
+            f"({theme_pack}/{active_theme}/{typography_preset}; fonts={font_heading}/{font_body}/{font_mono}), "
+            "and becss-site.js"
+        ),
+    )
 
 
 def collect_protected_assets(
@@ -307,15 +333,15 @@ def collect_protected_assets(
     for html_content in emitted.values():
         protected.update(ASSET_REF_RE.findall(html_content))
     for asset_row in assets:
-        fname = asset_row.get("asset_filename") or ""
+        fname = asset_row.get(FIELDS.ASSET_FILENAME) or ""
         if not fname:
             continue
-        domain_val = (asset_row.get("asset_domain") or "content").strip().lower()
+        domain_val = (asset_row.get(FIELDS.ASSET_DOMAIN) or "content").strip().lower()
         if (
-            asset_row.get("asset_is_brand_default")
-            or asset_row.get("asset_keep_unused")
+            asset_row.get(FIELDS.ASSET_IS_BRAND_DEFAULT)
+            or asset_row.get(FIELDS.ASSET_KEEP_UNUSED)
             or domain_val in RETAINED_DOMAINS
-            or (asset_row.get("asset_assoc_uuid") or "").strip()
+            or (asset_row.get(FIELDS.ASSET_ASSOC_UUID) or "").strip()
         ):
             protected.add(fname)
     return protected

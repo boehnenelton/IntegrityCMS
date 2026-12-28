@@ -7,7 +7,7 @@ Tier 5 Blueprint: Unified Publisher & Deploy Control Center
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, List
 
 import html
 import tempfile
@@ -34,6 +34,7 @@ _MAX_BUILD_LOG_LINES = 500
 
 
 def _read_bounded_build_log(log_path) -> str:
+    """Read bounded build log."""
     if not log_path.exists():
         return ""
     file_size = log_path.stat().st_size
@@ -45,6 +46,7 @@ def _read_bounded_build_log(log_path) -> str:
     return "\n".join(lines[-_MAX_BUILD_LOG_LINES:])
 
 def _render_build_diff_and_links_card(builds_dir) -> str:
+    """Render build diff and links card."""
     manifest = read_build_manifest(builds_dir)
     diff = manifest.get("diff") if isinstance(manifest.get("diff"), dict) else {}
     link_check = manifest.get("link_check") if isinstance(manifest.get("link_check"), dict) else {}
@@ -65,7 +67,7 @@ def _render_build_diff_and_links_card(builds_dir) -> str:
         f'<p>Internal links checked: <strong>{links_checked}</strong> | '
         f'Broken references: <strong>{len(broken_links)}</strong></p>'
     )
-    changed_rows: list[str] = []
+    changed_rows: List[str] = []
     for change_type, path_list in (("ADDED", added_list), ("MODIFIED", modified_list), ("REMOVED", removed_list)):
         for rel_path in path_list[:20]:
             changed_rows.append(f"<tr><td>{change_type}</td><td><code>{html.escape(str(rel_path))}</code></td></tr>")
@@ -103,6 +105,7 @@ def _render_build_diff_and_links_card(builds_dir) -> str:
 
 @bp_publisher.route("/publish")
 def publish_index() -> Any:
+    """Handle GET /publish (publish index)."""
     paths = current_app.config["CMS_PATHS"]
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     crud = EntityCRUDService(paths)
@@ -125,22 +128,35 @@ def publish_index() -> Any:
         '<div class="card"><h2>1. Build &amp; Theme Controls</h2>'
         '<form method="post" action="/publish/theme">' + csrf_input() + ''
         f'<label>Active Theme (current: {html.escape(site_config.get("active_theme", "dark"))})</label>'
-        '<select name="active_theme"><option value="dark">dark.css</option><option value="light">light.css</option></select>'
+        '<select name="active_theme"><option value="dark">dark.css</option><option value="light">light.css</option>'
+        '</select>'
         '<button class="btn" type="submit">Save Theme</button></form>'
         '<div class="row-actions icms-mt-12">'
         '<form class="icms-inline-form" method="post" action="/publish/build">' + csrf_input() + ''
         '<button class="btn btn-red" type="submit">RUN STATIC BUILD</button></form>'
         '<a class="btn" href="/publish/download-zip">Download Site ZIP</a>'
         '</div></div>'
-        f'<div class="card"><h2>2. Local Preview (:8000) &amp; Cloudflare</h2>'
-        f'<p>Status: {"RUNNING (" + html.escape(str(preview_status["url"])) + ")" if preview_status["running"] else "STOPPED"}</p>'
+        '<div class="card"><h2>2. Local Preview (:8000) &amp; Cloudflare</h2>'
+        + "<p>Status: "
+        + (
+            f'RUNNING ({html.escape(str(preview_status["url"]))})'
+            if preview_status["running"]
+            else "STOPPED"
+        )
+        + "</p>"
+        +
         '<div class="row-actions icms-mb-12">'
-        '<form class="icms-inline-form" method="post" action="/publish/preview/start">' + csrf_input() + '<button class="btn" type="submit">Start</button></form>'
-        '<form class="icms-inline-form" method="post" action="/publish/preview/stop">' + csrf_input() + '<button class="btn" type="submit">Stop</button></form>'
+        + '<form class="icms-inline-form" method="post" action="/publish/preview/start">'
+        + csrf_input()
+        + '<button class="btn" type="submit">Start</button></form>'
+        + '<form class="icms-inline-form" method="post" action="/publish/preview/stop">'
+        + csrf_input()
+        + '<button class="btn" type="submit">Stop</button></form>'
         + open_btn_html
         + '</div>'
         '<form class="icms-mt-12" method="post" action="/publish/cloudflare">' + csrf_input() + ''
-        f'<label>Cloudflare Project</label><input type="text" name="cloudflare_project" value="{html.escape(site_config.get("cloudflare_project", ""))}">'
+        '<label>Cloudflare Project</label><input type="text" name="cloudflare_project" '
+        f'value="{html.escape(site_config.get("cloudflare_project", ""))}">'
         '<button class="btn btn-red" type="submit">DEPLOY TO CLOUDFLARE PAGES</button></form></div>'
         '</div>'
         + _render_build_diff_and_links_card(paths.builds_dir)
@@ -158,6 +174,7 @@ def publish_index() -> Any:
 
 @bp_publisher.route("/publish/build", methods=["POST"])
 def publish_build() -> Any:
+    """Handle POST /publish/build (publish build)."""
     paths = current_app.config["CMS_PATHS"]
     clean = request.form.get("mode", "clean") != "incremental"
     prune = request.form.get("prune", "true") != "false"
@@ -169,6 +186,7 @@ def publish_build() -> Any:
 
 @bp_publisher.route("/publish/log")
 def publish_log() -> Any:
+    """Handle GET /publish/log (publish log)."""
     paths = current_app.config["CMS_PATHS"]
     text = _read_bounded_build_log(paths.build_log_path)
     return jsonify({"log": text.splitlines()})
@@ -176,6 +194,7 @@ def publish_log() -> Any:
 
 @bp_publisher.route("/publish/theme", methods=["POST"])
 def publish_theme() -> Any:
+    """Handle POST /publish/theme (publish theme)."""
     paths = current_app.config["CMS_PATHS"]
     theme = normalize_theme(request.form.get("active_theme", "dark"))
     EntityCRUDService(paths).set_site_config("active_theme", theme, group="theme")
@@ -184,9 +203,19 @@ def publish_theme() -> Any:
 
 @bp_publisher.route("/publish/skeletons", methods=["POST"])
 def publish_skeletons() -> Any:
+    """Handle POST /publish/skeletons (publish skeletons)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
-    for key in ("home_slot", "article_slot", "category_slot", "projects_slot", "bulletin_enabled", "bulletin_mode", "bulletin_title", "bulletin_body"):
+    for key in (
+        "home_slot",
+        "article_slot",
+        "category_slot",
+        "projects_slot",
+        "bulletin_enabled",
+        "bulletin_mode",
+        "bulletin_title",
+        "bulletin_body"
+    ):
         if key in request.form:
             config_value = request.form.get(key, "")
             if key in ALLOWED_SKELETON_SLOT_KEYS:
@@ -197,18 +226,24 @@ def publish_skeletons() -> Any:
 
 @bp_publisher.route("/publish/preview/start", methods=["POST"])
 def publish_preview_start() -> Any:
+    """Handle POST /publish/preview/start (publish preview start)."""
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.start()
     ok = bool(info.get("ok", True))
     if request.accept_mimetypes.best == "application/json":
         return jsonify(info), (200 if ok else 500)
     if not ok:
-        return redirect_with_flash("/publish", f"Preview server failed to start: {info.get('error', 'unknown error')}", "err")
+        return redirect_with_flash(
+            "/publish",
+            f"Preview server failed to start: {info.get('error', 'unknown error')}",
+            "err"
+        )
     return redirect("/publish")
 
 
 @bp_publisher.route("/publish/preview/stop", methods=["POST"])
 def publish_preview_stop() -> Any:
+    """Handle POST /publish/preview/stop (publish preview stop)."""
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.stop()
     if request.accept_mimetypes.best == "application/json":
@@ -218,6 +253,7 @@ def publish_preview_stop() -> Any:
 
 @bp_publisher.route("/publish/preview/open", methods=["POST"])
 def publish_preview_open() -> Any:
+    """Handle POST /publish/preview/open (publish preview open)."""
     preview_manager = current_app.config["PREVIEW_MANAGER"]
     info = preview_manager.open_in_browser()
     ok = bool(info.get("ok", True))
@@ -230,6 +266,7 @@ def publish_preview_open() -> Any:
 
 @bp_publisher.route("/publish/cloudflare", methods=["POST"])
 def publish_cloudflare() -> Any:
+    """Handle POST /publish/cloudflare (publish cloudflare)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     site_config = crud.get_site_config_map()
@@ -239,6 +276,7 @@ def publish_cloudflare() -> Any:
     return jsonify(deploy_result), (200 if deploy_result.get("ok") else 400)
 
 def _populate_site_zip(builds_dir, buffer) -> None:
+    """Populate site zip."""
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for file_path in sorted(builds_dir.rglob("*")):
             if file_path.is_symlink() or not file_path.is_file():
@@ -252,6 +290,7 @@ def _populate_site_zip(builds_dir, buffer) -> None:
 
 @bp_publisher.route("/publish/download-zip")
 def publish_download_zip() -> Any:
+    """Handle GET /publish/download-zip (publish download zip)."""
     paths = current_app.config["CMS_PATHS"]
     with acquire_operation_lock(paths, "site_zip_export"):
         if not paths.builds_dir.exists():
@@ -262,13 +301,19 @@ def publish_download_zip() -> Any:
         except Exception:
             buffer.close()
             raise
-    response = send_file(buffer, mimetype="application/zip", as_attachment=True, download_name=f"{paths.site_key}_site.zip")
+    response = send_file(
+        buffer,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=f"{paths.site_key}_site.zip"
+    )
     response.call_on_close(buffer.close)
     return response
 
 
 @bp_publisher.route("/publish/check-links", methods=["POST"])
 def publish_check_links() -> Any:
+    """Handle POST /publish/check-links (publish check links)."""
     paths = current_app.config["CMS_PATHS"]
     report = check_build_internal_links(paths.builds_dir)
     if request.accept_mimetypes.best == "application/json":
@@ -284,6 +329,7 @@ def publish_check_links() -> Any:
         )
     return redirect_with_flash(
         "/publish",
-        f"Internal link audit clean: 0 broken references ({report['links_checked']} checked across {report['files_scanned']} pages).",
+        f"Internal link audit clean: 0 broken references ({report['links_checked']} "
+        f"checked across {report['files_scanned']} pages).",
     )
 

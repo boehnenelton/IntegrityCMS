@@ -16,7 +16,7 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.domain.dom_gallery import validate_external_image_url
 from src.domain.dom_security import safe_int, sanitize_url
@@ -43,6 +43,7 @@ class _ImgBBOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> Any:  # type: ignore[override]
+        """Perform redirect request on _ImgBBOnlyRedirectHandler."""
         target = urllib.parse.urlparse(newurl)
         if target.scheme.lower() != "https" or (target.hostname or "").lower() != IMGBB_API_HOST:
             raise urllib.error.HTTPError(
@@ -66,10 +67,10 @@ def _open_imgbb_request(req: urllib.request.Request, timeout: int) -> Any:
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def _build_multipart_form_body(form_fields: Dict[str, str]) -> tuple[bytes, str]:
+def _build_multipart_form_body(form_fields: Dict[str, str]) -> Tuple[bytes, str]:
     """Encode form fields as multipart/form-data to avoid percent-encoding expansion on base64 payloads."""
     boundary = f"----IntegrityCMSImgBB{secrets.token_hex(12)}"
-    parts: list[bytes] = []
+    parts: List[bytes] = []
     boundary_bytes = boundary.encode("ascii")
     for field_name, field_value in form_fields.items():
         parts.append(
@@ -113,16 +114,19 @@ def resolve_imgbb_api_key(
 
 
 def _safe_str(mapping: Dict[str, Any], key: str, default: str = "") -> str:
+    """Perform safe str."""
     val = mapping.get(key)
     return str(val).strip() if val else default
 
 
 def _safe_https_url(mapping: Dict[str, Any], key: str, default: str = "") -> str:
+    """Perform safe https url."""
     raw = _safe_str(mapping, key, default)
     return sanitize_url(raw, allow_relative=False, default=default)
 
 
 def _sub_dict(mapping: Dict[str, Any], key: str) -> Dict[str, Any]:
+    """Perform sub dict."""
     val = mapping.get(key)
     return val if isinstance(val, dict) else {}
 
@@ -175,7 +179,9 @@ def _post_imgbb_payload(
 ) -> Dict[str, Any]:
     """Execute the ImgBB v1 multipart POST request and return normalized response data."""
     if not api_key or not api_key.strip():
-        raise ValueError("ImgBB API key is not configured. Set IMGBB_API_KEY or configure it in Image Gallery Settings.")
+        raise ValueError(
+            "ImgBB API key is not configured. Set IMGBB_API_KEY or configure it in Image Gallery Settings."
+        )
     clean_key = api_key.strip()
     form_fields: Dict[str, str] = {
         "key": clean_key,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Domains: [global, python, data_bejson, branding, libraries_105]
 """
-IntegrityCMS Headless CLI (V525).
+IntegrityCMS Headless CLI.
 Provides full Flask-free administrative control parity across internal1..5 and external1..5 slots:
 status, build, build-log, export-zip, preview, deploy, reset, lint, check-links, config, snapshot,
 sites, theme, taxonomies, categories, authors, pages, bulletins, media, docs, projects, videos,
@@ -10,6 +10,8 @@ gallery, nav, social, ads, widgets, and apps.
 
 from __future__ import annotations
 
+from typing import List
+
 # RELATIONAL_ID: 0e4aa6f9-06d3-40a8-960f-75df84212ead
 from src.infra.inf_version import get_project_version
 
@@ -17,6 +19,7 @@ VERSION = get_project_version()
 
 import argparse
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -31,7 +34,8 @@ ensure_libraries_105()
 from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_link_checker import check_build_internal_links
-from src.domain.dom_security import sanitize_theme_pack
+from src.domain.dom_security import sanitize_theme_pack, sanitize_typography_preset
+from src.domain.dom_theme_engine import normalize_font_choice
 from src.infra.inf_logging import configure_logging, reset_log_context, set_log_context
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_cli_admin import (
@@ -60,19 +64,22 @@ from src.services.svc_site_registry import SiteRegistryService
 from src.services.svc_themes import clone_theme_pack, list_theme_packs_info
 
 
+LOGGER = logging.getLogger("src.cms_cli")
+
+
 def _emit_tuple(code: int, payload: dict) -> int:
+    """Emit tuple."""
     print(json.dumps(payload, indent=2))
     return code
 
 
 def cmd_build(paths: CMSPaths, args: argparse.Namespace, registry: SiteRegistryService | None = None) -> int:
+    """Perform cmd build."""
     slot_exists = paths.manifest_path.exists()
     if args.site and not slot_exists and not getattr(args, "init", False):
-        print(
-            f"Refusing to build uninitialized slot '{paths.site_key}'. "
-            "Activate it in /sites or pass --init.",
-            file=sys.stderr,
-        )
+        msg = f"Refusing to build uninitialized slot '{paths.site_key}'. Activate it in /sites or pass --init."
+        LOGGER.warning(msg)
+        print(msg, file=sys.stderr)
         return 2
     bootstrap_cms(paths)
     if registry is not None:
@@ -84,6 +91,7 @@ def cmd_build(paths: CMSPaths, args: argparse.Namespace, registry: SiteRegistryS
 
 
 def cmd_preview(paths: CMSPaths, args: argparse.Namespace) -> int:
+    """Perform cmd preview."""
     mgr = PreviewServerManager(paths, host=args.host, port=args.port)
     info = mgr.start()
     print(f"Preview server running at {info['url']} (serving {info['directory']})")
@@ -99,6 +107,7 @@ def cmd_preview(paths: CMSPaths, args: argparse.Namespace) -> int:
 
 
 def cmd_deploy(paths: CMSPaths, args: argparse.Namespace) -> int:
+    """Perform cmd deploy."""
     res = deploy_to_cloudflare_pages(
         paths,
         project_name=args.project,
@@ -110,7 +119,9 @@ def cmd_deploy(paths: CMSPaths, args: argparse.Namespace) -> int:
 
 
 def cmd_reset(paths: CMSPaths, args: argparse.Namespace) -> int:
+    """Perform cmd reset."""
     if not args.confirm:
+        LOGGER.warning("Refusing Factory Reset without --confirm flag.")
         print("Refusing Factory Reset without --confirm flag.", file=sys.stderr)
         return 2
     res = factory_reset(paths)
@@ -119,6 +130,7 @@ def cmd_reset(paths: CMSPaths, args: argparse.Namespace) -> int:
 
 
 def cmd_lint(paths: CMSPaths, args: argparse.Namespace) -> int:
+    """Perform cmd lint."""
     if args.builds:
         target = paths.builds_dir
     else:
@@ -135,6 +147,7 @@ def cmd_lint(paths: CMSPaths, args: argparse.Namespace) -> int:
 
 
 def cmd_check_links(paths: CMSPaths, _args: argparse.Namespace) -> int:
+    """Perform cmd check links."""
     if not paths.builds_dir.exists():
         print(json.dumps({"ok": False, "error": f"Build directory not found: {paths.builds_dir}"}, indent=2))
         return 2
@@ -144,6 +157,7 @@ def cmd_check_links(paths: CMSPaths, _args: argparse.Namespace) -> int:
 
 
 def cmd_theme(paths: CMSPaths, args: argparse.Namespace) -> int:
+    """Perform cmd theme."""
     if args.theme_action == "list":
         return _emit_tuple(0, {"ok": True, "themes": list_theme_packs_info(paths)})
     if args.theme_action == "clone":
@@ -166,10 +180,54 @@ def cmd_theme(paths: CMSPaths, args: argparse.Namespace) -> int:
             bootstrap_cms(paths)
         EntityCRUDService(paths).set_site_config("active_theme", args.color_mode)
         return _emit_tuple(0, {"ok": True, "active_theme": args.color_mode})
+    if args.theme_action == "typography":
+        if not paths.manifest_path.exists():
+            bootstrap_cms(paths)
+        preset_name = sanitize_typography_preset(args.preset_name)
+        EntityCRUDService(paths).set_site_config("typography_preset", preset_name, group="theme")
+        return _emit_tuple(0, {"ok": True, "typography_preset": preset_name})
+    if args.theme_action == "fonts":
+        if not paths.manifest_path.exists():
+            bootstrap_cms(paths)
+        crud = EntityCRUDService(paths)
+        current_cfg = crud.get_site_config_map()
+        selected_heading = (
+            normalize_font_choice(args.heading, kind="sans")
+            if args.heading is not None
+            else normalize_font_choice(current_cfg.get("font_heading", "default"), kind="sans")
+        )
+        selected_body = (
+            normalize_font_choice(args.body, kind="sans")
+            if args.body is not None
+            else normalize_font_choice(current_cfg.get("font_body", "default"), kind="sans")
+        )
+        selected_mono = (
+            normalize_font_choice(args.mono, kind="mono")
+            if args.mono is not None
+            else normalize_font_choice(current_cfg.get("font_mono", "default"), kind="mono")
+        )
+        crud.set_site_configs(
+            {
+                "font_heading": selected_heading,
+                "font_body": selected_body,
+                "font_mono": selected_mono,
+            },
+            group="theme",
+        )
+        return _emit_tuple(
+            0,
+            {
+                "ok": True,
+                "font_heading": selected_heading,
+                "font_body": selected_body,
+                "font_mono": selected_mono,
+            },
+        )
     return 2
 
 
 def cmd_sites(paths: CMSPaths, args: argparse.Namespace, registry: SiteRegistryService) -> int:
+    """Perform cmd sites."""
     if args.sites_action == "list":
         slots = registry.list_slots(mode=args.mode)
         return _emit_tuple(0, {"ok": True, "slots": slots})
@@ -207,6 +265,7 @@ def cmd_sites(paths: CMSPaths, args: argparse.Namespace, registry: SiteRegistryS
 # Modular Subparser Registrations (kept compact for CC <= 20)
 # ------------------------------------------------------------------
 def _register_pages_subparser(sub: argparse._SubParsersAction) -> None:
+    """Register pages subparser."""
     pages_parser = sub.add_parser("pages", help="Headless CRUD, duplicate & HTML import for PageRecord entries")
     pages_sub = pages_parser.add_subparsers(dest="pages_action", required=True)
 
@@ -264,6 +323,7 @@ def _register_pages_subparser(sub: argparse._SubParsersAction) -> None:
 
 
 def _register_media_subparser(sub: argparse._SubParsersAction) -> None:
+    """Register media subparser."""
     media_parser = sub.add_parser("media", help="Headless CRUD, external URL registration, audit & GC for MediaAsset")
     media_sub = media_parser.add_subparsers(dest="media_action", required=True)
 
@@ -297,10 +357,15 @@ def _register_media_subparser(sub: argparse._SubParsersAction) -> None:
     media_sub.add_parser("audit", help="Audit missing, unregistered, and orphaned media/body files")
     media_gc = media_sub.add_parser("gc", help="Garbage-collect orphaned media files, content bodies, and thumbnails")
     media_gc.add_argument("--dry-run", action="store_true", help="Report reclaimable items without deleting files")
-    media_gc.add_argument("--include-unused-records", action="store_true", help="Also delete unreferenced content MediaAsset records")
+    media_gc.add_argument(
+        "--include-unused-records",
+        action="store_true",
+        help="Also delete unreferenced content MediaAsset records"
+    )
 
 
 def _register_docs_subparser(sub: argparse._SubParsersAction) -> None:
+    """Register docs subparser."""
     docs_parser = sub.add_parser("docs", help="Headless CRUD, import & e-book compilation for DocumentRecord entries")
     docs_sub = docs_parser.add_subparsers(dest="docs_action", required=True)
 
@@ -360,6 +425,7 @@ def _register_docs_subparser(sub: argparse._SubParsersAction) -> None:
 
 
 def _register_projects_subparser(sub: argparse._SubParsersAction) -> None:
+    """Register projects subparser."""
     projects_parser = sub.add_parser("projects", help="Headless CRUD, GitHub sync & sub-pages for ProjectShowcase")
     proj_sub = projects_parser.add_subparsers(dest="projects_action", required=True)
 
@@ -414,6 +480,7 @@ def _register_projects_subparser(sub: argparse._SubParsersAction) -> None:
 
 
 def _register_ops_subparsers(sub: argparse._SubParsersAction) -> None:
+    """Register ops subparsers."""
     sub.add_parser("status", help="Show active slot health, deep-verify status, and entity counts")
 
     log_parser = sub.add_parser("build-log", help="Tail the active slot build.log")
@@ -450,6 +517,7 @@ def _register_ops_subparsers(sub: argparse._SubParsersAction) -> None:
 
 
 def _register_editorial_admin_subparsers(sub: argparse._SubParsersAction) -> None:
+    """Register editorial admin subparsers."""
     cat_parser = sub.add_parser("categories", help="Headless CRUD for editorial Categories")
     cat_sub = cat_parser.add_subparsers(dest="categories_action", required=True)
     cat_sub.add_parser("list", help="List editorial categories")
@@ -511,6 +579,7 @@ def _register_editorial_admin_subparsers(sub: argparse._SubParsersAction) -> Non
 
 
 def _register_media_hubs_subparsers(sub: argparse._SubParsersAction) -> None:
+    """Register media hubs subparsers."""
     vid_parser = sub.add_parser("videos", help="Headless Video Hub CRUD, playlists & settings")
     vid_sub = vid_parser.add_subparsers(dest="videos_action", required=True)
     vid_sub.add_parser("list", help="List videos")
@@ -549,6 +618,7 @@ def _register_media_hubs_subparsers(sub: argparse._SubParsersAction) -> None:
 
 
 def _register_chrome_and_apps_subparsers(sub: argparse._SubParsersAction) -> None:
+    """Register chrome and apps subparsers."""
     nav_parser = sub.add_parser("nav", help="Manage NavLink items")
     nav_sub = nav_parser.add_subparsers(dest="chrome_action", required=True)
     nav_sub.add_parser("list", help="List nav links")
@@ -605,6 +675,7 @@ def _register_chrome_and_apps_subparsers(sub: argparse._SubParsersAction) -> Non
 
 
 def _register_theme_and_sites_subparsers(sub: argparse._SubParsersAction) -> None:
+    """Register theme and sites subparsers."""
     theme_parser = sub.add_parser("theme", help="List, clone, activate, or switch color mode for theme packs")
     theme_sub = theme_parser.add_subparsers(dest="theme_action", required=True)
     theme_sub.add_parser("list", help="List available validated theme packs")
@@ -616,6 +687,30 @@ def _register_theme_and_sites_subparsers(sub: argparse._SubParsersAction) -> Non
     theme_use.add_argument("pack_name")
     theme_mode = theme_sub.add_parser("mode", help="Switch active color mode (dark or light)")
     theme_mode.add_argument("color_mode", choices=["dark", "light"])
+    theme_typography = theme_sub.add_parser(
+        "typography",
+        help="Switch per-site typography preset (default or modern_blog)",
+    )
+    theme_typography.add_argument("preset_name", choices=["default", "modern_blog"])
+    theme_fonts = theme_sub.add_parser(
+        "fonts",
+        help="Persist per-site heading, body, and code fonts for future builds",
+    )
+    theme_fonts.add_argument(
+        "--heading",
+        default=None,
+        help="Heading font family (e.g. 'Plus Jakarta Sans', 'Lora', 'system', 'default')"
+    )
+    theme_fonts.add_argument(
+        "--body",
+        default=None,
+        help="Body font family (e.g. 'Inter', 'DM Sans', 'Source Serif 4', 'system', 'default')"
+    )
+    theme_fonts.add_argument(
+        "--mono",
+        default=None,
+        help="Code/mono font family (e.g. 'JetBrains Mono', 'Fira Code', 'system', 'default')"
+    )
 
     sites_parser = sub.add_parser("sites", help="List, switch, rename, clone, or configure build-mode for site slots")
     sites_sub = sites_parser.add_subparsers(dest="sites_action", required=True)
@@ -636,9 +731,11 @@ def _register_theme_and_sites_subparsers(sub: argparse._SubParsersAction) -> Non
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build parser."""
     parser = argparse.ArgumentParser(prog="cms_cli.py", description="IntegrityCMS Headless CLI")
     parser.add_argument("--root", default=str(SCRIPT_DIR), help="Project root directory")
     parser.add_argument("--site", default=None, help="Target site slot key (internal1..5 or external1..5)")
+    parser.add_argument("--version", action="version", version=f"IntegrityCMS V{VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     build_sub = sub.add_parser("build", help="Run 8-stage deterministic static site build")
@@ -660,7 +757,11 @@ def build_parser() -> argparse.ArgumentParser:
     reset_sub.add_argument("--confirm", action="store_true", help="Confirm destructive reset")
 
     lint_sub = sub.add_parser("lint", help="Run Lib_PY/IntegrityCMS scaffold_fluff_linter")
-    lint_sub.add_argument("--builds", action="store_true", help="Lint active slot build/ instead of resources/templates/")
+    lint_sub.add_argument(
+        "--builds",
+        action="store_true",
+        help="Lint active slot build/ instead of resources/templates/"
+    )
     sub.add_parser("check-links", help="Audit active slot build/ HTML for broken internal links and anchors")
 
     _register_ops_subparsers(sub)
@@ -675,7 +776,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: List[str] | None = None) -> int:
+    """Perform main."""
     parser = build_parser()
     args = parser.parse_args(argv)
     base_paths = CMSPaths.from_root(args.root)

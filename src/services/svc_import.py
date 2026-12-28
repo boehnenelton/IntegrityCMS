@@ -13,11 +13,12 @@ import html
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.domain.dom_security import sanitize_html, sanitize_slug, validate_template_name
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
+from src.infra.inf_schema_fields import FIELDS
 
 ALLOWED_HTML_EXTENSIONS = frozenset({".html", ".htm"})
 ALLOWED_IMPORT_PAGE_TYPES = frozenset({"blog", "page", "article"})
@@ -36,6 +37,7 @@ class _HTMLMetadataExtractor(HTMLParser):
     """Lightweight stdlib parser for <title>, first <h1>, and <meta name='description'>."""
 
     def __init__(self) -> None:
+        """Initialize _HTMLMetadataExtractor."""
         super().__init__(convert_charrefs=True)
         self.title_parts: List[str] = []
         self.h1_parts: List[str] = []
@@ -45,6 +47,7 @@ class _HTMLMetadataExtractor(HTMLParser):
         self._captured_h1 = False
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        """Handle starttag."""
         lower_tag = tag.lower()
         if lower_tag == "title":
             self._in_title = True
@@ -56,6 +59,7 @@ class _HTMLMetadataExtractor(HTMLParser):
                 self.meta_description = attr_map.get("content", "").strip()
 
     def handle_endtag(self, tag: str) -> None:
+        """Handle endtag."""
         lower_tag = tag.lower()
         if lower_tag == "title":
             self._in_title = False
@@ -64,6 +68,7 @@ class _HTMLMetadataExtractor(HTMLParser):
             self._captured_h1 = True
 
     def handle_data(self, data: str) -> None:
+        """Handle data."""
         if self._in_title:
             self.title_parts.append(data)
         elif self._in_h1:
@@ -103,7 +108,8 @@ def extract_html_document(raw_html: str, filename: str) -> Dict[str, str]:
     }
 
 
-def _allocate_unique_slug(existing_slugs: set[str], raw_slug: str) -> str:
+def _allocate_unique_slug(existing_slugs: Set[str], raw_slug: str) -> str:
+    """Perform allocate unique slug."""
     base_slug = sanitize_slug(raw_slug, fallback="page")
     candidate = base_slug
     counter = 2
@@ -115,6 +121,7 @@ def _allocate_unique_slug(existing_slugs: set[str], raw_slug: str) -> str:
 
 
 def _decode_html_bytes(raw_bytes: bytes) -> str:
+    """Perform decode html bytes."""
     if not raw_bytes:
         raise ValueError("File is empty.")
     if len(raw_bytes) > _MAX_FILE_BYTES:
@@ -129,28 +136,37 @@ def _decode_html_bytes(raw_bytes: bytes) -> str:
 
 def _ingest_single_file(
     crud: EntityCRUDService,
-    existing_slugs: set[str],
+    existing_slugs: Set[str],
     filename: str,
     raw_bytes: bytes,
     options: Dict[str, Any],
 ) -> Dict[str, Any]:
+    """Perform ingest single file."""
     safe_name = Path(str(filename or "")).name
     if Path(safe_name).suffix.lower() not in ALLOWED_HTML_EXTENSIONS:
-        return {"filename": safe_name or "(unnamed)", "status": "skipped", "error": "Only .html and .htm files are supported."}
+        return {
+            "filename": safe_name or "(unnamed)",
+            "status": "skipped",
+            "error": "Only .html and .htm files are supported."
+        }
     try:
         raw_text = _decode_html_bytes(raw_bytes)
         extracted = extract_html_document(raw_text, safe_name)
         if not extracted["body_html"]:
-            return {"filename": safe_name, "status": "skipped", "error": "No usable HTML body content remained after sanitization."}
+            return {
+                "filename": safe_name,
+                "status": "skipped",
+                "error": "No usable HTML body content remained after sanitization."
+            }
         slug = _allocate_unique_slug(existing_slugs, extracted["title"])
         created = crud.create_record(
             "PageRecord",
             {
                 "page_slug": slug,
                 "page_title": extracted["title"],
-                "page_type": options["page_type"],
+                "page_type": options[FIELDS.PAGE_TYPE],
                 "page_cat_uuid_fk": options["category_uuid"],
-                "page_author_uuid_fk": options["author_uuid"],
+                "page_author_uuid_fk": options[FIELDS.AUTHOR_UUID],
                 "page_featured_asset_fk": None,
                 "page_og_asset_fk": None,
                 "page_project_uuid_fk": None,
@@ -158,14 +174,14 @@ def _ingest_single_file(
                 "page_excerpt": extracted["excerpt"],
                 "page_topical_links_json": "[]",
                 "page_featured_diagram_fk": "",
-                "page_status": options["page_status"],
+                "page_status": options[FIELDS.PAGE_STATUS],
             },
             body_html=extracted["body_html"],
         )
         return {
             "filename": safe_name,
             "status": "imported",
-            "record_uuid": created["record_uuid"],
+            "record_uuid": created[FIELDS.RECORD_UUID],
             "title": extracted["title"],
             "slug": slug,
         }
@@ -174,6 +190,7 @@ def _ingest_single_file(
 
 
 def _validate_html_batch_limits(file_list: List[Tuple[str, bytes]]) -> None:
+    """Validate html batch limits."""
     if not file_list:
         raise ValueError("Please select at least one .html or .htm file to import.")
     if len(file_list) > _MAX_BATCH_FILES:
@@ -190,6 +207,7 @@ def _normalize_batch_import_options(
     page_status: str,
     template_key: str,
 ) -> Dict[str, Any]:
+    """Normalize batch import options."""
     return {
         "category_uuid": (category_uuid or "").strip() or None,
         "author_uuid": (author_uuid or "").strip() or None,
@@ -213,15 +231,15 @@ def batch_import_html_pages(
     file_list = list(files)
     _validate_html_batch_limits(file_list)
     options = _normalize_batch_import_options(category_uuid, author_uuid, page_type, page_status, template_key)
-    norm_type = options["page_type"]
+    norm_type = options[FIELDS.PAGE_TYPE]
 
     crud = EntityCRUDService(paths)
     results: List[Dict[str, Any]] = []
     with crud.db.write_lock():
         existing_slugs = {
-            str(row.get("page_slug") or "")
+            str(row.get(FIELDS.PAGE_SLUG) or "")
             for row in crud.list_records("PageRecord")
-            if row.get("page_type") == norm_type
+            if row.get(FIELDS.PAGE_TYPE) == norm_type
         }
         for filename, raw_bytes in file_list:
             results.append(_ingest_single_file(crud, existing_slugs, filename, raw_bytes, options))

@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Dict, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from src.infra.inf_schema_fields import FIELDS
 
 PACIFIC_TZ_NAME = "America/Los_Angeles"
 PACIFIC_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M"
@@ -35,16 +36,19 @@ class _USPacificTZFallback(tzinfo):
     """
 
     def _dst_bounds_local(self, year_num: int) -> Tuple[datetime, datetime]:
+        """Perform dst bounds local on _USPacificTZFallback."""
         dst_start = _nth_sunday(year_num, 3, 2).replace(hour=2)
         dst_end = _nth_sunday(year_num, 11, 1).replace(hour=2)
         return dst_start, dst_end
 
     def _dst_bounds_utc(self, year_num: int) -> Tuple[datetime, datetime]:
+        """Perform dst bounds utc on _USPacificTZFallback."""
         dst_start_utc = _nth_sunday(year_num, 3, 2).replace(hour=10)
         dst_end_utc = _nth_sunday(year_num, 11, 1).replace(hour=9)
         return dst_start_utc, dst_end_utc
 
     def _is_dst(self, target_datetime: Optional[datetime]) -> bool:
+        """Return whether dst."""
         if target_datetime is None or target_datetime.year < 2007:
             return False
         naive_local = target_datetime.replace(tzinfo=None)
@@ -56,6 +60,7 @@ class _USPacificTZFallback(tzinfo):
         return False
 
     def fromutc(self, target_datetime: datetime) -> datetime:
+        """Perform fromutc on _USPacificTZFallback."""
         naive_utc = target_datetime.replace(tzinfo=None)
         if naive_utc.year < 2007:
             return (naive_utc - timedelta(hours=8)).replace(tzinfo=self, fold=0)
@@ -66,12 +71,15 @@ class _USPacificTZFallback(tzinfo):
         return (naive_utc + timedelta(hours=offset_hours)).replace(tzinfo=self, fold=fold_flag)
 
     def utcoffset(self, target_datetime: Optional[datetime]) -> timedelta:
+        """Perform utcoffset on _USPacificTZFallback."""
         return timedelta(hours=-7 if self._is_dst(target_datetime) else -8)
 
     def dst(self, target_datetime: Optional[datetime]) -> timedelta:
+        """Perform dst on _USPacificTZFallback."""
         return timedelta(hours=1 if self._is_dst(target_datetime) else 0)
 
     def tzname(self, target_datetime: Optional[datetime]) -> str:
+        """Perform tzname on _USPacificTZFallback."""
         return "PDT" if self._is_dst(target_datetime) else "PST"
 
 
@@ -197,4 +205,4 @@ def pacific_sort_key(raw_timestamp: Optional[str]) -> int:
 
 def effective_page_timestamp(page_record: Dict[str, Any]) -> str:
     """Return the authoritative publish timestamp that dictates feed display and sort order."""
-    return str(page_record.get("page_created_at") or page_record.get("page_updated_at") or "").strip()
+    return str(page_record.get(FIELDS.PAGE_CREATED_AT) or page_record.get(FIELDS.PAGE_UPDATED_AT) or "").strip()

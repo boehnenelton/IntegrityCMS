@@ -31,11 +31,13 @@ LOGGER = logging.getLogger("src.cms_run")
 
 
 def main() -> int:
+    """Perform main."""
     parser = argparse.ArgumentParser(description="IntegrityCMS Unified Admin Server")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=5001, help="Bind port (default: 5001)")
     parser.add_argument("--root", default=str(SCRIPT_DIR), help="Project root directory")
     parser.add_argument("--debug", action="store_true")
+    parser.add_argument("--version", action="version", version=f"IntegrityCMS V{VERSION}")
     args = parser.parse_args()
 
     from src.infra.inf_logging import configure_logging
@@ -45,16 +47,14 @@ def main() -> int:
 
     if args.host not in _LOOPBACK_HOSTS:
         if args.debug:
-            msg = "Refusing to run with --debug on a non-loopback host."
-            LOGGER.error(msg)
-            print(msg, file=sys.stderr)
+            configure_logging(base_paths, level="ERROR", enable_stream=True)
+            LOGGER.error("Refusing to run with --debug on a non-loopback host.")
             return 2
         resolver = SecretVaultResolver()
         token = resolve_admin_token(resolver)
         if not token:
-            msg = "Refusing to bind non-loopback host without INTEGRITY_CMS_ADMIN_TOKEN configured."
-            LOGGER.error(msg)
-            print(msg, file=sys.stderr)
+            configure_logging(base_paths, level="ERROR", enable_stream=True)
+            LOGGER.error("Refusing to bind non-loopback host without INTEGRITY_CMS_ADMIN_TOKEN configured.")
             return 2
 
     from src.web.app import create_app

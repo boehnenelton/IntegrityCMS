@@ -30,6 +30,7 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_videos import VideoHubService
 from src.web.ui_components import paginate_items, redirect_with_flash, render_pagination_bar
+from src.infra.inf_schema_fields import FIELDS
 
 bp_video_hub = Blueprint("bp_video_hub", __name__)
 
@@ -63,12 +64,15 @@ def _render_source_import_cards(media_assets: List[Dict[str, Any]]) -> str:
     youtube_card = (
         '<section class="card video-source-card">'
         "<h3>YouTube Import</h3>"
-        '<p class="muted">Paste any watch, youtu.be, shorts, or embed URL (stored as privacy-enhanced youtube-nocookie.com).</p>'
+        '<p class="muted">Paste any watch, youtu.be, shorts, or embed URL (stored as privacy-enhanced '
+        'youtube-nocookie.com).</p>'
         f'<form method="post" action="/videos">{csrf_input()}'
         '<input type="hidden" name="extmedia_type" value="youtube">'
         '<label>Title</label><input type="text" name="extmedia_title" required placeholder="Video title">'
-        '<label>YouTube URL</label><input type="url" name="extmedia_url" required placeholder="https://www.youtube.com/watch?v=...">'
-        '<label>Tags (comma-separated)</label><input type="text" name="video_tags" placeholder="tutorial, demo, release">'
+        '<label>YouTube URL</label><input type="url" name="extmedia_url" '
+        'required placeholder="https://www.youtube.com/watch?v=...">'
+        '<label>Tags (comma-separated)</label><input type="text" name="video_tags" placeholder="tutorial, '
+        'demo, release">'
         '<div class="video-card-actions">'
         '<button class="btn btn-red" type="submit">Quick Import</button> '
         '<a class="btn" href="/videos/new?source=youtube">Full Composer</a>'
@@ -83,7 +87,8 @@ def _render_source_import_cards(media_assets: List[Dict[str, Any]]) -> str:
         '<input type="hidden" name="extmedia_type" value="direct">'
         '<label>Title</label><input type="text" name="extmedia_title" required placeholder="Direct video title">'
         f'<label>Local MediaAsset (optional)</label><select name="local_asset_fk">{local_opts}</select>'
-        '<label>Or Direct Video URL</label><input type="url" name="extmedia_url" placeholder="https://cdn.example.com/video.mp4">'
+        '<label>Or Direct Video URL</label><input type="url" name="extmedia_url" '
+        'placeholder="https://cdn.example.com/video.mp4">'
         '<label>Tags (comma-separated)</label><input type="text" name="video_tags" placeholder="screencast, local">'
         '<div class="video-card-actions">'
         '<button class="btn btn-red" type="submit">Quick Import</button> '
@@ -98,7 +103,8 @@ def _render_source_import_cards(media_assets: List[Dict[str, Any]]) -> str:
         f'<form method="post" action="/videos">{csrf_input()}'
         '<input type="hidden" name="extmedia_type" value="twitter">'
         '<label>Title</label><input type="text" name="extmedia_title" required placeholder="Clip title">'
-        '<label>X / Twitter Status URL</label><input type="url" name="extmedia_url" required placeholder="https://x.com/handle/status/1234567890">'
+        '<label>X / Twitter Status URL</label><input type="url" name="extmedia_url" '
+        'required placeholder="https://x.com/handle/status/1234567890">'
         '<label>Tags (comma-separated)</label><input type="text" name="video_tags" placeholder="clip, announcement">'
         '<div class="video-card-actions">'
         '<button class="btn btn-red" type="submit">Quick Import</button> '
@@ -109,13 +115,15 @@ def _render_source_import_cards(media_assets: List[Dict[str, Any]]) -> str:
     return f'<div class="video-source-grid">{youtube_card}{direct_card}{twitter_card}</div>'
 
 
-def _render_visibility_options(selected_vis: str) -> str:
+from src.web.ui_components import render_visibility_options
+
+
+def _render_video_visibility_options(selected_vis: str) -> str:
     """Build <option> tags for video visibility choices."""
-    active = normalize_video_visibility(selected_vis)
-    return "".join(
-        f'<option value="{vis_key}"{" selected" if vis_key == active else ""}>'
-        f"{html.escape(VIDEO_VISIBILITY_LABELS[vis_key])}</option>"
-        for vis_key in VIDEO_VISIBILITIES
+    return render_visibility_options(
+        VIDEO_VISIBILITIES,
+        VIDEO_VISIBILITY_LABELS,
+        normalize_video_visibility(selected_vis)
     )
 
 
@@ -137,14 +145,16 @@ def _render_feed_settings_card(feed_settings: Dict[str, Any], all_videos: List[D
     return (
         '<section class="card">'
         "<h3>Feed Layout &amp; Public Visibility</h3>"
-        '<p class="muted">Top main video (Latest or Featured) with a 2x2 paginated grid below. Uncheck public feed to hide /videos/ while still sourcing videos on Editorial or other pages.</p>'
+        '<p class="muted">Top main video (Latest or Featured) with a 2x2 paginated grid below. Uncheck public '
+        'feed to hide /videos/ while still sourcing videos on Editorial or other pages.</p>'
         '<form method="post" action="/videos/settings">'
         + csrf_input()
         + '<div class="video-check-grid">'
         + _render_checkbox("video_feed_public", "Publish Public /videos/ Feed", feed_public)
         + "</div>"
         + f'<label>Top Main Video Mode</label><select name="video_feed_hero_mode">{hero_opts}</select>'
-        + f'<label>Pinned Featured Video (used when Mode = Featured)</label><select name="video_feed_featured_uuid">{featured_opts}</select>'
+        + '<label>Pinned Featured Video (used when Mode = Featured)</label><select name="video_feed_featured_uuid">'
+        f'{featured_opts}</select>'
         + '<div class="video-card-actions"><button class="btn btn-red" type="submit">Save Feed Settings</button></div>'
         + "</form></section>"
     )
@@ -179,7 +189,7 @@ def _build_video_editor_selects(
     projects: Optional[List[Dict[str, Any]]],
 ) -> Dict[str, str]:
     """Build rendered <option> strings for the Video Hub editor form."""
-    active_source = normalize_video_source_type(record.get("extmedia_type") or default_source)
+    active_source = normalize_video_source_type(record.get(FIELDS.EXTMEDIA_TYPE) or default_source)
     source_options = "".join(
         f'<option value="{src_key}"{" selected" if src_key == active_source else ""}>'
         f"{html.escape(VIDEO_SOURCE_LABELS[src_key])}</option>"
@@ -187,11 +197,31 @@ def _build_video_editor_selects(
     )
     return {
         "source": source_options,
-        "visibility": _render_visibility_options(meta.get("visibility") or "public"),
-        "category": _render_select_options(categories, "record_uuid", "cat_name", str(record.get("extmedia_cat_uuid_fk") or "")),
-        "thumb": _render_select_options(media_assets, "record_uuid", "asset_original_name", str(record.get("extmedia_thumb_asset_fk") or "")),
-        "local": _render_select_options(media_assets, "record_uuid", "asset_original_name", str(meta.get("local_asset_fk") or "")),
-        "project": _render_select_options(projects or [], "record_uuid", "project_title", str(meta.get("project_uuid") or "")),
+        "visibility": _render_video_visibility_options(meta.get("visibility") or "public"),
+        "category": _render_select_options(
+            categories,
+            "record_uuid",
+            "cat_name",
+            str(record.get(FIELDS.EXTMEDIA_CAT_UUID_FK) or "")
+        ),
+        "thumb": _render_select_options(
+            media_assets,
+            "record_uuid",
+            "asset_original_name",
+            str(record.get(FIELDS.EXTMEDIA_THUMB_ASSET_FK) or "")
+        ),
+        "local": _render_select_options(
+            media_assets,
+            "record_uuid",
+            "asset_original_name",
+            str(meta.get("local_asset_fk") or "")
+        ),
+        "project": _render_select_options(
+            projects or [],
+            "record_uuid",
+            "project_title",
+            str(meta.get(FIELDS.PROJECT_UUID) or "")
+        ),
     }
 
 
@@ -210,13 +240,13 @@ def _render_video_editor_form(
     select_opts = _build_video_editor_selects(record, meta, default_source, categories, media_assets, projects)
 
     tags_csv = ", ".join(meta.get("tags") or [])
-    display_url = str(meta.get("source_url") or record.get("extmedia_url") or "")
+    display_url = str(meta.get("source_url") or record.get(FIELDS.EXTMEDIA_URL) or "")
     if display_url.startswith("local:"):
         display_url = ""
     checkboxes_html = _render_video_options_fieldset(meta, is_new=not bool(video_record))
-    title_val = html.escape(str(record.get("extmedia_title") or ""), quote=True)
-    slug_val = html.escape(str(record.get("extmedia_slug") or ""), quote=True)
-    desc_val = html.escape(str(meta.get("description") or ""))
+    title_val = html.escape(str(record.get(FIELDS.EXTMEDIA_TITLE) or ""), quote=True)
+    slug_val = html.escape(str(record.get(FIELDS.EXTMEDIA_SLUG) or ""), quote=True)
+    desc_val = html.escape(str(meta.get(FIELDS.DESCRIPTION) or ""))
     transcript_val = html.escape(str(meta.get("transcript") or ""))
 
     return (
@@ -225,19 +255,28 @@ def _render_video_editor_form(
         + csrf_input()
         + '<input type="hidden" name="video_form_full" value="1">'
         f'<label>Title</label><input type="text" name="extmedia_title" required value="{title_val}">'
-        f'<label>Slug (optional - embed anywhere with [[video:slug]])</label><input type="text" name="extmedia_slug" value="{slug_val}" placeholder="auto-generated-from-title">'
+        '<label>Slug (optional - embed anywhere with [[video:slug]])</label><input type="text" name="extmedia_slug" '
+        f'value="{slug_val}" placeholder="auto-generated-from-title">'
         f'<label>Source Type</label><select name="extmedia_type">{select_opts["source"]}</select>'
         f'<label>Visibility</label><select name="video_visibility">{select_opts["visibility"]}</select>'
-        f'<label>Video URL (YouTube, Direct HTTPS, or X / Twitter Status)</label><input type="url" name="extmedia_url" value="{html.escape(display_url, quote=True)}" placeholder="https://www.youtube.com/watch?v=...">'
-        f'<label>Local Direct Video Asset (for Direct Video source)</label><select name="local_asset_fk">{select_opts["local"]}</select>'
-        f'<label>Tags (comma-separated)</label><input type="text" name="video_tags" value="{html.escape(tags_csv, quote=True)}" placeholder="python, architecture, walkthrough">'
-        f'<label>Duration (seconds)</label><input type="number" name="extmedia_duration_sec" min="0" value="{safe_int(record.get("extmedia_duration_sec"), 0)}">'
+        '<label>Video URL (YouTube, Direct HTTPS, or X / Twitter Status)</label><input type="url" '
+        f'name="extmedia_url" value="{html.escape(display_url, quote=True)}" '
+        'placeholder="https://www.youtube.com/watch?v=...">'
+        '<label>Local Direct Video Asset (for Direct Video source)</label><select name="local_asset_fk">'
+        f'{select_opts["local"]}</select>'
+        '<label>Tags (comma-separated)</label><input type="text" name="video_tags" '
+        f'value="{html.escape(tags_csv, quote=True)}" placeholder="python, architecture, walkthrough">'
+        '<label>Duration (seconds)</label><input type="number" name="extmedia_duration_sec" '
+        f'min="0" value="{safe_int(record.get(FIELDS.EXTMEDIA_DURATION_SEC), 0)}">'
         f'<label>Category</label><select name="extmedia_cat_uuid_fk">{select_opts["category"]}</select>'
-        f'<label>Linked Project (optional)</label><select name="video_project_uuid_fk">{select_opts["project"]}</select>'
+        '<label>Linked Project (optional)</label><select name="video_project_uuid_fk">'
+        f'{select_opts["project"]}</select>'
         f'<label>Poster / Thumbnail Asset</label><select name="extmedia_thumb_asset_fk">{select_opts["thumb"]}</select>'
         + checkboxes_html
-        + f'<label>Description (leave blank with Auto-Generate checked to generate automatically)</label><textarea name="video_description" rows="5">{desc_val}</textarea>'
-        + f'<label>Transcript (displayed in Transcript tab when enabled)</label><textarea name="video_transcript" rows="7">{transcript_val}</textarea>'
+        + '<label>Description (leave blank with Auto-Generate checked to generate automatically)</label>'
+        f'<textarea name="video_description" rows="5">{desc_val}</textarea>'
+        + '<label>Transcript (displayed in Transcript tab when enabled)</label><textarea name="video_transcript" '
+        f'rows="7">{transcript_val}</textarea>'
         + '<div class="video-card-actions">'
         f'<button class="btn btn-red" type="submit">{html.escape(submit_label)}</button> '
         '<a class="btn" href="/videos">Back to Video Hub</a>'
@@ -245,8 +284,64 @@ def _render_video_editor_form(
     )
 
 
+def _render_video_filter_bar() -> str:
+    """Render the Video Hub source filter toolbar."""
+    return (
+        '<div class="card">'
+        '<a class="btn" href="/videos">All Sources</a> '
+        '<a class="btn" href="/videos?source=youtube">YouTube</a> '
+        '<a class="btn" href="/videos?source=direct">Direct Video</a> '
+        '<a class="btn" href="/videos?source=twitter">X / Twitter</a> '
+        '<a class="btn btn-red" href="/videos/new">New Video Page</a> '
+        '<a class="btn" href="/videos/playlists">Manage Playlists</a>'
+        "</div>"
+    )
+
+
+def _render_video_table_rows(page_videos: List[Dict[str, Any]]) -> str:
+    """Render HTML table rows for the paginated Video Hub entries."""
+    rows_html = ""
+    for video_record in page_videos:
+        rec_uuid = str(video_record[FIELDS.RECORD_UUID])
+        meta = video_record.get("video_meta") or {}
+        src_key = normalize_video_source_type(video_record.get(FIELDS.EXTMEDIA_TYPE))
+        src_label = VIDEO_SOURCE_LABELS.get(src_key, src_key)
+        tags_str = ", ".join(meta.get("tags") or []) or "-"
+        enabled_tabs = [
+            lbl
+            for flag, lbl in (
+                (meta.get("show_description", True), "Desc"),
+                (meta.get("show_transcript", False), "Transcript"),
+                (meta.get("show_details", True), "Details"),
+            )
+            if flag
+        ]
+        tabs_str = ", ".join(enabled_tabs) or "None"
+        rows_html += (
+            f'<tr><td><a class="btn" href="/videos/edit/{html.escape(rec_uuid, quote=True)}">Edit</a> '
+            f'<form method="post" action="/videos/delete/{html.escape(rec_uuid, quote=True)}" class="inline-form">'
+            + csrf_input()
+            + '<button class="btn" type="submit">Delete</button></form></td>'
+            f"<td>{html.escape(str(video_record.get(FIELDS.EXTMEDIA_TITLE) or ''))}</td>"
+            f"<td>{html.escape(src_label)}</td>"
+            + "<td>"
+            + html.escape(
+                normalize_video_visibility(meta.get("visibility")).title()
+                + (" (Featured)" if meta.get("is_featured") else "")
+            )
+            + "</td>"
+            +
+            f"<td>{html.escape(tags_str)}</td>"
+            f"<td>{html.escape(tabs_str)}</td>"
+            f"<td>{html.escape(str(video_record.get(FIELDS.EXTMEDIA_DURATION_FORMATTED) or '00:00'))}</td></tr>"
+        )
+
+    return rows_html
+
+
 @bp_video_hub.route("/videos", methods=["GET", "POST"])
 def videos_index() -> Any:
+    """Handle GET/POST /videos (videos index)."""
     paths = current_app.config["CMS_PATHS"]
     video_svc = VideoHubService(paths)
     crud = EntityCRUDService(paths)
@@ -270,36 +365,7 @@ def videos_index() -> Any:
         per_page=safe_int(request.args.get("per_page"), 50),
     )
 
-    rows_html = ""
-    for video_record in page_videos:
-        rec_uuid = str(video_record["record_uuid"])
-        meta = video_record.get("video_meta") or {}
-        src_key = normalize_video_source_type(video_record.get("extmedia_type"))
-        src_label = VIDEO_SOURCE_LABELS.get(src_key, src_key)
-        tags_str = ", ".join(meta.get("tags") or []) or "-"
-        enabled_tabs = [
-            lbl
-            for flag, lbl in (
-                (meta.get("show_description", True), "Desc"),
-                (meta.get("show_transcript", False), "Transcript"),
-                (meta.get("show_details", True), "Details"),
-            )
-            if flag
-        ]
-        tabs_str = ", ".join(enabled_tabs) or "None"
-        rows_html += (
-            f'<tr><td><a class="btn" href="/videos/edit/{html.escape(rec_uuid, quote=True)}">Edit</a> '
-            f'<form method="post" action="/videos/delete/{html.escape(rec_uuid, quote=True)}" class="inline-form">'
-            + csrf_input()
-            + '<button class="btn" type="submit">Delete</button></form></td>'
-            f"<td>{html.escape(str(video_record.get('extmedia_title') or ''))}</td>"
-            f"<td>{html.escape(src_label)}</td>"
-            f"<td>{html.escape(normalize_video_visibility(meta.get('visibility')).title() + (' (Featured)' if meta.get('is_featured') else ''))}</td>"
-            f"<td>{html.escape(tags_str)}</td>"
-            f"<td>{html.escape(tabs_str)}</td>"
-            f"<td>{html.escape(str(video_record.get('extmedia_duration_formatted') or '00:00'))}</td></tr>"
-        )
-
+    rows_html = _render_video_table_rows(page_videos)
     filter_bar = (
         '<div class="card video-filter-bar">'
         '<a class="btn" href="/videos">All Sources</a> '
@@ -315,21 +381,23 @@ def videos_index() -> Any:
         filter_bar
         + _render_feed_settings_card(feed_settings, all_videos)
         + _render_source_import_cards(media_assets)
-        + f'<div class="card">{render_scroll_table(["Actions", "Title", "Source", "Visibility", "Tags", "Tabs", "Duration"], rows_html, empty_message="No videos yet.")}'
+        + '<div class="card">'
+        + render_scroll_table(
+            ["Actions", "Title", "Source", "Visibility", "Tags", "Tabs", "Duration"],
+            rows_html,
+            empty_message="No videos yet.",
+        )
         + f'{render_pagination_bar("/videos", page_num, total_pages, total_items)}</div>'
     )
     return render_admin_shell(
-        "Video Hub",
-        body,
-        get_dashboard_summary(paths),
-        breadcrumb="Dashboard / Video Hub",
-        flash_msg=request.args.get("msg", ""),
-        flash_level=request.args.get("level", "info"),
+        "Video Hub", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Video Hub",
+        flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"),
     )
 
 
 @bp_video_hub.route("/videos/new", methods=["GET", "POST"])
 def videos_new() -> Any:
+    """Handle GET/POST /videos/new (videos new)."""
     paths = current_app.config["CMS_PATHS"]
     video_svc = VideoHubService(paths)
     crud = EntityCRUDService(paths)
@@ -359,6 +427,7 @@ def videos_new() -> Any:
 
 @bp_video_hub.route("/videos/edit/<record_uuid>", methods=["GET", "POST"])
 def videos_edit(record_uuid: str) -> Any:
+    """Handle GET/POST /videos/edit/<record_uuid> (videos edit)."""
     paths = current_app.config["CMS_PATHS"]
     video_svc = VideoHubService(paths)
     crud = EntityCRUDService(paths)
@@ -391,6 +460,7 @@ def videos_edit(record_uuid: str) -> Any:
 
 @bp_video_hub.route("/videos/delete/<record_uuid>", methods=["POST"])
 def videos_delete(record_uuid: str) -> Any:
+    """Handle POST /videos/delete/<record_uuid> (videos delete)."""
     paths = current_app.config["CMS_PATHS"]
     VideoHubService(paths).delete_video(record_uuid)
     return redirect_with_flash("/videos", "Deleted video entry.")
@@ -398,6 +468,7 @@ def videos_delete(record_uuid: str) -> Any:
 
 @bp_video_hub.route("/videos/playlists", methods=["GET", "POST"])
 def videos_playlists() -> Any:
+    """Handle GET/POST /videos/playlists (videos playlists)."""
     paths = current_app.config["CMS_PATHS"]
     video_svc = VideoHubService(paths)
     if request.method == "POST":
@@ -406,11 +477,13 @@ def videos_playlists() -> Any:
 
     playlists = video_svc.list_playlists()
     rows_html = "".join(
-        f'<tr><td><form method="post" action="/videos/playlists/delete/{html.escape(str(playlist_record["record_uuid"]), quote=True)}" class="inline-form">'
+        '<tr><td><form method="post" '
+        f'action="/videos/playlists/delete/{html.escape(str(playlist_record[FIELDS.RECORD_UUID]), quote=True)}" '
+        'class="inline-form">'
         + csrf_input()
         + '<button class="btn" type="submit">Delete</button></form></td>'
-        f"<td>{html.escape(str(playlist_record.get('playlist_title') or ''))}</td>"
-        f"<td>{html.escape(str(playlist_record.get('playlist_desc') or ''))}</td></tr>"
+        f"<td>{html.escape(str(playlist_record.get(FIELDS.PLAYLIST_TITLE) or ''))}</td>"
+        f"<td>{html.escape(str(playlist_record.get(FIELDS.PLAYLIST_DESC) or ''))}</td></tr>"
         for playlist_record in playlists
     )
     body = (
@@ -421,7 +494,11 @@ def videos_playlists() -> Any:
         '<label>Video UUIDs (CSV)</label><input type="text" name="playlist_extmedia_uuids">'
         '<button class="btn btn-red" type="submit">Create Playlist</button> '
         '<a class="btn" href="/videos">Back to Video Hub</a></form></div>'
-        f'<div class="card">{render_scroll_table(["Actions", "Playlist", "Description"], rows_html, empty_message="No playlists yet.")}</div>'
+        + '<div class="card">'
+        + render_scroll_table(
+            ["Actions", "Playlist", "Description"], rows_html, empty_message="No playlists yet."
+        )
+        + "</div>"
     )
     return render_admin_shell(
         "Video Playlists",
@@ -435,6 +512,7 @@ def videos_playlists() -> Any:
 
 @bp_video_hub.route("/videos/playlists/delete/<record_uuid>", methods=["POST"])
 def videos_playlists_delete(record_uuid: str) -> Any:
+    """Handle POST /videos/playlists/delete/<record_uuid> (videos playlists delete)."""
     paths = current_app.config["CMS_PATHS"]
     VideoHubService(paths).delete_playlist(record_uuid)
     return redirect_with_flash("/videos/playlists", "Deleted video playlist.")
@@ -442,6 +520,7 @@ def videos_playlists_delete(record_uuid: str) -> Any:
 
 @bp_video_hub.route("/videos/settings", methods=["POST"])
 def videos_settings() -> Any:
+    """Handle POST /videos/settings (videos settings)."""
     paths = current_app.config["CMS_PATHS"]
     VideoHubService(paths).save_feed_settings(dict(request.form))
     return redirect_with_flash("/videos", "Saved Video Hub feed settings.")

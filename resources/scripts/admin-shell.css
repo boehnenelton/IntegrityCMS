@@ -155,19 +155,25 @@ td .btn, .row-actions .btn {
   gap:4px;
 }
 .btn:hover { border-color:transparent; color:var(--fg); background:var(--hover); }
-.btn-red {
+.btn-red,
+.btn-primary {
   background:var(--red);
   border-color:var(--red);
   color:var(--accent-fg);
   font-weight:700;
 }
-.btn-red:hover { background:var(--red-hover); border-color:var(--red-hover); color:var(--accent-fg); }
+.btn-red:hover,
+.btn-primary:hover { background:var(--red-hover); border-color:var(--red-hover); color:var(--accent-fg); }
 
 /* Shell Layout & Collapsible / Hamburger Sidebar */
 .layout {
   display:grid;
   grid-template-columns:var(--sidebar-w) minmax(0, 1fr);
   min-height:calc(100vh - var(--header-h));
+  min-height:calc(100dvh - var(--header-h));
+  padding-left:env(safe-area-inset-left);
+  padding-right:env(safe-area-inset-right);
+  padding-bottom:env(safe-area-inset-bottom);
   min-width:0;
 }
 body.icms-sidebar-collapsed .layout {
@@ -559,7 +565,7 @@ label {
   .main { padding:16px; }
   .kpi-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-4); }
 }
-@media (max-width:480px) {
+@media (max-width:640px) {
   .topbar { padding:0 12px; gap:var(--space-3); }
   .brand { font-size:var(--text-base); letter-spacing:0.06em; gap:var(--space-3); }
   .btn { padding:3px 9px; font-size:var(--text-xs); min-height:26px; }
@@ -617,17 +623,6 @@ label {
 .icms-advanced-box[open] > summary { margin-bottom: 10px; color: var(--fg); }
 
 /* Unified 3-Tier Button Hierarchy, Sub-Navigation Tabs & Keyboard Accessibility */
-.btn-primary {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-  font-weight: 700;
-}
-.btn-primary:hover {
-  background: transparent;
-  border-color: var(--bdr-strong);
-  color: var(--fg);
-}
 .btn-danger {
   background: transparent;
   border-color: var(--red);
@@ -941,8 +936,36 @@ summary:focus-visible {
   border-left-color:var(--red);
   color:var(--red);
 }
-@media (max-width:860px) {
+@media (max-width:768px) {
   .icms-quick-modal__body {
     grid-template-columns:1fr;
   }
+}
+
+.icms-font-preview {
+  padding: 10px 12px;
+  border: 1px solid var(--bdr);
+  border-radius: 0;
+}
+.icms-font-preview__meta {
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.icms-font-preview__heading {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin-bottom: 4px;
+}
+.icms-font-preview__body {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  margin-bottom: 4px;
+}
+.icms-font-preview__code {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
 }

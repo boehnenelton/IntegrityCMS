@@ -17,6 +17,7 @@ from src.domain.dom_security import (
     escape_user_text,
     sanitize_embed_url,
 )
+from src.infra.inf_schema_fields import FIELDS
 
 VIDEO_SOURCE_TYPES = ("youtube", "direct", "twitter")
 
@@ -51,9 +52,7 @@ _TAG_CLEAN_RE = re.compile(r"[^a-zA-Z0-9 _-]+")
 
 LOGGER = logging.getLogger(__name__)
 
-def _has_unsafe_url_chars(raw_url: str) -> bool:
-    """Return True when a URL contains whitespace, quotes, angle brackets, backticks, backslashes, or control chars."""
-    return any(char.isspace() or char in "\"'<>`\\" or ord(char) < 32 for char in raw_url)
+from src.domain.dom_security import has_unsafe_url_chars as _has_unsafe_url_chars
 
 
 def _is_safe_https_url(raw_url: str) -> bool:
@@ -112,7 +111,13 @@ def extract_youtube_video_id(raw_url: str) -> Optional[str]:
     video_id = ""
     if host in ("youtu.be", "www.youtu.be"):
         video_id = parsed.path.strip("/").split("/")[0]
-    elif host in ("youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"):
+    elif host in (
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com"
+    ):
         parts = [seg for seg in parsed.path.split("/") if seg]
         if parsed.path == "/watch":
             video_id = (parse_qs(parsed.query).get("v") or [""])[0]
@@ -236,7 +241,7 @@ def generate_auto_video_description(
 def encode_video_metadata(meta: Dict[str, Any]) -> str:
     """Serialize structured video description, transcript, tags, and toggle flags to JSON."""
     payload = {
-        "description": str(meta.get("description") or "").strip(),
+        "description": str(meta.get(FIELDS.DESCRIPTION) or "").strip(),
         "transcript": str(meta.get("transcript") or "").strip(),
         "tags": normalize_video_tags(meta.get("tags")),
         "show_description": bool(meta.get("show_description", True)),
@@ -249,7 +254,7 @@ def encode_video_metadata(meta: Dict[str, Any]) -> str:
         "local_asset_fk": str(meta.get("local_asset_fk") or "").strip(),
         "visibility": normalize_video_visibility(meta.get("visibility")),
         "is_featured": bool(meta.get("is_featured", False)),
-        "project_uuid": str(meta.get("project_uuid") or "").strip(),
+        "project_uuid": str(meta.get(FIELDS.PROJECT_UUID) or "").strip(),
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -283,11 +288,11 @@ def decode_video_metadata(body_doc: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             merged["tags"] = normalize_video_tags(merged.get("tags"))
             merged["visibility"] = normalize_video_visibility(merged.get("visibility"))
             merged["is_featured"] = bool(merged.get("is_featured", False))
-            merged["project_uuid"] = str(merged.get("project_uuid") or "").strip()
+            merged[FIELDS.PROJECT_UUID] = str(merged.get(FIELDS.PROJECT_UUID) or "").strip()
             return merged
     except (ValueError, TypeError) as exc:
         LOGGER.warning("Malformed video metadata JSON (%s); preserving raw text as description.", exc)
-        defaults["description"] = raw_text
+        defaults[FIELDS.DESCRIPTION] = raw_text
     return defaults
 
 
@@ -311,9 +316,9 @@ def render_video_player_html(
     extra_embed_hosts: str = "",
 ) -> str:
     """Render the safe BECSS video player markup for YouTube, Direct, or X/Twitter videos."""
-    source_type = normalize_video_source_type(video_record.get("extmedia_type"))
-    raw_url = str(video_record.get("extmedia_url") or "").strip()
-    safe_title = escape_user_text(video_record.get("extmedia_title") or "Video", quote=True)
+    source_type = normalize_video_source_type(video_record.get(FIELDS.EXTMEDIA_TYPE))
+    raw_url = str(video_record.get(FIELDS.EXTMEDIA_URL) or "").strip()
+    safe_title = escape_user_text(video_record.get(FIELDS.EXTMEDIA_TITLE) or "Video", quote=True)
     poster_attr = (
         f' poster="{escape_user_text(rel_prefix + "media/" + poster_filename, quote=True)}"'
         if poster_filename
@@ -343,12 +348,14 @@ def render_video_player_html(
         safe_link = escape_user_text(raw_url if _is_safe_https_url(raw_url) else "", quote=True)
         handle = escape_user_text(video_meta.get("author_handle") or "X / Twitter")
         poster_html = (
-            f'<img class="becss-video-poster" src="{escape_user_text(rel_prefix + "media/" + poster_filename, quote=True)}" alt="{safe_title}">'
+            '<img class="becss-video-poster" '
+            f'src="{escape_user_text(rel_prefix + "media/" + poster_filename, quote=True)}" alt="{safe_title}">'
             if poster_filename
             else ""
         )
         link_btn = (
-            f'<a class="becss-btn becss-btn--primary" href="{safe_link}" target="_blank" rel="noopener noreferrer">Watch Video on X / Twitter</a>'
+            f'<a class="becss-btn becss-btn--primary" href="{safe_link}" target="_blank" rel="noopener noreferrer">'
+            'Watch Video on X / Twitter</a>'
             if safe_link
             else ""
         )
@@ -396,13 +403,13 @@ def _build_description_tab(
     """Build the optional Description tab tuple."""
     if not video_meta.get("show_description", True):
         return None
-    desc_text = str(video_meta.get("description") or "").strip()
+    desc_text = str(video_meta.get(FIELDS.DESCRIPTION) or "").strip()
     if not desc_text and video_meta.get("auto_generate_description"):
         desc_text = generate_auto_video_description(
-            title=str(video_record.get("extmedia_title") or ""),
+            title=str(video_record.get(FIELDS.EXTMEDIA_TITLE) or ""),
             source_type=source_type,
             tags=video_meta.get("tags") or [],
-            duration_formatted=str(video_record.get("extmedia_duration_formatted") or ""),
+            duration_formatted=str(video_record.get(FIELDS.EXTMEDIA_DURATION_FORMATTED) or ""),
             author_handle=str(video_meta.get("author_handle") or ""),
         )
     desc_body = _format_multiline_html(desc_text) or "<p>No description provided.</p>"
@@ -430,9 +437,9 @@ def _build_details_tab(
     """Build the optional Details and Source tab tuple."""
     if not video_meta.get("show_details", True):
         return None
-    duration_label = escape_user_text(video_record.get("extmedia_duration_formatted") or "00:00")
-    created_label = escape_user_text(str(video_record.get("extmedia_created_at") or "")[:10] or "-")
-    source_url = str(video_meta.get("source_url") or video_record.get("extmedia_url") or "").strip()
+    duration_label = escape_user_text(video_record.get(FIELDS.EXTMEDIA_DURATION_FORMATTED) or "00:00")
+    created_label = escape_user_text(str(video_record.get(FIELDS.EXTMEDIA_CREATED_AT) or "")[:10] or "-")
+    source_url = str(video_meta.get("source_url") or video_record.get(FIELDS.EXTMEDIA_URL) or "").strip()
     if _is_safe_https_url(source_url):
         source_link_html = (
             f'<a href="{escape_user_text(source_url, quote=True)}" '
@@ -458,7 +465,7 @@ def render_video_tabs_html(
     category_name: str = "",
 ) -> str:
     """Render optional Description / Transcript / Details tab switcher below the video player."""
-    source_type = normalize_video_source_type(video_record.get("extmedia_type"))
+    source_type = normalize_video_source_type(video_record.get(FIELDS.EXTMEDIA_TYPE))
     source_label = VIDEO_SOURCE_LABELS.get(source_type, "Video")
     candidates = (
         _build_description_tab(video_record, video_meta, source_type),
@@ -498,7 +505,7 @@ def resolve_main_feed_video(
         return None, []
     ordered = sorted(
         reversed(entries),
-        key=lambda item: str((item.get("record") or {}).get("extmedia_created_at") or ""),
+        key=lambda item: str((item.get("record") or {}).get(FIELDS.EXTMEDIA_CREATED_AT) or ""),
         reverse=True,
     )
     mode = normalize_video_hero_mode(hero_mode)
@@ -506,7 +513,11 @@ def resolve_main_feed_video(
     if mode == "featured":
         clean_uuid = str(featured_uuid or "").strip()
         pinned_idx = next(
-            (idx for idx, item in enumerate(ordered) if str((item.get("record") or {}).get("record_uuid") or "") == clean_uuid),
+            (
+                idx for idx,
+                item in enumerate(ordered)
+                if str((item.get("record") or {}).get(FIELDS.RECORD_UUID) or "") == clean_uuid
+            ),
             None,
         ) if clean_uuid else None
         if pinned_idx is not None:
@@ -534,10 +545,10 @@ def render_video_hero_html(
     video_record = entry["record"]
     video_meta = entry["meta"]
     video_slug = entry["slug"]
-    source_key = normalize_video_source_type(video_record.get("extmedia_type"))
+    source_key = normalize_video_source_type(video_record.get(FIELDS.EXTMEDIA_TYPE))
     source_label = VIDEO_SOURCE_LABELS.get(source_key, "Video")
     badge_label = "FEATURED" if normalize_video_hero_mode(hero_mode) == "featured" else "LATEST"
-    safe_title = escape_user_text(video_record.get("extmedia_title") or "Video")
+    safe_title = escape_user_text(video_record.get(FIELDS.EXTMEDIA_TITLE) or "Video")
     detail_href = f"{rel_prefix}videos/{video_slug}/index.html"
     player_html = render_video_player_html(
         video_record=video_record,
@@ -548,7 +559,7 @@ def render_video_hero_html(
         extra_embed_hosts=extra_embed_hosts,
     )
     tags_html = render_video_tags_html(video_meta.get("tags") or [])
-    excerpt_text = str(video_meta.get("description") or "").strip()[:240]
+    excerpt_text = str(video_meta.get(FIELDS.DESCRIPTION) or "").strip()[:240]
     excerpt_html = f'<p class="becss-video-hero__excerpt">{escape_user_text(excerpt_text)}</p>' if excerpt_text else ""
     return (
         '<section class="becss-video-hero" aria-label="Featured Main Video">'
@@ -559,9 +570,11 @@ def render_video_hero_html(
         f'<span class="becss-pill">{escape_user_text(source_label)}</span>'
         f"{tags_html}"
         "</div>"
-        f'<h2 class="becss-video-hero__title"><a href="{escape_user_text(detail_href, quote=True)}">{safe_title}</a></h2>'
+        f'<h2 class="becss-video-hero__title"><a href="{escape_user_text(detail_href, quote=True)}">{safe_title}</a>'
+        '</h2>'
         f"{excerpt_html}"
-        f'<div class="becss-video-hero__actions"><a class="becss-btn becss-btn--primary" href="{escape_user_text(detail_href, quote=True)}">Open Video Page</a></div>'
+        '<div class="becss-video-hero__actions"><a class="becss-btn becss-btn--primary" '
+        f'href="{escape_user_text(detail_href, quote=True)}">Open Video Page</a></div>'
         "</div></section>"
     )
 
@@ -604,6 +617,7 @@ def expand_video_shortcodes(
         return html_content
 
     def _replace_match(match: re.Match[str]) -> str:
+        """Perform replace match."""
         slug_key = match.group(1)
         entry = videos_by_slug.get(slug_key)
         if not entry:
@@ -623,7 +637,7 @@ def expand_video_shortcodes(
             poster_filename=str(entry.get("poster_filename") or ""),
             extra_embed_hosts=extra_embed_hosts,
         )
-        safe_title = escape_user_text(video_record.get("extmedia_title") or slug_key)
+        safe_title = escape_user_text(video_record.get(FIELDS.EXTMEDIA_TITLE) or slug_key)
         return (
             '<figure class="becss-video-inline-embed">'
             f"{player_html}"
@@ -671,7 +685,7 @@ def render_editorial_featured_video_html(
         poster_filename=str(entry.get("poster_filename") or ""),
         extra_embed_hosts=extra_embed_hosts,
     )
-    safe_title = escape_user_text(video_record.get("extmedia_title") or "Featured Video")
+    safe_title = escape_user_text(video_record.get(FIELDS.EXTMEDIA_TITLE) or "Featured Video")
     detail_href = escape_user_text(f"{rel_prefix}videos/{entry['slug']}/index.html", quote=True)
     return (
         '<figure class="becss-editorial-featured-video">'
@@ -688,9 +702,12 @@ def render_media_asset_featured_video_html(
     extra_embed_hosts: str = "",
 ) -> str:
     """Render a compact featured video player from a MediaAsset (YouTube link or video file)."""
-    raw_fname = str(asset_record.get("asset_filename") or "").strip()
-    media_type = str(asset_record.get("asset_media_type") or "").strip().lower()
-    title = str(asset_record.get("asset_caption") or asset_record.get("asset_original_name") or "Featured Video").strip()
+    raw_fname = str(asset_record.get(FIELDS.ASSET_FILENAME) or "").strip()
+    media_type = str(asset_record.get(FIELDS.ASSET_MEDIA_TYPE) or "").strip().lower()
+    title = (
+        str(asset_record.get(FIELDS.ASSET_CAPTION)
+        or asset_record.get(FIELDS.ASSET_ORIGINAL_NAME) or "Featured Video").strip()
+    )
     if not raw_fname:
         return ""
     if media_type in ("youtube", "embed") or "youtube" in raw_fname.lower() or "youtu.be" in raw_fname.lower():

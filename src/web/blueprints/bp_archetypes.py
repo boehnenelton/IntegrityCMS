@@ -15,56 +15,76 @@ from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scrol
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary, list_mtv_archetypes
 from src.web.ui_components import redirect_with_flash
+from src.infra.inf_schema_fields import FIELDS
 
 bp_archetypes = Blueprint("bp_archetypes", __name__)
 
 
 @bp_archetypes.route("/blueprints")
 def blueprints_index() -> Any:
+    """Handle GET /blueprints (blueprints index)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     installed = crud.list_records("ArchetypeRegistry")
     catalog = list_mtv_archetypes()
 
     rows_html = "".join(
-        f"<tr><td><div class='row-actions'><form method='post' action='/blueprints/{html.escape(archetype.get('arch_id') or '')}/toggle' class='icms-inline-form'>{csrf_input()}"
+        "<tr><td><div class='row-actions'><form method='post' "
+        f"action='/blueprints/{html.escape(archetype.get(FIELDS.ARCH_ID) or '')}/toggle' class='icms-inline-form'>"
+        f"{csrf_input()}"
         f"<button class='btn' type='submit'>Toggle</button></form></div></td>"
-        f"<td>{html.escape(archetype.get('arch_id') or '')}</td>"
-        f"<td>{html.escape(archetype.get('arch_name') or '')}</td>"
-        f"<td>{'ENABLED' if archetype.get('arch_enabled') else 'DISABLED'}</td></tr>"
+        f"<td>{html.escape(archetype.get(FIELDS.ARCH_ID) or '')}</td>"
+        f"<td>{html.escape(archetype.get(FIELDS.ARCH_NAME) or '')}</td>"
+        f"<td>{'ENABLED' if archetype.get(FIELDS.ARCH_ENABLED) else 'DISABLED'}</td></tr>"
         for archetype in installed
     )
     body = (
-        f'<div class="card"><h2>Installed Archetypes</h2>'
-        f'{render_scroll_table(["Actions", "ID", "Name", "Status"], rows_html, empty_message="No archetypes registered.")}</div>'
+        '<div class="card"><h2>Installed Archetypes</h2>'
+        + render_scroll_table(
+            ["Actions", "ID", "Name", "Status"], rows_html, empty_message="No archetypes registered."
+        )
+        + "</div>"
         f'<div class="card"><h3>Lib_PY/IntegrityCMS Archetype Catalog ({len(catalog)})</h3></div>'
     )
-    return render_admin_shell("Blueprints (MTV)", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
+    return render_admin_shell(
+        "Blueprints (MTV)",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Blueprints",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info")
+    )
 
 
 @bp_archetypes.route("/blueprints/<arch_id>/toggle", methods=["POST"])
 def blueprints_toggle(arch_id: str) -> Any:
+    """Handle POST /blueprints/<arch_id>/toggle (blueprints toggle)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     for row in crud.list_records("ArchetypeRegistry"):
-        if row.get("arch_id") == arch_id:
-            crud.update_record("ArchetypeRegistry", row["record_uuid"], {"arch_enabled": not bool(row.get("arch_enabled"))})
+        if row.get(FIELDS.ARCH_ID) == arch_id:
+            crud.update_record(
+                "ArchetypeRegistry",
+                row[FIELDS.RECORD_UUID],
+                {"arch_enabled": not bool(row.get(FIELDS.ARCH_ENABLED))}
+            )
             break
     return redirect_with_flash("/blueprints", "Blueprint configuration updated.")
 
 
 @bp_archetypes.route("/blueprints/custom/new", methods=["GET", "POST"])
 def blueprints_custom_new() -> Any:
+    """Handle GET/POST /blueprints/custom/new (blueprints custom new)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
         crud.create_record(
             "ArchetypeRegistry",
             {
-                "arch_id": request.form.get("arch_id", "").strip(),
-                "arch_name": request.form.get("arch_name", "").strip(),
+                "arch_id": request.form.get(FIELDS.ARCH_ID, "").strip(),
+                "arch_name": request.form.get(FIELDS.ARCH_NAME, "").strip(),
                 "arch_enabled": True,
-                "arch_route_prefix": request.form.get("arch_route_prefix", "/custom").strip(),
+                "arch_route_prefix": request.form.get(FIELDS.ARCH_ROUTE_PREFIX, "/custom").strip(),
                 "arch_manifest_path": "",
             },
         )
@@ -76,4 +96,11 @@ def blueprints_custom_new() -> Any:
         '<label>Route Prefix</label><input type="text" name="arch_route_prefix" value="/custom">'
         '<button class="btn btn-red" type="submit">Register</button></form></div>'
     )
-    return render_admin_shell("Custom Blueprint", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Blueprints / New", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
+    return render_admin_shell(
+        "Custom Blueprint",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Blueprints / New",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info")
+    )

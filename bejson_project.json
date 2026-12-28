@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 525,
-  "Package_Version": 193,
-  "Versioned_UUID": "92985171-bddb-45db-ac5b-169ac923ec7e",
-  "Archive_Filename": "IntegrityCMS-V525-PKG193.zip",
-  "Updated_At": "2026-12-27T08:59:14Z",
+  "Project_Version": 531,
+  "Package_Version": 204,
+  "Versioned_UUID": "49d27e57-5f99-4e7d-be56-06e1d4f9d96b",
+  "Archive_Filename": "IntegrityCMS-V531-PKG204.zip",
+  "Updated_At": "2026-12-28",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
@@ -15,423 +15,489 @@
       "version": 420,
       "package_version": 99,
       "date": "2026-12-11",
-      "summary": "Step 1: Complete IntegrityCMS rebranding, logo-focused single-row header, hamburger drawer/collapsible sidebar, and mobile-first BECSS dashboard."
+      "summary": "Step 1: Complete IntegrityCMS rebranding, logo-focused single-row header."
     },
     {
       "version": 430,
       "package_version": 100,
       "date": "2026-12-11",
-      "summary": "Step 2: Multi-Site Slotted Storage (fixed 5 internal + 5 external slots), storage/site_registry MFDB v1.40, Build Configuration radio/path UI, and Site Manager combo-box switcher."
+      "summary": "Step 2: Multi-Site Slotted Storage (fixed 5 internal + 5 external slots)."
     },
     {
       "version": 431,
       "package_version": 101,
       "date": "2026-12-11",
-      "summary": "Red Team Audit Remediation (RTA-01 through RTA-10), hardened session cookies, 66/66 passing tests, and dual-version solid bump."
+      "summary": "Red Team Audit Remediation (RTA-01 through RTA-10), hardened session cookies."
     },
     {
       "version": 440,
       "package_version": 102,
       "date": "2026-12-11",
-      "summary": "UI Table Scroll & Left-Aligned Row Actions, Compact Table Buttons & File Inputs, Per-Taxonomy Skeleton Subfolders (feed.html/page.html), Checkbox-Gated Taxonomy Build Inclusion, and Open Browser (am start Chrome) Preview Launcher."
+      "summary": "UI Table Scroll & Left-Aligned Row Actions, Compact Table Buttons & File Inputs."
     },
     {
       "version": 441,
       "package_version": 103,
       "date": "2026-12-11",
-      "summary": "Unified Theme Bundle Architecture: merged stylesheets and templates/skeletons into resources/themes/default/{styles,templates}, wired theme_pack build redirection and auto-discovery on /build-config (72/72 tests passing)."
+      "summary": "Unified Theme Bundle Architecture: merged stylesheets and templates/skeletons into."
     },
     {
       "version": 442,
       "package_version": 104,
       "date": "2026-12-11",
-      "summary": "Red Team Audit Remediation (RTA-11 through RTA-16): Optional import fix, symlink confinement on theme bundles & CSS composition, disabled taxonomy gating for home pills/RSS/JSON/standalone apps, thread-safe PreviewServerManager with OSError handling, CMS_STATE_LOCK on /build-config sub-routes, and theme-pack-aware cms_cli lint (76/76 tests passing)."
+      "summary": "Red Team Audit Remediation (RTA-11 through RTA-16): Optional import fix."
     },
     {
       "version": 443,
       "package_version": 105,
       "date": "2026-12-12",
-      "summary": "Cohesion & Variable Naming Audit Remediation: added render_scroll_table() helper across dashboard blueprints, decomposed DocumentationRenderer.render(), editorial_index(), editorial_categories(), and build_config(), eliminated all 34 single-letter local variables and cryptic abbreviations, and added test_zero_single_letter_local_variables AST regression gate (77/77 tests passing)."
+      "summary": "Cohesion & Variable Naming Audit Remediation."
     },
     {
       "version": 444,
       "package_version": 106,
       "date": "2026-12-12",
-      "summary": "Deep Audit, Hardening, Optimization & Refinement: added per-build template caching in BuildContext.load_template(), eliminated duplicate get_site_config_map() read in publish_cloudflare(), added Permissions-Policy and Cache-Control: no-store headers, decomposed register_auth_guard() into focused helpers, replaced unguarded int() sort/order casts with safe_int(), validated PreviewServerManager port bounds, migrated the final 3 raw .table-scroll tables (SocialLink, AdUnit with left-aligned CSRF Delete actions, AuthorProfile) to render_scroll_table() with an AST guard, and added 6 regression tests (83/83 passing)."
+      "summary": "Deep Audit, Hardening, Optimization & Refinement: added per-build template caching."
     },
     {
       "version": 445,
       "package_version": 107,
       "date": "2026-12-12",
-      "summary": "Test Coverage & Quality Audit Remediation (TCQ-01 through TCQ-07) + Real Bug Fix: guarded termux_playwright import so standard unittest discover succeeds cleanly, added cms_run.py non-loopback auth gate tests, added full svc_cloudflare.py branch coverage, isolated test_v444_hardening_optimization.py in TemporaryDirectory, fixed stale open_in_browser() mock schema with negative error assertions, expanded cms_cli.py subcommand tests (lint, preview --once, --site, reset --confirm), added end-to-end HTTP POST coverage across all 8 low-coverage blueprints, and fixed a NameError in bp_docs.py:docs_ebook_build() caught by the new blueprint tests (88 tests discovered, 87 passed, 1 skipped)."
+      "summary": "Test Coverage & Quality Audit Remediation (TCQ-01 through TCQ-07) + Real Bug Fix."
     },
     {
       "version": 446,
       "package_version": 111,
       "date": "2026-12-12",
-      "summary": "Dead Code & Redundancy Audit Remediation (DCR-01 through DCR-05): removed orphaned legacy images/ directory (12 v4.0.0 screenshots), pruned 5 superseded root scaffold_*.html templates from resources/themes/default/templates/, ALLOWED_TEMPLATES, and test_phase2_templates_themes.py, removed 4 uncalled DB105Gateway wrappers and unused imports in inf_db_105.py, removed uncalled MediaService.load_diagram(), SiteRegistryService.get_slot(), and CMSPaths.{config_file,blueprints_dir,dev_dir}, and deduplicated bp_dashboard.py delete forms/handlers and svc_migrate_104.py entity ensure helpers (88 tests discovered, 87 passed, 1 skipped). | Android/Termux External Root Symlink & Startup Recovery Remediation: added /apex, /odm, /system, /vendor to _FORBIDDEN_EXTERNAL_SUBTREES in dom_security.py, checked both unresolved candidate and resolved symlink targets in validate_external_build_root(), preserved bootstrap_registry() recovery_notice fallback in SiteRegistryService.resolve_startup_paths(), and added missing root .nomedia file (88/88 tests passing including Playwright E2E). | Added comprehensive 436-line README.md architecture and operator documentation covering 6-tier layer isolation, MFDB v1.40 / BEJSON 105SF schema topology (16 site_master + 2 site_registry entities), 5+5 multi-site slotted storage, 8-stage static build pipeline, unified theme bundles, 11-blueprint / 62-route admin matrix, headless CLI reference, security hardening controls, and 88-test verification suite (passed hostile README audit with zero violations); synced to both /storage/emulated/0/Integrity/446/ and /storage/emulated/0/Admin/Dev/Repos/Integrity_CMS/. | Lazy Slot Dormancy & Disk-State Sync Remediation + Feature Docs: added live on-disk manifest verification in SiteRegistryService.list_slots() and public mark_slot_initialized(), gated dormant `cms_cli.py --site <slot> build` behind explicit `--init` (exit 2 safety refusal without `--init`) with registry sync on init, added dev/docs/features.md and ranked dev/docs/suggested-features.md, and added regression coverage in test_step2_multisite_registry.py and test_phase3_builder_cli.py (89 tests discovered, 88 passed, 1 skipped)."
+      "summary": "Dead Code & Redundancy Audit Remediation (DCR-01 through DCR-05)."
     },
     {
       "version": 447,
       "package_version": 112,
       "date": "2026-12-12",
-      "summary": "Top 3 Weakest Portions Remediation & libraries_105 PKG160 Two-Way Sync: (1) atomic staging build & swap in svc_site_builder.py preserving live output on failure, (2) re-entrant DB105Gateway.write_lock() + Core mfdb_core_update_entity_record_batch_105() delegation + body-write rollback in svc_entity_crud.py, (3) externalized admin CSS to resources/scripts/admin-shell.css served via cacheable /admin-assets/admin.css, (4) network error handling in svc_github.py, and (5) synced updated Lib_PY/Core and renamed Lib_PY/IntegrityCMS from libraries_105 PKG160 with byte-for-byte parity across all 8 vendored families (92 tests discovered, 91 passed, 1 skipped)."
+      "summary": "Top 3 Weakest Portions Remediation & libraries_105 PKG160 Two-Way Sync."
     },
     {
       "version": 448,
       "package_version": 113,
       "date": "2026-12-12",
-      "summary": "Media Domain/Type Separation & Page Creation Remediation: (1) extended MediaAsset with asset_domain (branding/seo/site/content/theme/download), asset_media_type (image/gif/video/audio/font/document/diagram/archive), asset_role, asset_keep_unused, asset_assoc_entity, asset_assoc_uuid, and PageRecord with page_og_asset_fk, (2) strict domain-separated storage under assets/<domain>/<filename> with zero flat shims, domain-scoped SHA-256 dedup, and expanded safe allowlist (.ico/.avif/.woff2/.woff/.zip), (3) Stage 2 domain copy + favicon.ico emission, Stage 6 retention protection for retained domains/pins/associations, and content-only public image gallery isolation, (4) /media domain/type filter UI, thumbnails, keep-unused toggle, and /media/asset/<path:fname>, (5) /editorial/new & /editorial/edit inline multipart upload & attach (featured, OG, companion), domain-grouped pickers, and unique (page_type, page_slug) guard (95 tests discovered, 94 passed, 1 skipped)."
+      "summary": "Media Domain/Type Separation & Page Creation Remediation."
     },
     {
       "version": 449,
       "package_version": 114,
       "date": "2026-12-12",
-      "summary": "Page Feed Author Placeholder, Pacific Time YYYY-MM-DD Timestamps, & Sort Combo Box: (1) added format_pacific_date() in dom_card_renderer.py converting timestamps to America/Los_Angeles (PST/PDT) YYYY-MM-DD PT with 0000-00-00 / data-timestamp='0' fallback, (2) added .becss-card__byline with AuthorProfile.author_display_name or 'Author' placeholder fallback and data-timestamp/data-date/data-title/data-author attributes on feed cards, (3) added .becss-feed-controls <select id='becss-feed-sort' data-becss-feed-sort> with option value='0' selected (Timestamp Newest First default) plus timestamp_asc, title_asc, title_desc, and author_asc across master index, editorial feed, and category feed templates, (4) implemented initFeedSort() in becss-site.js and server-side newest-first default ordering across EditorialRenderer, StaticSiteBuilder master index, category feeds, and author archives, (5) added tests/test_v449_feed_author_pacific_sort.py (98 tests discovered, 97 passed, 1 skipped)."
+      "summary": "Page Feed Author Placeholder, Pacific Time YYYY-MM-DD Timestamps, & Sort Combo Box."
     },
     {
       "version": 450,
       "package_version": 115,
       "date": "2026-12-12",
-      "summary": "Design Cohesion, CSS Variable Tokenization, Componentization, & AGENTS.md Governance: (1) added 1-at-a-time feed design cadence note and mandatory CSS custom properties / componentization rule to AGENTS.md, (2) aligned Admin (admin-shell.css) and Public (components.css/dark.css) on one canonical dark surface ramp (#060606/#0E0E10/#161618/#242428/#3C3C42/#8E8E93/#DE2626) and tokenized --font-sans, --font-mono, --space-1..6, and --text-* variables, (3) stepped Light Mode text hierarchy to 3 tiers (#000000 / #27272A / #52525B) in light.css and components.css, (4) eliminated all 80 inline style= attributes across src/web/blueprints/*.py via reusable .icms-* CSS component/utility classes, (5) added semantic <h1> header to scaffold_master_index.html, and added tests/test_v450_cohesion_design_remediation.py (102 tests discovered, 101 passed, 1 skipped)."
+      "summary": "Design Cohesion, CSS Variable Tokenization, Componentization, & AGENTS.md Governance."
     },
     {
       "version": 451,
       "package_version": 116,
       "date": "2026-12-12",
-      "summary": "CSS Deep Cohesion Remediation & Stylesheet Skeletization: (1) skeletized monolithic components.css into tokens.css + 5 modular partials under resources/themes/default/styles/skeletons/ (00_base_chrome.css, 01_layout_headers.css, 02_cards_grid.css, 03_prose_docs_tables.css, 04_media_apps_ads.css) plus lean theme-pack override components.css, auto-composed with symlink confinement in dom_theme_engine.compose_theme_css(), (2) styled all 5 previously missing public template classes (becss-table, becss-doc-toc, becss-doc-body, becss-prose__body, becss-bulletin__body), (3) eliminated all hardcoded hex colors, raw z-index literals, and !important across admin-shell.css and skeletons/*.css, (4) wired 6-step --text-* type scale and --space-* variables across Admin and Public styles and removed 5 unused .fw-* classes from framework_core_layout.css (103 tests discovered, 102 passed, 1 skipped)."
+      "summary": "CSS Deep Cohesion Remediation & Stylesheet Skeletization."
     },
     {
       "version": 452,
       "package_version": 117,
       "date": "2026-12-12",
-      "summary": "Pages-Scoped Categories & Removal of Standalone Categories Top-Level Nav (BEJSON_CMS Parity): (1) added strict taxonomy/archetype scope freeze (pages-only until verified) and category ownership rule to AGENTS.md, (2) removed standalone Categories link from public topbar/drawer navigation and removed detached categories/index.html hub, (3) embedded editorial category pill bar (All + active editorial categories) inside blog/index.html (skeletons/editorial/feed.html, EditorialRenderer) and index.html, (4) updated editorial category feeds (category/<slug>/index.html) with Home / Blog / <Category> breadcrumbs and active sibling category pills, (5) left all non-page taxonomies/archetypes untouched and added tests/test_v452_pages_scoped_categories.py (105 tests discovered, 104 passed, 1 skipped)."
+      "summary": "Pages-Scoped Categories & Removal of Standalone Categories Top-Level Nav (BEJSON_CMS Parity)."
     },
     {
       "version": 456,
       "package_version": 121,
       "date": "2026-12-12",
-      "summary": "Red Team Adversarial Security Audit & Hardening (initial score 44/100 FAIL -> post-refactor controls verified PASS): (1) wrapped EntityCRUDService.set_site_config() in db.write_lock() and added batched set_site_configs() used by bp_home_editor and bp_system; (2) locked POST /system/export/<target> behind acquire_operation_lock + db.write_lock() via _write_locked_export_zip(); (3) added symlink rejection to GET /publish/download-zip; (4) eliminated all 5 residual inline style attributes in blueprints and tightened Admin CSP to style-src 'self' (removed 'unsafe-inline'); (5) added opt-in INTEGRITY_CMS_SECURE_COOKIES toggle for SESSION_COOKIE_SECURE and bounded _AUTH_FAIL_WINDOWS (max 4,096 IPs with stale/oldest eviction); (6) synced VERSION = 456 in src/web/app.py and cms_run.py; (7) added LOGGER.debug/warning instrumentation on caught exception paths and added 5 red-team regression tests in tests/test_v456_red_team_hardening.py (120 tests discovered, 119 passed, 1 skipped)."
+      "summary": "Red Team Adversarial Security Audit & Hardening."
     },
     {
       "version": 457,
       "package_version": 122,
       "date": "2026-12-13",
-      "summary": "Full Remediation of Technical Debt & Maintainability Audit (TDM-01..TDM-06) and Test Coverage & Quality Audit (TCQ-01..TCQ-06): (1) decomposed svc_site_builder.py (1,041 LOC -> 576 LOC) into svc_build_assets.py + svc_build_feeds.py; (2) split bp_editorial.py (900 LOC -> 524 LOC) by extracting bp_editorial_categories.py and shared src/web/ui_components.py; (3) unified VERSION into single-source-of-truth src/infra/inf_version.py reading bejson_project.json across cms_cli.py, cms_run.py, and src/web/app.py; (4) scoped AuthRateLimiter per Flask app instance at app.extensions['cms_auth_rate_limiter']; (5) replaced all 13 '# noqa: F401' side-effect imports with explicit ensure_libraries_105(); (6) partitioned dom_schema_105.get_canonical_entities() into _core_cms_entity_specs() and _archetype_entity_specs(); (7) added shared tests/_test_env_guard.py eliminating all 30/120 host-token leak 401 failures; (8) added tests/test_v457_audit_remediation.py covering all 15 previously zero-hit admin routes, _AllowlistHTMLSanitizer self-closing/entity/charref callbacks, and all 4 secondary home page widgets; (9) strengthened e-book build assertion in test_v445_coverage_remediation.py and added playwright.sync_api fallback in test_playwright_e2e.py."
+      "summary": "Full Remediation of Technical Debt & Maintainability Audit (TDM-01..TDM-06) and Test Coverage &."
     },
     {
       "version": 458,
       "package_version": 124,
       "date": "2026-12-13",
-      "summary": "Full Remediation of Logging & Observability Audit (LOG-01..LOG-06) and File System & Storage Hygiene Audit (FS-01..FS-06): (1) added src/infra/inf_logging.py with structured RotatingFileHandler (tmp/integrity_cms.log) and redact_secret() wired into cms_run.py and create_app(); (2) added security audit warning logs on 401/403/429 rejections in inf_web_shell.py, request-ID correlation (X-Request-ID), logged errorhandlers, and GET /health in src/web/app.py; (3) moved build.log truncation inside acquire_operation_lock with ISO-8601+slot lines and bounded tail reads in bp_publisher.py; (4) instrumented vault/lifecycle/GitHub/Cloudflare/PreviewServer failure logs and redacted CLOUDFLARE_API_TOKEN from wrangler stdout/stderr; (5) scoped thumbnails by domain+filename via thumbnail_filename() in svc_media.py/bp_media.py/svc_lifecycle.py and stopped swap_default_backdrop() from mutating resources/; (6) switched staging/prev build dirs to unique mkdtemp/nonce names with stale cleanup, added atomic temp-file nonce export ZIPs in bp_system.py, added root .beignore + .gitignore slot rules, removed stale storage/tmp/build.log, and touched .nomedia on slot assets/build parents. | Fixed wall-clock timing flakiness in tests/test_v4_advanced_page_category_mgmt.py:test_static_build_categories_hub_pagination_and_syndication_feeds by assigning deterministic descending page_created_at/page_updated_at timestamps so Release Note 1..12 always paginate to Page 1 and Release Note 13..14 to Page 2 on slower Termux storage."
+      "summary": "Full Remediation of Logging & Observability Audit (LOG-01..LOG-06) and File System & Storage."
     },
     {
       "version": 459,
       "package_version": 125,
       "date": "2026-12-13",
-      "summary": "Pages-Feed Scoped Deep Audit & Red-Team Follow-Up Remediation (Waves A, B, C): (1) C-01/M-09: thread-local re-entrant DB105Gateway.write_lock(), sync_entity_schema() + strict unknown-field ValueError rejection, existing-DB schema sync in bootstrap_cms(), and live internal1 migration; (2) C-02/M-11: factory_reset() operation lock (409 on conflict), tmp/ preservation, and mandatory confirm_reset=yes gate (400 without); (3) H-01/H-10: DNS-rebinding Host allowlist (400 on untrusted Host) and cms_run.py --debug refusal on non-loopback hosts (exit 2); (4) H-02/M-02: author archives gated on editorial archetype, filtered to published pages, page/ vs blog/ prefix, and colliding author_slug deduplication; (5) H-03/H-07/H-08: {{ }} neutralization in sanitize_html(), RFC-822 RSS <pubDate>, and canonical/RSS/OpenGraph/Twitter meta tags in editorial templates; (6) H-04/H-05/H-06/H-09: /system/export/db packs site_master/ + content_bodies/, idempotent brand asset seeding, duplicate slug collision + OG FK preservation, and incremental build stale HTML pruning + symlink/dotfile skip; (7) M-01/M-05/M-06/M-08/M-14/M-15/L-01/L-06/L-15: inactive category creation fix, pages-only Home Zone 3, slug-change URL warning, wrangler 600s timeout, Stage 8 secret scrubbing, image/gif-filtered Featured/OG pickers, missing CSS utility classes, CLI reset non-zero exit on verify errors, and unused LOGGER cleanup; (8) Q-01..Q-06/D-04: fixed vacuous Policy 10.6 test, removed ghost fields from tests, clarified V456 audit wording, and added 10-test tests/test_v459_wave_abc_remediation.py (140 tests discovered, 139 passed, 1 skipped)."
+      "summary": "Pages-Feed Scoped Deep Audit & Red-Team Follow-Up Remediation (Waves A, B, C)."
     },
     {
       "version": 460,
       "package_version": 127,
       "date": "2026-12-14",
-      "summary": "Follow-Up Audit & Wave D Remediation (3 verified steps): Step 1 (D1): fixed Factory Reset UI with typed confirm_slot_key + confirm_reset checkbox and HTML flash redirect negotiation (N-01/N-19), auto-trusted configured bind_host in create_app/cms_run and gated testserver to TESTING only (N-02/N-15), corrected CSS custom property namespaces in admin-shell.css and 02_cards_grid.css (N-03), added {{ META_HEAD_TAGS }} to scaffold_content_page.html (N-05), and added dual-shape manifest parsing in bootstrap_cms (N-21). Step 2 (D2): introduced shared escape_user_text() neutralizing {{ }} across metadata/widgets/cards/nav (N-06/RTA-32), removed standalone_apps during incremental builds when apps archetype is disabled (N-07/RTA-31), unified deterministic UUID-sorted author_slug mapping across bylines and archives plus empty-slug fallback (N-04/N-18), backfilled NULL brand MediaAsset fields and purged 3 legacy flat brand rows (N-08/L-12), guarded og:image against loopback/empty base_url (N-12), moved secret scrubbing before Stage 8 lint across .js/.css/.txt (N-17), locked page slug uniqueness+insert under db.write_lock() (N-16), and added strict unknown-field checks to SiteRegistryService._add_record (N-13). Step 3 (D3/D4): updated EXPECTED_ROUTES in test_phase4_admin_app.py (N-09/Q-04), corrected dev/change-log.md V456 wording (N-10), wired dynamic Release_Version into schema blueprint (N-11), added HTML error negotiation (M-10), rebound logging on slot switch (L-05), stabilized JSON Feed urn:uuid ids and omitted empty date_published, added RSS autodiscovery on home/feed templates, created requirements.txt (L-14), and refreshed README/ontology version metadata. | Self-Audit Remediation (SA-01..SA-05): (1) SA-01/M-10: wired _negotiated_error() HTML error negotiation into _handle_mfdb_error, _handle_conflict_error, and _handle_value_error in src/web/app.py; (2) SA-02: unlinked legacy flat brand files during _purge_legacy_flat_brand_rows() and removed the 3 orphan flat brand files from live storage/internal1/data/assets/; (3) SA-03/N-12: omitted relative canonical and og:url alongside og:image when base_url is loopback or empty; (4) SA-04/N-09: added /publish/preview/open to EXPECTED_ROUTES and added bidirectional test_live_url_map_has_no_untracked_routes against app.url_map; (5) SA-05: refreshed README.md badges/requirements and added startup wildcard-bind INTEGRITY_CMS_TRUSTED_HOSTS notice in cms_run.py (154 tests discovered, 153 passed, 1 skipped)."
+      "summary": "Follow-Up Audit & Wave D Remediation (3 verified steps); Self-Audit Remediation (SA-01..SA-05)."
     },
     {
       "version": 461,
       "package_version": 128,
       "date": "2026-12-14",
-      "summary": "Cohesion, pattern, naming, cleanliness, and redundancy pass: removed legacy BEJSON_CMS_ADMIN_TOKEN shim and dead og_image_mode key; centralized UTC timestamps in src/infra/inf_time.py; removed slugify() alias in favor of sanitize_slug(); standardized paths and base_url naming; unified flash redirects and HTML/JSON negotiation via src/web/ui_components.py; extracted create_app() helpers; moved ensure_default_editorial_category() to svc_entity_crud.py; collapsed duplicate manifest_path wrappers."
+      "summary": "Cohesion, pattern, naming, cleanliness, and redundancy pass."
     },
     {
       "version": 462,
       "package_version": 129,
       "date": "2026-12-14",
-      "summary": "Red-team remediation (RT-01..RT-08): removed HTML5 void tag embed from _DROP_CONTENT_TAGS; required netloc for http/https in sanitize_url(); hardened base_url and robots_policy validation in bp_system.py and dom_seo_generator.py; added AVIF ISO-BMFF magic-byte verification and Image.MAX_IMAGE_PIXELS=25M cap; enforced Cloudflare project_name regex; added app_dir rollback on StandaloneApp DB failure; added non-editorial FK pre-check before category delete mutations; unified bp_sites.py flash redirects and closed export test stream."
+      "summary": "Red-team remediation (RT-01..RT-08): removed HTML5 void tag embed from _DROP_CONTENT_TAGS."
     },
     {
       "version": 463,
       "package_version": 130,
       "date": "2026-12-15",
-      "summary": "Removed unused legacy 104 migration stack (src/services/svc_migrate_104.py, POST /system/import-104, cms_cli.py migrate-104) for a pure BEJSON 105 codebase; patched DR-02 (swap_default_backdrop invalid-image ValueError handling) and DR-03 (default brand asset delete guard + flash redirects in bp_media.py)."
+      "summary": "Removed unused legacy 104 migration stack."
     },
     {
       "version": 464,
       "package_version": 131,
       "date": "2026-12-15",
-      "summary": "Wave E/F audit remediation: wildcard-bind local interface Host trust (W-01), gateway manifest normalization (W-02), uniform public SEO base URL + RSS urn:uuid/atom:link/lastBuildDate + deterministic sitemap lastmod (W-04/N-26), orphan missing_files audit + UI (C-1), backdrop swap metadata sync (C-2), service-level SiteConfig allowlist (M-07), batched registry config update (C-4), CSP-safe JS image fallback (C-5), ledger deduplication + current-state contract gate (W-06/W-08)."
+      "summary": "Wave E/F audit remediation: wildcard-bind local interface Host trust (W-01)."
     },
     {
       "version": 465,
       "package_version": 132,
       "date": "2026-12-15",
-      "summary": "Hostile self-audit remediation (HA-01..HA-07): portable relative internal SiteSlot paths in registry (HA-01), atomic write_lock backdrop swap (HA-02), closed SiteConfig key allowlist (HA-03), validated ISO sitemap lastmod + RSS 2.0 channel link + unified public base URL helper (HA-04), full raw manifest row hydration + dead branch cleanup (HA-05), dotfile skip in orphan asset audit (HA-06), immediate capture-phase JS image fallback with already-failed sweep (HA-07)."
+      "summary": "Hostile self-audit remediation (HA-01..HA-07)."
     },
     {
       "version": 466,
       "package_version": 133,
       "date": "2026-12-15",
-      "summary": "Site Favicon uploader in Site Settings (/system/favicon) with automatic branding/favicon multi-size ICO conversion and build emission; simplified /media upload form moving Domain/Role/Assoc overrides behind collapsed Advanced Metadata disclosure."
+      "summary": "Site Favicon uploader in Site Settings (/system/favicon) with automatic branding/favicon."
     },
     {
       "version": 467,
       "package_version": 134,
       "date": "2026-12-15",
-      "summary": "Simplified Bulletins taxonomy (BulletinRecord <=280 chars, /bulletins admin, paginated /bulletins/ archive & permalinks), compact scrollable collapsible Bulletins home component (last 10), matching compact Featured Posts direct-link list, and restrained flat/inverted button/badge/divider CSS."
+      "summary": "Simplified Bulletins taxonomy."
     },
     {
       "version": 468,
       "package_version": 135,
       "date": "2026-12-16",
-      "summary": "Deep audit, hardening & red-team remediation (AH-01..AH-16): strict base_url validator (prior fix was bypassable); self-healing, ownership-safe operation lock (empty/corrupt/EPERM lock wedge); recoverable factory reset (moves content to tmp/reset_backups, rolls back on failure); least-privilege wrangler env; GitHub redirect/size/shape/URL hardening; threaded no-listing loopback-only preview server; race-safe app ZIP upload with auto-flatten and case-collision rejection; media magic-byte checks, bomb-warning rejection, atomic writes; streamed site ZIP; safe build-dir promotion; public _headers CSP; persistent session secret; opaque 500 handler; flash/log-forging sanitization; stricter admin CSP/COOP/CORP (187 tests: 186 passing, 1 optional Playwright E2E skipped)."
+      "summary": "Deep audit, hardening & red-team remediation (AH-01..AH-16): strict base_url validator."
     },
     {
       "version": 469,
       "package_version": 136,
       "date": "2026-12-17",
-      "summary": "Metadata, versioning & resource-hygiene remediation: normalized all bejson_project.json Change_Log version and package_version fields to solid integers, corrected V468 test-count phrasing, synced README.md badges, directory test counts (34 modules / 187 tests: 186 passing, 1 optional Playwright E2E skipped), and footer tracker metadata to V469/PKG136, added exception-path SpooledTemporaryFile cleanup in bp_publisher.py and context-managed ZIP download responses in tests (0 ResourceWarnings), and extended test_w06_version_ledger_unique_monotonic_and_synced to gate README, schema_blueprint, change-log.md, and solid-int Change_Log parity."
+      "summary": "Metadata, versioning & resource-hygiene remediation."
     },
     {
       "version": 470,
       "package_version": 137,
       "date": "2026-12-17",
-      "summary": "Added dev/features_pending.md checklist and implemented #5 One-Click Per-Slot MFDB Snapshot Backup & Validated Restore (R-12) in src/services/svc_snapshot.py and /system (/system/snapshot/download, /system/snapshot/restore) with CLI_Chunker_105-compatible BEJSON Chunked-105a (.105a.bejson) + ZIP export/restore, SHA-256 verification, Zip-Slip/symlink/case-collision guards, pre-swap MFDB deep_verify(), and automatic rollback."
+      "summary": "Added dev/features_pending.md checklist and implemented #5 One-Click Per-Slot MFDB Snapshot."
     },
     {
       "version": 471,
       "package_version": 138,
       "date": "2026-12-17",
-      "summary": "End-to-end hostile audit remediation (EA-01..EA-05) on V470 slot snapshot subsystem: streamed actual-byte ZIP decompression ceiling preventing spoofed-header ZIP bombs, DB105Gateway.write_lock() concurrency guard around live slot swap/verify, SpooledTemporaryFile streaming for ZIP snapshot downloads (zero unpruned exports), collision-safe pre_restore backup directory naming, and README.md System route matrix sync (192 tests: 191 passing, 1 optional Playwright E2E skipped)."
+      "summary": "End-to-end hostile audit remediation (EA-01..EA-05) on V470 slot snapshot subsystem."
     },
     {
       "version": 472,
       "package_version": 139,
       "date": "2026-12-17",
-      "summary": "Implemented #8 Batch .html Document Ingestion into Pages (R-16): added Tier 4 src/services/svc_import.py and GET/POST /editorial/import-html in bp_editorial.py supporting multi-file .html/.htm upload strictly into PageRecord with <title>/<h1>/filename fallback titles, meta description excerpts, XSS HTML body sanitization, unique slug disambiguation, and per-file result reporting (195 tests: 194 passing, 1 skipped)."
+      "summary": "Implemented #8 Batch .html Document Ingestion into Pages (R-16)."
     },
     {
       "version": 473,
       "package_version": 140,
       "date": "2026-12-17",
-      "summary": "Implemented #16 Headless CLI CRUD Parity (M-09 / R-18): added Tier 4 src/services/svc_cli_crud.py and `cms_cli.py pages` (list, get, create, update, delete) + `cms_cli.py media` (list, upload, delete, audit) calling EntityCRUDService and MediaService directly with zero Flask dependency (197 tests: 196 passing, 1 skipped)."
+      "summary": "Implemented #16 Headless CLI CRUD Parity (M-09 / R-18)."
     },
     {
       "version": 474,
       "package_version": 141,
       "date": "2026-12-18",
-      "summary": "Opened the documents taxonomy in AGENTS.md alongside pages and upgraded DocumentRecord / bp_docs.py / DocumentRenderer: table-based document list feed (Order | Document | Format | Metadata), radio-toggled Import/Upload vs External Document URL workflow, automatic format detection (MD/PDF/HTML/TXT/BEJSON/JSON) with format-aware embedding (PDF iframe, external link card, sanitized prose, download link), dedicated metadata form & rendered template panel (SpecificationMetadata + DocumentRecord fields), and /docs-admin/delete/<record_uuid> (200 tests: 199 passing, 1 skipped)."
+      "summary": "Opened the documents taxonomy in AGENTS.md alongside pages and upgraded DocumentRecord /."
     },
     {
       "version": 475,
       "package_version": 142,
       "date": "2026-12-18",
-      "summary": "Document Taxonomy Red-Team Remediation (RTA-D01 through RTA-D08): preserved imported HTML/BEJSON/text body_html on metadata-only edits, removed unsandboxed external iframes & added frame-src 'self' https: CSP for local PDFs, cleaned up orphaned document assets on replace/delete with checked 404 delete handling, fixed consolidated E-Book relative asset paths (../../), added .bejson download parity & strict PDF magic-byte/extension parity, made SpecificationMetadata clearable on edit, scrubbed absolute path leak from /docs-admin/ebook/build JSON, fixed _spec_badge & doc_toc_level preservation, and validated doc_cat_uuid_fk before writes (208 tests: 207 passing, 1 skipped)."
+      "summary": "Document Taxonomy Red-Team Remediation (RTA-D01 through RTA-D08)."
     },
     {
       "version": 476,
       "package_version": 143,
       "date": "2026-12-18",
-      "summary": "Document Taxonomy Optimizations & CLI Parity: dynamic CSP-compliant Import vs External radio toggle + file format preview in admin-shell.js, batch multi-document upload (/docs-admin/batch-import), parent document hierarchy selector + cycle guard + nested TOC + Prev/Next chapter navigation, mobile-safe PDF action bar + file-size metadata, native BEJSON/JSON pretty-print + header summary strip, client-side table feed format/search filter in becss-site.js, non-Markdown E-Book Markdown synthesis, and headless `cms_cli.py docs` (list, get, import, link, delete) (215 tests: 214 passing, 1 skipped)."
+      "summary": "Document Taxonomy Optimizations & CLI Parity."
     },
     {
       "version": 477,
       "package_version": 144,
       "date": "2026-12-18",
-      "summary": "Final Deep Inspection Audit, Hardening & Optimization (DIA-01..DIA-06): cross-entity MediaAsset reference guard in cleanup_unused_doc_asset(), bounded batch document upload ceilings (50 files / 25 MB cumulative / 10 MB per file), CLI `docs` category FK + file-size + `--parent` validation, O(N^2)->O(N) disk I/O optimization in batch_ingest_documents(), operation-locked E-Book builds with stale stage cleanup and published-only filtering, spec_relational_id rendering in DOC_META_PANEL, and register_auth_guard() CC reduction from 20 to 11 (221 tests: 220 passing, 1 skipped)."
+      "summary": "Final Deep Inspection Audit, Hardening & Optimization (DIA-01..DIA-06)."
     },
     {
       "version": 478,
       "package_version": 145,
       "date": "2026-12-18",
-      "summary": "Opened editorial, documents, and projects taxonomies in AGENTS.md, created tracked 7-feature roadmap checklist (dev/roadmap_checklist_v478.md), and implemented & hardened [F1] Projects Taxonomy: multi-page project hubs with top sub-tab switcher (Overview, Sub-Pages, Resources, Posts) + standalone sub-page URLs, labeled external resource links (http/https allowlist), linked published editorial blog posts with draft-leak fix, non-clobbering GitHub stats merge, full admin CRUD (/projects/delete/<uuid>, /projects/<uuid>/pages/*) with CSRF protection, and breadcrumbs (224 tests: 223 passing, 1 skipped)."
+      "summary": "Opened editorial, documents, and projects taxonomies in AGENTS.md."
     },
     {
       "version": 479,
       "package_version": 146,
       "date": "2026-12-18",
-      "summary": "Hostile Red-Team Audit & Hardening Remediation (RTA-P01..RTA-P09): atomic db.write_lock() on ProjectService and GitHubPortfolioService read-merge-write paths; strict Category and image/gif MediaAsset FK validation on ProjectShowcase create/update; MAX_SUB_PAGES ValueError cap and deterministic slug return in upsert_sub_page(); eliminated CSS selector injection / DOMException crash on #tab- hashes in becss-site.js; cached deterministic project_slug deduplication on BuildContext shared by PortfolioRenderer and EditorialRenderer; fixed linked static page (page_type='page') URLs from blog/ to page/; image/gif-filtered hero picker and HTML flash redirect negotiation on POST /projects/github/sync (229 tests: 228 passing, 1 skipped)."
+      "summary": "Hostile Red-Team Audit & Hardening Remediation (RTA-P01..RTA-P09)."
     },
     {
       "version": 480,
       "package_version": 147,
       "date": "2026-12-18",
-      "summary": "Implemented & hardened [F2] Bulletins Sidebar Removal (Widget-Only Entry): removed Bulletins from default public topbar and mobile sidebar drawer navigation in StaticSiteBuilder._render_nav_html(), updated Bulletins home widget entry link to 'View all bulletins ->' (/bulletins/index.html), preserved full /bulletins/ archive and permalink generation, and added tests/test_v480_bulletins_widget_only_nav.py (230 tests: 229 passing, 1 skipped)."
+      "summary": "Implemented & hardened [F2] Bulletins Sidebar Removal (Widget-Only Entry)."
     },
     {
       "version": 481,
       "package_version": 148,
       "date": "2026-12-18",
-      "summary": "Implemented & hardened [F3] Authors Taxonomy (Profile Pages + Author Posts Feed, Not in Sidebar): upgraded scaffold_author_profile.html and render_author_profiles() with breadcrumbs, author avatar rendering, strict http/https external links, newest-first published posts feed with sort controls, and empty state; upgraded /editorial/authors and added /editorial/authors/edit/<uuid> + /editorial/authors/delete/<uuid> with image/gif avatar FK validation, labeled links editor, and atomic page_author_uuid_fk detach on delete; verified Authors never appears in public sidebar/topbar nav (231 tests: 230 passing, 1 skipped)."
+      "summary": "Implemented & hardened [F3] Authors Taxonomy."
     },
     {
       "version": 498,
       "package_version": 165,
       "date": "2026-12-20",
-      "summary": "Re-vendored src/lib/libraries_105/Lib_PY/ from libraries_105 V5.9.25 / PKG167 (Release 320) across all 8 vendored families (AI_Core, Core, EBook, Graphics, IntegrityCMS, Standards, Tax_Scaffolds, Taxonomies): 191 files (+7 added, -2 removed, 40 modified); verified 100% pass across full unit test suite, lint, and static build."
+      "summary": "Re-vendored src/lib/libraries_105/Lib_PY/ from libraries_105 V5.9.25 / PKG167 (Release 320)."
     },
     {
       "version": 498,
       "package_version": 166,
       "date": "2026-12-20",
-      "summary": "Added _USPacificTZFallback with fromutc() fold disambiguation for Termux/missing-tzdata environments and test_us_pacific_tz_fallback_dst_boundaries() (301 tests total); fixed mobile topbar brand title clipping on <=480px screens in 00_base_chrome.css; ignored and untracked runtime storage/internal*/ and storage/site_registry/; rewrote README.md with V498 ground-truth architecture and 8 embedded 420p Playwright screenshots."
+      "summary": "Added _USPacificTZFallback with fromutc() fold disambiguation for Termux/missing-tzdata."
     },
     {
       "version": 499,
       "package_version": 167,
       "date": "2026-12-20",
-      "summary": "Projects Integration Remediation (P1-P4) + Copy Clone Repo Command: added project_status lifecycle (published/draft/archived) with build/media/widget filtering and project_created_at timestamping; added headless `cms_cli.py projects` CRUD and `--project` on `pages create|update`; added `featured_projects` homepage widget and `project_select` dropdown in /home-editor; added relational doc_project_uuid_fk and bulletin_project_uuid_fk links rendered on project hubs plus project sitemap <lastmod>; integrated CSP-safe Copy Clone Repo Command bar (`git clone <url>`) in project banners, GitHub widgets, and becss-site.js; updated test_w06 for dual-version monotonic pairs; added test_v499_projects_integration.py (62 modules / 305 discovered tests)."
+      "summary": "Projects Integration Remediation (P1-P4) + Copy Clone Repo Command."
     },
     {
       "version": 500,
       "package_version": 168,
       "date": "2026-12-20",
-      "summary": "Red-Team Security Audit & Remediation (RT-01 through RT-05): hardened build_git_clone_command() against shell metacharacters, credentials, queries, and traversal (RT-01); hardened sanitize_url() and sanitize_embed_url() against /\\evil.com protocol-relative redirects, DEL 0x7f, and user:pass@host credentials (RT-02); replaced shutil.copytree(..., symlinks=False) in svc_build_assets.py with confined symlink-skipping walker and confined favicon lookup plus symlink-safe snapshot walking (RT-03); bounded projects_media_upload() reads and enforced as_attachment=True for non-allowlisted files in projects_media_serve() (RT-04); added local-path open-redirect guard in redirect_with_flash() (RT-05); added tests/test_v500_red_team_remediation.py (63 modules / 310 discovered tests)."
+      "summary": "Red-Team Security Audit & Remediation (RT-01 through RT-05)."
     },
     {
       "version": 501,
       "package_version": 169,
       "date": "2026-12-20",
-      "summary": "Implemented #15 Server-Side Root-Whitelisted File Picker (B-09 / R-17) replacing all native <input type='file'> controls across all 6 admin upload blueprints (Media, Editorial, Docs, Projects, Standalone Apps, System) to prevent Android/Termux LMK background kills: added Tier 4 src/services/svc_file_picker.py with root whitelist (INTEGRITY_CMS_PICKER_ROOTS + Phone/Desktop defaults), secret-dir/file denylist, symlink rejection, path confinement, and pruned WebP thumbnail cache; added GET /media/fs-picker/list and GET /media/fs-picker/thumb on bp_media.py; added reusable render_server_file_picker(), extract_single_upload(), and extract_multi_uploads() in src/web/ui_components.py preserving multipart backward compatibility; added CSP-safe inline modal browser in admin-shell.js and tokenized BECSS styles in admin-shell.css; added tests/test_v501_server_file_picker.py (64 modules / 313 discovered tests)."
+      "summary": "Implemented #15 Server-Side Root-Whitelisted File Picker (B-09 / R-17) replacing all native."
     },
     {
       "version": 502,
       "package_version": 170,
       "date": "2026-12-20",
-      "summary": "Added built-in server-rendered File Browser page (GET /media/files) linked directly in the Admin sidebar under Assets & Site: pure Flask HTML folder navigation, root switcher tabs, clickable breadcrumbs, filename filter, lazy WebP thumbnails, and one-click CSRF-protected Import to Media actions with zero browser File System API (showOpenFilePicker/showDirectoryPicker/webkitdirectory) and zero native <input type='file'> controls; added regression test in tests/test_v501_server_file_picker.py (64 modules / 314 discovered tests)."
+      "summary": "Added built-in server-rendered File Browser page (GET /media/files) linked directly in the."
     },
     {
       "version": 503,
       "package_version": 171,
       "date": "2026-12-20",
-      "summary": "File Picker Red-Team Audit Remediation (FP-01..FP-05): (1) removed broad default roots (home, android_shared, project), blocked OS system roots in INTEGRITY_CMS_PICKER_ROOTS, and expanded secret/database filename & extension denylists; (2) added atomic O_NOFOLLOW/O_NONBLOCK + S_ISREG regular-file reads preventing TOCTOU symlink swaps and FIFO worker hangs; (3) eliminated /media/files infinite 302 redirect loop when no roots exist and sanitized OSError path disclosures; (4) replaced full-directory scandir sort with bounded streaming scan (_MAX_SCAN_ENTRIES=2000) + truncated flag, added Image.DecompressionBombError handling, atomic temp+os.replace thumbnail writes, and Cache-Control: no-store on /media/fs-picker/thumb; (5) enforced query parameter length bounds and truncation notices (64 modules / 315 discovered tests)."
+      "summary": "File Picker Red-Team Audit Remediation (FP-01..FP-05)."
     },
     {
       "version": 504,
       "package_version": 172,
       "date": "2026-12-21",
-      "summary": "Security & Privacy Polish Wave: (1) added browser /login and /logout session cookie auth exchanging INTEGRITY_CMS_ADMIN_TOKEN into an HMAC-bound session marker with rate limiting, CSRF token rotation, and automatic browser redirect; (2) migrated admin flash banners from URL query strings to signed Flask session storage (set_session_flash/pop_session_flash) blocking ?msg= link spoofing; (3) added opt-in orientation-safe EXIF/GPS metadata stripping on photo uploads (strip_exif_on_upload SiteConfig toggle in /system + strip_raster_exif_bytes()); (4) restricted sandboxed video iframes in sanitize_embed_url() to an explicit host allowlist (YouTube/youtube-nocookie/Vimeo + optional INTEGRITY_CMS_EMBED_HOSTS); (5) added tests/test_v504_security_privacy_polish.py (65 modules / 319 discovered tests)."
+      "summary": "Security & Privacy Polish Wave."
     },
     {
       "version": 505,
       "package_version": 173,
       "date": "2026-12-21",
-      "summary": "Editable Video Embed Host Allowlist & Expanded Defaults: expanded ALLOWED_VIDEO_EMBED_HOSTS with Rumble, Odysee, Twitch, and Dailymotion; added SiteConfig key video_embed_hosts with strict hostname normalization (normalize_video_embed_hosts()) in /system and wired per-site extra_hosts into dom_strategy_renderers.py (65 modules / 319 discovered tests)."
+      "summary": "Editable Video Embed Host Allowlist & Expanded Defaults."
     },
     {
       "version": 506,
       "package_version": 174,
       "date": "2026-12-21",
-      "summary": "Audit #13 Logging, Observability & Diagnostics Remediation (OBS-01..OBS-08): UTC time.gmtime log timestamps, contextvars req_id/slot correlation filter, /ready operational readiness probe (200/503), X-Response-Time-Ms & slow/error request logging, structured 8-stage static build telemetry, aggregated loop warnings, sanitized picker OSError logs, CLI file logging, and propagate=False (327 tests)."
+      "summary": "Audit #13 Logging, Observability & Diagnostics Remediation (OBS-01..OBS-08): UTC time.gmtime log."
     },
     {
       "version": 507,
       "package_version": 175,
       "date": "2026-12-21",
-      "summary": "Cohesion Audit & Top-3 Weakest Parts Remediation (COH-01..COH-03): decomposed 1,389-line dom_strategy_renderers.py into dom_render_context.py + dom_portfolio_renderer.py + dom_strategy_renderers.py; eliminated all 7 private cross-module imports with public service/UI/auth contracts; removed Tier 5 -> Tier 1 lib_bejson_* bypasses from bp_archetypes.py and bp_docs.py via Tier 4 wrappers; reduced CC hotspots in svc_import.py and bp_editorial.py (331 tests)."
+      "summary": "Cohesion Audit & Top-3 Weakest Parts Remediation (COH-01..COH-03): decomposed 1,389-line."
     },
     {
       "version": 508,
       "package_version": 176,
       "date": "2026-12-21",
-      "summary": "Self-Describing Variable Name Remediation (Categories A-D): renamed all 22 cryptic CLI subparser variables in cms_cli.py, 6 non-index single-letter JS variables in becss-site.js, 16 cryptic 2-char Python locals (ch, st, pk, fd, fp), and 10 single-letter-prefixed Python locals (b_*, p_item, d_dir, b_dir, w_*) across src/, enforced by permanent AST gate in tests/test_v508_descriptive_var_names.py (334 tests)."
+      "summary": "Self-Describing Variable Name Remediation (Categories A-D)."
     },
     {
       "version": 509,
       "package_version": 177,
       "date": "2026-12-22",
-      "summary": "Hostile Audit Hygiene Remediation: removed redundant self-assignment in svc_lifecycle.py, deduplicated wildcard stderr warning in cms_run.py, deduplicated req_id/slot fields in app.py error logs, synced README live module/route counts, added V509 regression gate."
+      "summary": "Hostile Audit Hygiene Remediation: removed redundant self-assignment in svc_lifecycle.py."
     },
     {
       "version": 510,
       "package_version": 178,
       "date": "2026-12-24",
-      "summary": "Opened videos/video_hub in AGENTS.md and implemented YouTube, Direct Video, and X/Twitter video imports with tagging, auto-description, optional Description/Transcript/Details tab checkboxes, full Admin CRUD, and static video page compilation."
+      "summary": "Opened videos/video_hub in AGENTS.md and implemented YouTube, Direct Video."
     },
     {
       "version": 512,
       "package_version": 180,
       "date": "2026-12-24",
-      "summary": "Video Hub V512: top main video hero (Latest or Featured) with 2x2 paginated grid below, public /videos/ feed disable/hide toggle, per-video Public/Unlisted/Private visibility, [[video:slug]] cross-page embeds, and compact Featured Video attachment on Editorial posts."
+      "summary": "Video Hub V512: top main video hero (Latest or Featured) with 2x2 paginated grid below."
     },
     {
       "version": 513,
       "package_version": 181,
       "date": "2026-12-24",
-      "summary": "Coherency & Clean-Code Audit Remediation: deduplicated extract_youtube_video_id() in svc_media.py to import hardened dom_videos implementation, refactored bp_editorial._render_page_form() and bp_video_hub._render_video_editor_form() well below CC=15, tokenized remaining 6 literal hex colors in components.css and 05_home_widgets.css, and replaced 3 innerHTML='' resets in admin-shell.js with replaceChildren()."
+      "summary": "Coherency & Clean-Code Audit Remediation."
     },
     {
       "version": 514,
       "package_version": 182,
       "date": "2026-12-24",
-      "summary": "Unlocked image_gallery taxonomy with ImgBB Upload API v1 (svc_imgbb.py), ImageGalleryService/bp_gallery.py, album management, [[gallery:slug]]/[[image:slug]] shortcodes, and visibility controls (361 tests)."
+      "summary": "Unlocked image_gallery taxonomy with ImgBB Upload API v1 (svc_imgbb.py)."
     },
     {
       "version": 515,
       "package_version": 183,
       "date": "2026-12-24",
-      "summary": "End-to-end external/ImgBB render follow-through, admin CSP img-src https:, ImgBB key pointer hardening & 2 MB response cap, blueprints/image_gallery manifest, and single-pass picker ingestion (366 tests)."
+      "summary": "End-to-end external/ImgBB render follow-through, admin CSP img-src https."
     },
     {
       "version": 516,
       "package_version": 184,
       "date": "2026-12-24",
-      "summary": "Second-pass external-asset and project-gallery cohesion remediation: external author avatars, external ad banners, and non-private Project Gallery grid on static project pages (367 tests)."
+      "summary": "Second-pass external-asset and project-gallery cohesion remediation: external author avatars."
     },
     {
       "version": 517,
       "package_version": 185,
       "date": "2026-12-25",
-      "summary": "Full Audit Remediation (H-01, H-02, E-01..E-05, B-01, G-01, L-01): pre-flight _ImgBBOnlyRedirectHandler + bounded HTTPError read + multipart/form-data encoding in svc_imgbb.py; db.write_lock() across svc_gallery.py & svc_videos.py, project FK validation, video delete reference cleanup, and cross-taxonomy playlist/album delete guard; eliminated N+1 list_images() hydration and double sidecar reads in svc_gallery.py; Stage 5 SHA-256 unchanged-HTML skip in svc_site_builder.py; upgraded all 5 blueprints/*/blueprint_manifest.bejson to valid BEJSON 105a; pruned 9 dead vendored test/export dirs in libraries_105; added LOGGER.debug to silent excepts; synced bejson_project.json/README/schema_blueprint and added tests/test_v517_full_audit_remediation.py (373 tests)."
+      "summary": "Full Audit Remediation."
     },
     {
       "version": 518,
       "package_version": 186,
       "date": "2026-12-25",
-      "summary": "Removed redundant Categories/Authors buttons from /editorial top bar; made Editorial toolbars, status strips, and sub-nav tabs single-row horizontally scrollable; fixed Admin sidebar vertical scrolling (removed stray wrapper div) and added Editorial Categories & Editorial Authors sidebar links; added in-editor + / Edit overlay modals with CSRF-protected JSON CRUD APIs."
+      "summary": "Removed redundant Categories/Authors buttons from /editorial top bar."
     },
     {
       "version": 519,
       "package_version": 187,
       "date": "2026-12-25",
-      "summary": "Reconciled drift1 (V516/PKG184) vs drift2 (V518/PKG186): restored all 53 vendored src/lib/libraries_105/Lib_PY/ files for 100% upstream vendor immutability while retaining all V517 security/concurrency/efficiency/BEJSON remediations and V518 Editorial UX, horizontal-scroll toolbar, overlay modal, and sidebar scroll fixes; normalized .nomedia."
+      "summary": "Reconciled drift1 (V516/PKG184) vs drift2 (V518/PKG186): restored all 53 vendored."
     },
     {
       "version": 520,
       "package_version": 188,
       "date": "2026-12-25",
-      "summary": "Full audit, harden, optimize, and refine pass: eliminated sole remaining .innerHTML sink in admin-shell.js; escaped all record_uuid attributes in bp_editorial.py; wrapped bp_editorial_categories.py POST handlers and svc_documents.py upsert/batch_ingest in db.write_lock() with parent FK validation and field length caps; eliminated duplicate Category table read in bp_portfolio.py:projects_index(); resolved final 2 silent except-pass sites (svc_site_builder.py, inf_logging.py); preserved 100% immutable vendored libraries_105."
+      "summary": "Full audit, harden, optimize, and refine pass."
     },
     {
       "version": 521,
       "package_version": 189,
       "date": "2026-12-25",
-      "summary": "Merged 5-Audit Remediation (M-01..M-07): added cross-process fcntl.flock advisory guard around ResilientPIDLock in inf_db_105.py; eliminated redundant pre-POST Category table read in bp_editorial_categories.py:editorial_categories_edit(); made Android shared picker root configurable via INTEGRITY_CMS_ANDROID_SHARED_ROOT in svc_file_picker.py; resolved AGENTS.md vs dev/UIPref.md Category Ownership precedence overlap and deduplicated UI directives; synced Archive_Filename in bejson_project.json."
+      "summary": "Merged 5-Audit Remediation (M-01..M-07): added cross-process fcntl.flock advisory guard."
     },
     {
       "version": 522,
       "package_version": 190,
       "date": "2026-12-26",
-      "summary": "Official Base Red-Team Audit Remediation (RT-01..RT-07): synced all 6 drifted vendored files to official libraries_105 PKG170 and pruned orphaned template (100% parity); hardened /editorial/api/md2html against non-string JSON type confusion and >500 KB DoS payloads; enforced editorial-archetype ownership on Category edit/toggle/delete/API and parent FK validation to block cross-taxonomy category hijacking; unified editorial_categories_delete() under a single write_lock() with opaque flash errors; capped author_links_text[:4000] and cat_slug[:120]; escaped 12 remaining UUID HTML attributes across 6 blueprints; enforced strict >2 MiB response rejection in svc_imgbb.py."
+      "summary": "Official Base Red-Team Audit Remediation (RT-01..RT-07)."
     },
     {
       "version": 523,
       "package_version": 191,
       "date": "2026-12-27",
-      "summary": "Implemented top 3 Tier-1 suggested features: (#1) Theme Pack Cloner & Scaffold Generator (svc_themes.py, /build-config/theme-pack/clone, cms_cli.py theme list/clone), (#2) Build Diff & Changed-Files Manifest (.build_manifest.json SHA-256 diff in Stage 8 + /publish summary card), and (#3) Internal Link & Broken-Reference Checker (dom_link_checker.py, Stage 8 audit, /publish/check-links, cms_cli.py check-links); 395 tests passing."
+      "summary": "Added theme pack cloner, SHA-256 build diff manifest, and internal link checker."
     },
     {
       "version": 524,
       "package_version": 192,
       "date": "2026-12-27",
-      "summary": "Implemented next 3 Tier-1 suggested features: (#8) Unused Media & Orphaned Content Body Garbage Collector (audit_orphaned_storage, garbage_collect_orphans, POST /media/gc, cms_cli.py media gc), (#7) Slot Cloning & Cross-Slot Content Migration (SiteRegistryService.clone_slot, POST /sites/clone, cms_cli.py sites list/clone), and (#5) Client-Side Static Full-Text Search Index (generate_search_index_json, Stage 7 search-index.json, zero-CDN becss-site.js modal & Ctrl+K shortcut)."
+      "summary": "Added unused media/body GC, cross-slot cloning, and client-side static search index."
     },
     {
       "version": 525,
       "package_version": 193,
       "date": "2026-12-27",
-      "summary": "Full Administrative CLI Parity (V525 / PKG193): added Tier 4 src/services/svc_cli_admin.py and extended src/services/svc_cli_crud.py and cms_cli.py with Flask-free parity across all 3 audit tiers: (1) status, build-log, export-zip, config list|get|set, snapshot export|restore (--confirm), sites switch|rename|build-mode, theme use|mode, taxonomies list|toggle, and mandatory --confirm safety guard on docs delete; (2) categories, authors, bulletins, pages (--category/--author/--featured-asset/--og-asset/duplicate/import-html), docs (update/ebook-build), and projects (github-sync/subpages-list/subpages-upsert); (3) media (register-url/toggle-keep), videos, gallery, nav, social, ads, widgets, and apps. Added tests/test_v525_cli_admin_parity.py."
+      "summary": "Full Administrative CLI parity (svc_cli_admin.py) across all 3 dashboard audit tiers."
+    },
+    {
+      "version": 526,
+      "package_version": 194,
+      "date": "2026-12-27",
+      "summary": "Added per-site typography_preset (default | modern_blog) build option across UI/CLI."
+    },
+    {
+      "version": 526,
+      "package_version": 195,
+      "date": "2026-12-27",
+      "summary": "Added cms_cli.py theme typography command and V526 typography preset test suite."
+    },
+    {
+      "version": 526,
+      "package_version": 196,
+      "date": "2026-12-27",
+      "summary": "Added persistent per-site font selectors (heading/body/mono) in SiteConfig, UI, and CLI."
+    },
+    {
+      "version": 526,
+      "package_version": 197,
+      "date": "2026-12-27",
+      "summary": "Replaced render-blocking CSS @import with conditional font <link> tags + preview strip."
+    },
+    {
+      "version": 526,
+      "package_version": 198,
+      "date": "2026-12-27",
+      "summary": "Refined dark/light header & label color balance and card overlay typography."
+    },
+    {
+      "version": 526,
+      "package_version": 199,
+      "date": "2026-12-27",
+      "summary": "Fixed light-theme button/pill text contrast on red fills and hover states."
+    },
+    {
+      "version": 527,
+      "package_version": 200,
+      "date": "2026-12-27",
+      "summary": "Public sidebar Home link; AGENTS.md/GEMINI.md BEJSON mission & staged workflow; compacted logs."
+    },
+    {
+      "version": 528,
+      "package_version": 201,
+      "date": "2026-12-27",
+      "summary": "Audit Wave 1+2 remediation: gitignore session_secret/node_modules/dist, __all__/Tuple/f-string/tier fixes, atomic writes, cms_run logging, --version flags, clipboard fallback, safe-area/100dvh, /about credit, LICENSE, template/helper/GEMINI dedup, doc sync, true UUIDv4."
+    },
+    {
+      "version": 529,
+      "package_version": 202,
+      "date": "2026-12-27",
+      "summary": "Style consistency phase: normalized 7 CSS breakpoints to canonical 3-tier scale (640/768/1024px), unified .btn-red/.btn-primary rules and blueprint classes, documented neutral surface ramp in dev/UIPref.md, added all 17 missing return annotations (100% coverage), unified typing generics across all app Python files, atomic build_log reset."
+    },
+    {
+      "version": 530,
+      "package_version": 203,
+      "date": "2026-12-27",
+      "summary": "Full audit remediation (R-02, S-01, S-05, S-07, S-08): extracted shared HTML chrome partials (chrome_header.html, chrome_footer.html) across 22 templates, added Tier 2 inf_schema_fields.py SchemaFields/FIELDS registry (151 constants, 1,479 lookups migrated), 100% docstrings, 0 lines > 120 chars, 0 functions > 80 lines (extracted dom_docs_renderer.py), synced README module/test counts."
+    },
+    {
+      "version": 531,
+      "package_version": 204,
+      "date": "2026-12-28",
+      "summary": "Audit #17 (Reliability & Crash Safety: REL-01..REL-05) and Audit #29 (Observability & Diagnostics: OBS-01..OBS-04) remediation: added flush+fsync across atomic file writers, content-body JSON/checksum verification, rollback compensation on CRUD body updates and branding swaps, deterministic dual-slot locking on clone_slot, automatic _SecretRedactionFilter + handler level sync in inf_logging, redacted size-capped build.log, and CLI refusal logging."
     }
   ],
-  "Project_Modified_Date": "2026-12-27T08:36:24+00:00",
-  "Last_Updated": "2026-12-27"
+  "Project_Modified_Date": "2026-12-27",
+  "Last_Updated": "2026-12-28"
 }

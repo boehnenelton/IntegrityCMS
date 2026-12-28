@@ -19,11 +19,12 @@ from contextlib import contextmanager
 from src.infra.inf_time import utc_now_iso, utc_stamp_compact
 from src.services.svc_entity_crud import ensure_default_editorial_category
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from PIL import Image, ImageDraw
 
 from src.lib import ensure_libraries_105
+from src.infra.inf_schema_fields import FIELDS
 
 ensure_libraries_105()
 from lib_bejson_Core_bejson_core import bejson_core_atomic_write, bejson_core_transaction
@@ -111,7 +112,12 @@ def is_operation_locked(paths: CMSPaths) -> bool:
     if pid > 0 and not _pid_is_alive(pid):
         return not _evict_stale_lock_if_unchanged(lock_file, lock_stat.st_dev, lock_stat.st_ino)
     if age_seconds >= _LOCK_STALE_AFTER_SECONDS:
-        LOGGER.warning("Removing operation lock %s older than %ss (owner pid=%s unverifiable)", lock_file.name, _LOCK_STALE_AFTER_SECONDS, pid)
+        LOGGER.warning(
+            "Removing operation lock %s older than %ss (owner pid=%s unverifiable)",
+            lock_file.name,
+            _LOCK_STALE_AFTER_SECONDS,
+            pid
+        )
         return not _evict_stale_lock_if_unchanged(lock_file, lock_stat.st_dev, lock_stat.st_ino)
     return True
 
@@ -207,12 +213,13 @@ def _purge_legacy_flat_brand_rows(
     existing_assets: List[Dict[str, Any]],
     existing_by_name: Dict[str, Dict[str, Any]],
 ) -> None:
+    """Perform purge legacy flat brand rows."""
     for legacy_row in existing_assets:
-        fname = legacy_row.get("asset_filename") or ""
-        if not legacy_row.get("asset_is_brand_default") or fname.startswith("branding/"):
+        fname = legacy_row.get(FIELDS.ASSET_FILENAME) or ""
+        if not legacy_row.get(FIELDS.ASSET_IS_BRAND_DEFAULT) or fname.startswith("branding/"):
             continue
         if (paths.branding_assets_dir / fname).exists() or not (paths.assets_dir / fname).exists():
-            db.delete_record("MediaAsset", legacy_row["record_uuid"])
+            db.delete_record("MediaAsset", legacy_row[FIELDS.RECORD_UUID])
             existing_by_name.pop(fname, None)
             flat_file = paths.assets_dir / fname
             if flat_file.exists() and flat_file.is_file():
@@ -220,20 +227,21 @@ def _purge_legacy_flat_brand_rows(
 
 
 def _backfill_brand_asset_row(db: DB105Gateway, existing_row: Dict[str, Any], filename: str) -> None:
-    if not existing_row.get("record_uuid"):
+    """Perform backfill brand asset row."""
+    if not existing_row.get(FIELDS.RECORD_UUID):
         return
     role_val = "backdrop_light" if "light" in filename else ("backdrop_dark" if "dark" in filename else "brand_icon")
     backfill: Dict[str, Any] = {}
-    if not existing_row.get("asset_domain"):
-        backfill["asset_domain"] = "branding"
-    if not existing_row.get("asset_media_type"):
-        backfill["asset_media_type"] = "image"
-    if not existing_row.get("asset_role"):
-        backfill["asset_role"] = role_val
-    if existing_row.get("asset_keep_unused") is None:
-        backfill["asset_keep_unused"] = True
+    if not existing_row.get(FIELDS.ASSET_DOMAIN):
+        backfill[FIELDS.ASSET_DOMAIN] = "branding"
+    if not existing_row.get(FIELDS.ASSET_MEDIA_TYPE):
+        backfill[FIELDS.ASSET_MEDIA_TYPE] = "image"
+    if not existing_row.get(FIELDS.ASSET_ROLE):
+        backfill[FIELDS.ASSET_ROLE] = role_val
+    if existing_row.get(FIELDS.ASSET_KEEP_UNUSED) is None:
+        backfill[FIELDS.ASSET_KEEP_UNUSED] = True
     if backfill:
-        db.update_record("MediaAsset", existing_row["record_uuid"], backfill)
+        db.update_record("MediaAsset", existing_row[FIELDS.RECORD_UUID], backfill)
 
 
 def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
@@ -246,7 +254,10 @@ def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
     (paths.builds_dir.parent / ".nomedia").touch(exist_ok=True)
 
     existing_assets = db.load_records("MediaAsset")
-    existing_by_name = {row.get("asset_filename"): row for row in existing_assets if row.get("asset_filename")}
+    existing_by_name = (
+        {row.get(FIELDS.ASSET_FILENAME): row for row in existing_assets
+        if row.get(FIELDS.ASSET_FILENAME)}
+    )
     _purge_legacy_flat_brand_rows(paths, db, existing_assets, existing_by_name)
     existing_filenames = set(existing_by_name.keys())
     now_iso = utc_now_iso()
@@ -304,7 +315,7 @@ def _seed_brand_assets_into_storage(paths: CMSPaths, db: DB105Gateway) -> None:
                 "asset_uploaded_at": now_iso,
             },
         )
-        rec_uuid = res["record_uuid"]
+        rec_uuid = res[FIELDS.RECORD_UUID]
         db.update_record("MediaAsset", rec_uuid, {"asset_uuid": rec_uuid})
 
 
@@ -321,7 +332,7 @@ def introspect_live_entities(paths: CMSPaths) -> List[Dict[str, Any]]:
     for row in entries:
         name = row["entity_name"]
         file_path_rel = row.get("file_path") or f"data/{name.lower()}.105.bejson"
-        desc = row.get("description") or ""
+        desc = row.get(FIELDS.DESCRIPTION) or ""
         schema_ver = row.get("schema_version") or "1.0"
         primary_key = row.get("primary_key") or ""
         doc = db.get_entity_doc(name)
@@ -395,24 +406,25 @@ def verify_reset_schema_parity(paths: CMSPaths) -> List[str]:
 
 
 def _seed_defaults(paths: CMSPaths, db: DB105Gateway) -> None:
+    """Perform seed defaults."""
     now_iso = utc_now_iso()
 
-    existing_cfg = {config_row.get("sys_key") for config_row in db.load_records("SiteConfig")}
+    existing_cfg = {config_row.get(FIELDS.SYS_KEY) for config_row in db.load_records("SiteConfig")}
     for row in default_site_config_rows():
-        if row["sys_key"] not in existing_cfg:
+        if row[FIELDS.SYS_KEY] not in existing_cfg:
             db.add_record(
                 "SiteConfig",
                 {
-                    "sys_key": row["sys_key"],
-                    "sys_value": row["sys_value"],
-                    "sys_group": row["sys_group"],
+                    "sys_key": row[FIELDS.SYS_KEY],
+                    "sys_value": row[FIELDS.SYS_VALUE],
+                    "sys_group": row[FIELDS.SYS_GROUP],
                     "sys_updated_at": now_iso,
                 },
             )
 
-    existing_arch = {arch_row.get("arch_id") for arch_row in db.load_records("ArchetypeRegistry")}
+    existing_arch = {arch_row.get(FIELDS.ARCH_ID) for arch_row in db.load_records("ArchetypeRegistry")}
     for row in default_archetype_rows():
-        if row["arch_id"] not in existing_arch:
+        if row[FIELDS.ARCH_ID] not in existing_arch:
             db.add_record("ArchetypeRegistry", row)
 
     ensure_default_editorial_category(db)
@@ -420,6 +432,7 @@ def _seed_defaults(paths: CMSPaths, db: DB105Gateway) -> None:
 
 
 def _sync_existing_entities(db: DB105Gateway, entities: List[Dict[str, Any]]) -> bool:
+    """Synchronize existing entities."""
     schema_changed = False
     manifest_entries = DB105Gateway.normalize_manifest_entries(db.load_manifest())
     existing_names = {entry["entity_name"] for entry in manifest_entries if entry.get("entity_name")}
@@ -428,7 +441,7 @@ def _sync_existing_entities(db: DB105Gateway, entities: List[Dict[str, Any]]) ->
             db.add_entity_table(
                 entity_name=ent["name"],
                 fields=ent["fields"],
-                description=ent.get("description", ""),
+                description=ent.get(FIELDS.DESCRIPTION, ""),
                 primary_key=ent.get("primary_key", ""),
                 schema_version=ent.get("schema_version", "1.0"),
             )
@@ -478,9 +491,9 @@ def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
     ]
 
 
-def stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path]]:
+def stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[Tuple[Path, Path]]:
     """Atomically move (same-filesystem rename, no extra disk) live content aside; returns (original, stashed) pairs."""
-    moved: List[tuple[Path, Path]] = []
+    moved: List[Tuple[Path, Path]] = []
     backup_root.mkdir(parents=True, exist_ok=True)
     try:
         for live_dir in _reset_wipe_dirs(paths):
@@ -495,7 +508,8 @@ def stash_for_reset(paths: CMSPaths, backup_root: Path) -> List[tuple[Path, Path
     return moved
 
 
-def restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
+def restore_from_stash(moved: List[Tuple[Path, Path]]) -> None:
+    """Restore from stash."""
     for live_dir, stashed in moved:
         if live_dir.exists():
             shutil.rmtree(live_dir, ignore_errors=True)
@@ -504,9 +518,14 @@ def restore_from_stash(moved: List[tuple[Path, Path]]) -> None:
 
 
 def prune_reset_backups(backups_dir: Path, keep: int = _MAX_RESET_BACKUPS) -> None:
+    """Prune reset backups."""
     if not backups_dir.is_dir():
         return
-    snapshots = sorted((entry for entry in backups_dir.iterdir() if entry.is_dir()), key=lambda entry: entry.name, reverse=True)
+    snapshots = sorted(
+        (entry for entry in backups_dir.iterdir() if entry.is_dir()),
+        key=lambda entry: entry.name,
+        reverse=True
+    )
     for stale in snapshots[keep:]:
         shutil.rmtree(stale, ignore_errors=True)
 

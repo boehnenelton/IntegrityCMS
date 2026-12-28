@@ -30,11 +30,13 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_builder import StaticSiteBuilder
 from src.web.ui_components import redirect_with_flash
+from src.infra.inf_schema_fields import FIELDS
 
 bp_widgets = Blueprint("bp_widgets", __name__)
 
 
 def _render_select(name: str, options: List[Tuple[str, str]], selected_value: str) -> str:
+    """Render select."""
     opts_html = "".join(
         f'<option value="{html.escape(val, quote=True)}"{" selected" if val == selected_value else ""}>'
         f"{html.escape(lbl)}</option>"
@@ -44,6 +46,7 @@ def _render_select(name: str, options: List[Tuple[str, str]], selected_value: st
 
 
 def _render_widget_field(param_spec: Dict[str, Any], current_values: Dict[str, str]) -> str:
+    """Render widget field."""
     name = str(param_spec["name"])
     label = html.escape(str(param_spec["label"]))
     ptype = str(param_spec.get("type", "text"))
@@ -65,6 +68,7 @@ def _render_widget_field(param_spec: Dict[str, Any], current_values: Dict[str, s
 
 
 def _slots_using_widget(slots_cfg: Dict[str, Dict[str, Any]], widget_key: str) -> List[str]:
+    """Perform slots using widget."""
     assigned: List[str] = []
     for slot_key, slot_state in slots_cfg.items():
         if slot_state["widget_key"] == widget_key:
@@ -76,6 +80,7 @@ def _slots_using_widget(slots_cfg: Dict[str, Dict[str, Any]], widget_key: str) -
 
 @bp_widgets.route("/widgets")
 def widgets_index() -> Any:
+    """Handle GET /widgets (widgets index)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     site_config = crud.get_site_config_map()
@@ -87,8 +92,10 @@ def widgets_index() -> Any:
         used_text = ", ".join(used_in) if used_in else "Not assigned"
         widget_rows.append(
             "<tr>"
-            f'<td><div class="row-actions"><a class="btn btn-primary" href="/widgets/{html.escape(widget_key, quote=True)}">Configure Settings</a></div></td>'
-            f"<td><strong>{html.escape(spec['label'])}</strong><br><span class=\"muted\">{html.escape(spec['description'])}</span></td>"
+            '<td><div class="row-actions"><a class="btn btn-red" '
+            f'href="/widgets/{html.escape(widget_key, quote=True)}">Configure Settings</a></div></td>'
+            f"<td><strong>{html.escape(spec['label'])}</strong><br><span class=\"muted\">"
+            f"{html.escape(spec[FIELDS.DESCRIPTION])}</span></td>"
             f"<td><code>{html.escape(widget_key)}</code></td>"
             f"<td>{html.escape(used_text)}</td>"
             "</tr>"
@@ -107,16 +114,18 @@ def widgets_index() -> Any:
         checked = " checked" if slot_state["enabled"] else ""
         select_html = _render_select(f"slot_{slot_key}_widget", choices, slot_state["widget_key"])
         config_link = (
-            f' <a class="btn" href="/widgets/{html.escape(slot_state["widget_key"], quote=True)}">Edit Assigned Widget</a>'
+            f' <a class="btn" href="/widgets/{html.escape(slot_state["widget_key"], quote=True)}">'
+            'Edit Assigned Widget</a>'
             if slot_state["widget_key"] in REUSABLE_WIDGET_REGISTRY
             else ""
         )
         slot_cards.append(
             '<div class="card">'
             f"<h3>{html.escape(slot_meta['label'])}</h3>"
-            f'<p class="muted icms-mb-12">{html.escape(slot_meta["description"])}</p>'
+            f'<p class="muted icms-mb-12">{html.escape(slot_meta[FIELDS.DESCRIPTION])}</p>'
             '<div class="icms-mb-12"><label>'
-            f'<input type="checkbox" name="slot_{html.escape(slot_key, quote=True)}_enabled" value="true"{checked}> Enable this slot on built pages'
+            f'<input type="checkbox" name="slot_{html.escape(slot_key, quote=True)}_enabled" value="true"{checked}>'
+            ' Enable this slot on built pages'
             "</label></div>"
             f'<div class="icms-mb-12"><label>Assigned Reusable Widget</label>{select_html}</div>'
             f'<div class="row-actions">{config_link}</div>'
@@ -125,7 +134,8 @@ def widgets_index() -> Any:
 
     body = (
         '<div class="card"><h2>Reusable Widget Library</h2>'
-        '<p class="muted icms-mb-12">Configure each widget once in its dedicated settings page, then assign it to any compatible page slot below. '
+        '<p class="muted icms-mb-12">Configure each widget once in its dedicated settings page, then '
+        'assign it to any compatible page slot below. '
         'For homepage 8x3 and 4x4 slots, use the <a href="/home-editor">Home Page Editor</a>; '
         'for site-wide social links, use <a href="/social">Social Links</a>.</p>'
         f"{library_table}</div>"
@@ -134,8 +144,9 @@ def widgets_index() -> Any:
         f"{csrf_input()}"
         f'<div class="card-grid">{"".join(slot_cards)}</div>'
         '<div class="row-actions icms-mt-12">'
-        '<button class="btn btn-primary" type="submit" name="submit_action" value="save">Save Slot Assignments</button>'
-        '<button class="btn" type="submit" name="submit_action" value="save_and_build">Save &amp; Run Static Build</button>'
+        '<button class="btn btn-red" type="submit" name="submit_action" value="save">Save Slot Assignments</button>'
+        '<button class="btn" type="submit" name="submit_action" value="save_and_build">Save &amp; Run Static '
+        'Build</button>'
         "</div></form></div>"
     )
     return render_admin_shell(
@@ -150,6 +161,7 @@ def widgets_index() -> Any:
 
 @bp_widgets.route("/widgets/<widget_key>")
 def widget_settings_edit(widget_key: str) -> Any:
+    """Handle GET /widgets/<widget_key> (widget settings edit)."""
     spec = REUSABLE_WIDGET_REGISTRY.get(widget_key)
     if not spec:
         abort(404)
@@ -164,14 +176,15 @@ def widget_settings_edit(widget_key: str) -> Any:
     fields_html = "".join(_render_widget_field(param, current_values) for param in spec.get("params", []))
     body = (
         f'<div class="card"><h2>{html.escape(spec["label"])} Settings</h2>'
-        f'<p class="muted icms-mb-12">{html.escape(spec["description"])}</p>'
+        f'<p class="muted icms-mb-12">{html.escape(spec[FIELDS.DESCRIPTION])}</p>'
         f'<p class="muted icms-mb-12"><strong>Active Slot Usage:</strong> {html.escape(usage_note)}</p>'
         f'<form method="post" action="/widgets/{html.escape(widget_key, quote=True)}/save">'
         f"{csrf_input()}"
         f"{fields_html}"
         '<div class="row-actions icms-mt-12">'
-        '<button class="btn btn-primary" type="submit" name="submit_action" value="save">Save Widget Settings</button>'
-        '<button class="btn" type="submit" name="submit_action" value="save_and_build">Save &amp; Run Static Build</button>'
+        '<button class="btn btn-red" type="submit" name="submit_action" value="save">Save Widget Settings</button>'
+        '<button class="btn" type="submit" name="submit_action" value="save_and_build">Save &amp; Run Static '
+        'Build</button>'
         '<a class="btn" href="/widgets">Back to Widgets</a>'
         "</div></form></div>"
     )
@@ -187,6 +200,7 @@ def widget_settings_edit(widget_key: str) -> Any:
 
 @bp_widgets.route("/widgets/<widget_key>/save", methods=["POST"])
 def widget_settings_save(widget_key: str) -> Any:
+    """Handle POST /widgets/<widget_key>/save (widget settings save)."""
     if widget_key not in REUSABLE_WIDGET_REGISTRY:
         abort(404)
     paths = current_app.config["CMS_PATHS"]
@@ -197,7 +211,11 @@ def widget_settings_save(widget_key: str) -> Any:
     if request.form.get("submit_action") == "save_and_build":
         build_res = StaticSiteBuilder(paths).build(clean=False)
         if not build_res.get("ok"):
-            return redirect_with_flash(f"/widgets/{widget_key}", "Widget settings saved, but static build failed.", "err")
+            return redirect_with_flash(
+                f"/widgets/{widget_key}",
+                "Widget settings saved, but static build failed.",
+                "err"
+            )
         return redirect_with_flash(
             f"/widgets/{widget_key}",
             f"Widget settings saved and static build succeeded ({build_res.get('pages_emitted', 0)} pages).",
@@ -207,6 +225,7 @@ def widget_settings_save(widget_key: str) -> Any:
 
 @bp_widgets.route("/widgets/slots/save", methods=["POST"])
 def widget_slots_save() -> Any:
+    """Handle POST /widgets/slots/save (widget slots save)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     for slot_key in PAGE_WIDGET_SLOTS:

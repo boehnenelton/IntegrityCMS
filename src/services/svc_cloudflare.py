@@ -34,7 +34,10 @@ _WRANGLER_ENV_ALLOWLIST = frozenset(
 def _build_wrangler_env(token: str) -> Dict[str, str]:
     """Least-privilege subprocess environment: wrangler is third-party Node tooling and must never inherit
     the CMS admin token, GitHub token, AI vault keys, or any other unrelated secret from our process."""
-    env = {key: value for key, value in os.environ.items() if key in _WRANGLER_ENV_ALLOWLIST or key.startswith("WRANGLER_")}
+    env = {
+        key: value for key,
+        value in os.environ.items() if key in _WRANGLER_ENV_ALLOWLIST or key.startswith("WRANGLER_")
+    }
     env["CLOUDFLARE_API_TOKEN"] = token or ""
     return env
 from src.infra.inf_secrets import SecretVaultResolver
@@ -78,7 +81,11 @@ def deploy_to_cloudflare_pages(
             LOGGER.warning("Cloudflare Pages deploy timed out after 600s project=%s", project_name.strip())
             return {"ok": False, "error": "Cloudflare Pages deploy timed out after 600s.", "command": cmd}
         except OSError as exc:
-            LOGGER.warning("Cloudflare Pages deploy failed to launch wrangler project=%s: %s", project_name.strip(), exc)
+            LOGGER.warning(
+                "Cloudflare Pages deploy failed to launch wrangler project=%s: %s",
+                project_name.strip(),
+                exc
+            )
             return {"ok": False, "error": "Failed to execute wrangler CLI.", "command": cmd}
         safe_stdout = redact_secret(proc.stdout, token)
         safe_stderr = redact_secret(proc.stderr, token)

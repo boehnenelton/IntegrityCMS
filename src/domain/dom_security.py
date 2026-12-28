@@ -13,7 +13,7 @@ import os
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 ALLOWED_TEMPLATES = frozenset(
@@ -55,6 +55,10 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "base_url",
         "robots_policy",
         "theme_pack",
+        "typography_preset",
+        "font_heading",
+        "font_body",
+        "font_mono",
         "strip_exif_on_upload",
         "video_embed_hosts",
     }
@@ -213,12 +217,14 @@ class _AllowlistHTMLSanitizer(HTMLParser):
     """Stdlib HTMLParser allowlist sanitizer with tag balancing, attribute deduplication, and DOM-clobbering guard."""
 
     def __init__(self) -> None:
+        """Initialize _AllowlistHTMLSanitizer."""
         super().__init__(convert_charrefs=False)
         self._chunks: List[str] = []
         self._open_tags: List[str] = []
         self._skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
+        """Handle starttag."""
         tag_l = tag.lower()
         if tag_l in _DROP_CONTENT_TAGS:
             self._skip_depth += 1
@@ -231,6 +237,7 @@ class _AllowlistHTMLSanitizer(HTMLParser):
             self._open_tags.append(tag_l)
 
     def handle_startendtag(self, tag: str, attrs: List[Tuple[str, Any]]) -> None:
+        """Handle startendtag."""
         tag_l = tag.lower()
         if self._skip_depth > 0 or tag_l not in _ALLOWED_HTML_TAGS:
             return
@@ -240,6 +247,7 @@ class _AllowlistHTMLSanitizer(HTMLParser):
             self._chunks.append(f"</{tag_l}>")
 
     def handle_endtag(self, tag: str) -> None:
+        """Handle endtag."""
         tag_l = tag.lower()
         if tag_l in _DROP_CONTENT_TAGS:
             self._skip_depth = max(0, self._skip_depth - 1)
@@ -255,20 +263,24 @@ class _AllowlistHTMLSanitizer(HTMLParser):
                 break
 
     def handle_data(self, data: str) -> None:
+        """Handle data."""
         if self._skip_depth == 0:
             self._chunks.append(html.escape(data, quote=False))
 
     def handle_entityref(self, name: str) -> None:
+        """Handle entityref."""
         if self._skip_depth == 0:
             self._chunks.append(f"&{name};")
 
     def handle_charref(self, name: str) -> None:
+        """Handle charref."""
         if self._skip_depth == 0:
             self._chunks.append(f"&#{name};")
 
     def _format_attrs(self, attrs: List[Tuple[str, Any]]) -> str:
+        """Format attrs."""
         parts: List[str] = []
-        seen_keys: set[str] = set()
+        seen_keys: Set[str] = set()
         for raw_key, raw_val in attrs:
             key = (raw_key or "").lower()
             if key not in _ALLOWED_HTML_ATTRS or key in seen_keys:
@@ -283,6 +295,7 @@ class _AllowlistHTMLSanitizer(HTMLParser):
         return "".join(parts)
 
     def get_html(self) -> str:
+        """Return html."""
         while self._open_tags:
             self._chunks.append(f"</{self._open_tags.pop()}>")
         return "".join(self._chunks)
@@ -303,6 +316,7 @@ def validate_template_name(template_name: str) -> str:
 
 
 def _is_within(candidate: Path, ancestor: Path) -> bool:
+    """Return whether within."""
     return candidate == ancestor or ancestor in candidate.parents
 
 
@@ -413,9 +427,12 @@ _EMBED_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9]
 def normalize_video_embed_hosts(raw_hosts: Any) -> str:
     """Normalize a comma-separated list of extra video embed hostnames into clean lowercase hostnames."""
     cleaned: List[str] = []
-    seen: set[str] = set()
+    seen: Set[str] = set()
     for part in str(raw_hosts or "").replace("\n", ",").split(","):
-        candidate = part.strip().lower().removeprefix("https://").removeprefix("http://").split("/", 1)[0].split(":", 1)[0]
+        candidate = (
+            part.strip().lower().removeprefix("https://").removeprefix("http://")
+            .split("/", 1)[0].split(":", 1)[0]
+        )
         if candidate and candidate not in seen and _EMBED_HOST_RE.match(candidate):
             seen.add(candidate)
             cleaned.append(candidate)
@@ -476,9 +493,21 @@ def sanitize_theme_pack(theme_pack: Optional[str]) -> str:
     return cleaned if _THEME_PACK_RE.match(cleaned) else "default"
 
 
+_VALID_TYPOGRAPHY_PRESETS = frozenset({"default", "modern_blog"})
+
+
+def sanitize_typography_preset(typography_preset: Optional[str]) -> str:
+    """Validate a per-site typography preset selection."""
+    cleaned = (typography_preset or "default").strip().lower()
+    return cleaned if cleaned in _VALID_TYPOGRAPHY_PRESETS else "default"
+
+
 def escape_user_text(raw: Any, quote: bool = True) -> str:
     """HTML-escape user-origin text and neutralize template double-brace delimiters."""
-    return html.escape("" if raw is None else str(raw), quote=quote).replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
+    return html.escape(
+        "" if raw is None else str(raw),
+        quote=quote
+    ).replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
 
 
 def sanitize_filename_stem(raw: Any, fallback: str = "asset", max_len: int = 80) -> str:
@@ -508,3 +537,18 @@ def format_byte_size(size_bytes: int) -> str:
     if size < 1024 * 1024:
         return f"{size / 1024:.1f} KB"
     return f"{size / (1024 * 1024):.1f} MB"
+
+
+def is_form_checked(form_data: Dict[str, Any], key: str, default: bool = False) -> bool:
+    """Interpret HTML checkbox form values cleanly."""
+    if key not in form_data:
+        return default
+    raw_val = form_data.get(key)
+    if isinstance(raw_val, bool):
+        return raw_val
+    return str(raw_val or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def has_unsafe_url_chars(raw_url: str) -> bool:
+    """Return True when a URL contains whitespace, quotes, angle brackets, backticks, backslashes, or control chars."""
+    return any(char.isspace() or char in "\"'<>`\\" or ord(char) < 32 for char in raw_url)

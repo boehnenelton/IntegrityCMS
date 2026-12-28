@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
+from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
 
@@ -222,6 +223,7 @@ def _verify_admin_token_header(request_obj: Any, expected_token: str) -> bool:
 
 
 def _matches_request_origin(request_obj: Any, header_val: str) -> bool:
+    """Perform matches request origin."""
     parsed = urlparse(header_val)
     return parsed.netloc == request_obj.host and parsed.scheme == request_obj.scheme
 
@@ -255,6 +257,7 @@ class AuthRateLimiter:
         window_sec: float = AUTH_RATE_LIMIT_WINDOW_SEC,
         max_tracked_ips: int = AUTH_RATE_LIMIT_MAX_TRACKED_IPS,
     ) -> None:
+        """Initialize AuthRateLimiter."""
         self.max_fails = max_fails
         self.window_sec = window_sec
         self.max_tracked_ips = max_tracked_ips
@@ -262,14 +265,17 @@ class AuthRateLimiter:
         self._windows: Dict[str, List[float]] = {}
 
     def reset(self) -> None:
+        """Reset AuthRateLimiter."""
         with self._lock:
             self._windows.clear()
 
     def tracked_count(self) -> int:
+        """Perform tracked count on AuthRateLimiter."""
         with self._lock:
             return len(self._windows)
 
     def is_limited(self, client_ip: str) -> bool:
+        """Return whether limited."""
         now = time.monotonic()
         cutoff = now - self.window_sec
         with self._lock:
@@ -281,6 +287,7 @@ class AuthRateLimiter:
             return len(recent) >= self.max_fails
 
     def record_failure(self, client_ip: str) -> None:
+        """Perform record failure on AuthRateLimiter."""
         now = time.monotonic()
         cutoff = now - self.window_sec
         with self._lock:
@@ -296,6 +303,7 @@ class AuthRateLimiter:
             self._windows[client_ip] = recent
 
     def clear_failures(self, client_ip: str) -> None:
+        """Clear failures."""
         with self._lock:
             self._windows.pop(client_ip, None)
 
@@ -309,6 +317,7 @@ def reset_auth_rate_limits(app: Any = None) -> None:
 
 
 def _is_trusted_host(app: Any, host_header: str) -> bool:
+    """Return whether trusted host."""
     raw_host = (host_header or "").strip().lower()
     if not raw_host:
         return False
@@ -336,6 +345,7 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
     app.extensions["cms_auth_rate_limiter"] = rate_limiter
 
     def _check_admin_authentication(expected_token: str) -> bool:
+        """Check admin authentication."""
         from flask import redirect
         from urllib.parse import urlencode
 
@@ -345,7 +355,12 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
             return False
         client_ip = str(request.remote_addr or "unknown")
         if rate_limiter.is_limited(client_ip):
-            LOGGER.warning("Auth rate-limited ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
+            LOGGER.warning(
+                "Auth rate-limited ip=%s method=%s path=%s",
+                client_ip,
+                request.method,
+                _log_safe(request.path)
+            )
             abort(429)
         if _verify_admin_token_header(request, expected_token):
             rate_limiter.clear_failures(client_ip)
@@ -354,23 +369,40 @@ def register_auth_guard(app: Any, paths: CMSPaths) -> None:
             next_qs = urlencode({"next": request.full_path.rstrip("?")})
             abort(redirect(f"/login?{next_qs}"))
         rate_limiter.record_failure(client_ip)
-        LOGGER.warning("Auth token rejected ip=%s method=%s path=%s", client_ip, request.method, _log_safe(request.path))
+        LOGGER.warning(
+            "Auth token rejected ip=%s method=%s path=%s",
+            client_ip,
+            request.method,
+            _log_safe(request.path)
+        )
         abort(401)
 
     @app.before_request
-    def _cms_security_guard():
+    def _cms_security_guard() -> None:
+        """Perform cms security guard."""
         if not _is_trusted_host(app, request.host):
-            LOGGER.warning("Untrusted Host header rejected host=%s ip=%s path=%s", _log_safe(request.host), request.remote_addr or "unknown", _log_safe(request.path))
+            LOGGER.warning(
+                "Untrusted Host header rejected host=%s ip=%s path=%s",
+                _log_safe(request.host),
+                request.remote_addr or "unknown",
+                _log_safe(request.path)
+            )
             abort(400)
         expected_token = resolve_admin_token(resolver)
         token_authenticated = _check_admin_authentication(expected_token) if expected_token else False
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if not _verify_csrf_request(request, session, token_authenticated):
-                LOGGER.warning("CSRF rejected ip=%s method=%s path=%s", request.remote_addr or "unknown", request.method, _log_safe(request.path))
+                LOGGER.warning(
+                    "CSRF rejected ip=%s method=%s path=%s",
+                    request.remote_addr or "unknown",
+                    request.method,
+                    _log_safe(request.path)
+                )
                 abort(403)
 
     @app.after_request
-    def _cms_security_headers(response):
+    def _cms_security_headers(response: Any) -> Any:
+        """Perform cms security headers."""
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
@@ -389,8 +421,8 @@ def _build_site_switcher_html(site_ctx: Dict[str, Any], active_path: str, csrf_t
     slots = site_ctx.get("mode_slots") or _DEFAULT_SLOT_OPTIONS
     options = []
     for slot in slots:
-        key = str(slot.get("slot_key", ""))
-        label = str(slot.get("slot_label", key))
+        key = str(slot.get(FIELDS.SLOT_KEY, ""))
+        label = str(slot.get(FIELDS.SLOT_LABEL, key))
         sel = " selected" if key == active_key else ""
         options.append(f'<option value="{html.escape(key)}"{sel}>{html.escape(label)} ({html.escape(key)})</option>')
     return (
@@ -434,26 +466,10 @@ def _build_nav_html(active_path: str, site_ctx: Dict[str, Any], csrf_token: str)
     return "".join(chunks)
 
 
-def render_admin_shell(
-    title: str,
-    body_html: str,
-    summary: Dict[str, Any],
-    breadcrumb: str = "Dashboard",
-    flash_msg: str = "",
-    flash_level: str = "info",
-) -> str:
-    """Render the sleek IntegrityCMS Master Admin Shell with hamburger drawer & multi-site sidebar."""
-    site_title = html.escape(str(summary.get("site_title", "IntegrityCMS")))
-    theme_label = html.escape(str(summary.get("active_theme", "dark")).title())
-    integrity_ok = bool(summary.get("integrity_ok", True))
-    integrity_badge = "105 Integrity: OK" if integrity_ok else f"105 Integrity: {summary.get('integrity_error_count', 1)} ERR"
-    integrity_cls = "status-ok" if integrity_ok else "status-err"
-    csrf_token = html.escape(get_csrf_token(), quote=True)
-    active_path = _current_request_path()
-    site_ctx = _current_site_context()
-    slot_key = html.escape(str(site_ctx.get("active_site_key", "internal1")))
-    build_mode = html.escape(str(site_ctx.get("build_mode", "internal")).upper())
-    nav_html = _build_nav_html(active_path, site_ctx, csrf_token)
+def _resolve_admin_flash_and_logout(
+    flash_msg: str, flash_level: str, csrf_token: str
+) -> Tuple[str, str]:
+    """Resolve the session/query flash banner HTML and optional admin logout form."""
     session_msg, session_level = pop_session_flash()
     effective_msg = session_msg
     effective_level = session_level
@@ -470,7 +486,8 @@ def render_admin_shell(
             effective_level = flash_level
     safe_flash_level = _FLASH_LEVEL_ALIASES.get(str(effective_level).strip().lower(), "info")
     flash_block = (
-        f'<div class="admin-flash flash-{safe_flash_level}">{html.escape(_log_safe(effective_msg, _FLASH_MAX_CHARS))}</div>'
+        f'<div class="admin-flash flash-{safe_flash_level}">'
+        f"{html.escape(_log_safe(effective_msg, _FLASH_MAX_CHARS))}</div>"
         if effective_msg
         else ""
     )
@@ -486,46 +503,24 @@ def render_admin_shell(
             )
     except (ImportError, RuntimeError):
         logout_block = ""
+    return flash_block, logout_block
 
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="csrf-token" content="{csrf_token}">
-  <title>{html.escape(title)} | IntegrityCMS</title>
-  <link rel="stylesheet" href="/admin-assets/admin.css">
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <button id="icms-menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="icms-sidebar" aria-expanded="false">
-        <span class="menu-bars" aria-hidden="true">
-          <span class="menu-bar"></span>
-          <span class="menu-bar"></span>
-          <span class="menu-bar"></span>
-        </span>
-      </button>
-      <a class="brand" href="/">
-        {_LOGO_SVG}
-        <span>Integrity<span class="brand-accent">CMS</span></span>
-      </a>
-    </div>
-    <div class="topbar-right">
-      <form class="icms-inline-form" method="post" action="/publish/build">
-        <input type="hidden" name="_csrf_token" value="{csrf_token}">
-        <button class="btn btn-red" type="submit">Build</button>
-      </form>
-      <a class="btn" href="/publish">Publish</a>
-      {logout_block}
-    </div>
-  </header>
-  <div id="icms-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-  <div class="layout">
-    <aside id="icms-sidebar" class="sidebar" aria-label="Admin navigation">
+
+def _render_admin_sidebar_html(
+    nav_html: str,
+    slot_key: str,
+    build_mode: str,
+    site_title: str,
+    theme_label: str,
+    integrity_cls: str,
+    integrity_badge: str,
+) -> str:
+    """Render the Master Admin Shell sidebar navigation drawer and metadata footer."""
+    return f"""    <aside id="icms-sidebar" class="sidebar" aria-label="Admin navigation">
       <div class="sidebar-head">
         <span class="brand">{_LOGO_SVG}<span>Integrity<span class="brand-accent">CMS</span></span></span>
-        <button id="icms-sidebar-close" class="sidebar-close" type="button" aria-label="Close navigation">&times;</button>
+        <button id="icms-sidebar-close" class="sidebar-close" type="button"
+          aria-label="Close navigation">&times;</button>
       </div>
       <nav class="sidebar-nav">
         {nav_html}
@@ -547,8 +542,86 @@ def render_admin_shell(
           <span class="status-dot" aria-hidden="true"></span>
           <span>{integrity_badge}</span>
         </div>
+        <div class="sidebar-meta-row">
+          <a href="/about">About</a>
+          <span class="sidebar-meta-val">Elton Boehnen</span>
+        </div>
       </div>
-    </aside>
+    </aside>"""
+
+
+def _render_admin_topbar_html(csrf_token: str, logout_block: str) -> str:
+    """Render the Master Admin Shell top navigation bar."""
+    return f"""  <header class="topbar">
+    <div class="topbar-left">
+      <button id="icms-menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation"
+        aria-controls="icms-sidebar" aria-expanded="false">
+        <span class="menu-bars" aria-hidden="true">
+          <span class="menu-bar"></span>
+          <span class="menu-bar"></span>
+          <span class="menu-bar"></span>
+        </span>
+      </button>
+      <a class="brand" href="/">
+        {_LOGO_SVG}
+        <span>Integrity<span class="brand-accent">CMS</span></span>
+      </a>
+    </div>
+    <div class="topbar-right">
+      <form class="icms-inline-form" method="post" action="/publish/build">
+        <input type="hidden" name="_csrf_token" value="{csrf_token}">
+        <button class="btn btn-red" type="submit">Build</button>
+      </form>
+      <a class="btn" href="/publish">Publish</a>
+      {logout_block}
+    </div>
+  </header>"""
+
+
+def render_admin_shell(
+    title: str,
+    body_html: str,
+    summary: Dict[str, Any],
+    breadcrumb: str = "Dashboard",
+    flash_msg: str = "",
+    flash_level: str = "info",
+) -> str:
+    """Render the sleek IntegrityCMS Master Admin Shell with hamburger drawer & multi-site sidebar."""
+    site_title = html.escape(str(summary.get("site_title", "IntegrityCMS")))
+    theme_label = html.escape(str(summary.get("active_theme", "dark")).title())
+    integrity_ok = bool(summary.get("integrity_ok", True))
+    integrity_badge = (
+        "105 Integrity: OK"
+        if integrity_ok
+        else f"105 Integrity: {summary.get('integrity_error_count', 1)} ERR"
+    )
+    integrity_cls = "status-ok" if integrity_ok else "status-err"
+    csrf_token = html.escape(get_csrf_token(), quote=True)
+    active_path = _current_request_path()
+    site_ctx = _current_site_context()
+    slot_key = html.escape(str(site_ctx.get("active_site_key", "internal1")))
+    build_mode = html.escape(str(site_ctx.get("build_mode", "internal")).upper())
+    nav_html = _build_nav_html(active_path, site_ctx, csrf_token)
+    flash_block, logout_block = _resolve_admin_flash_and_logout(flash_msg, flash_level, csrf_token)
+    topbar_html = _render_admin_topbar_html(csrf_token, logout_block)
+    sidebar_html = _render_admin_sidebar_html(
+        nav_html, slot_key, build_mode, site_title, theme_label, integrity_cls, integrity_badge
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="csrf-token" content="{csrf_token}">
+  <title>{html.escape(title)} | IntegrityCMS</title>
+  <link rel="stylesheet" href="/admin-assets/admin.css">
+</head>
+<body>
+{topbar_html}
+  <div id="icms-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <div class="layout">
+{sidebar_html}
     <main class="main">
       <div class="page-bar">
         <div>
@@ -565,7 +638,7 @@ def render_admin_shell(
 </html>
 """
 
-def render_scroll_table(headers: list[str], body_rows_html: str, empty_message: str = "No records yet.") -> str:
+def render_scroll_table(headers: List[str], body_rows_html: str, empty_message: str = "No records yet.") -> str:
     """Render a horizontally scrollable table container with consistent header/empty-state handling."""
     header_cells = "".join(f"<th>{html.escape(label)}</th>" for label in headers)
     col_span = max(1, len(headers))
@@ -593,7 +666,8 @@ def render_login_page(next_path: str = "/", token_configured: bool = True) -> st
             f'<input type="hidden" name="_csrf_token" value="{csrf_token}">'
             f'<input type="hidden" name="next" value="{html.escape(next_path, quote=True)}">'
             '<label for="icms-admin-token">Admin Token</label>'
-            '<input id="icms-admin-token" type="password" name="admin_token" autocomplete="current-password" required autofocus>'
+            '<input id="icms-admin-token" type="password" name="admin_token" autocomplete="current-password" '
+            'required autofocus>'
             '<button class="btn btn-red" type="submit">Sign In</button>'
             "</form>"
         )
@@ -606,7 +680,7 @@ def render_login_page(next_path: str = "/", token_configured: bool = True) -> st
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Sign In | IntegrityCMS</title>
   <link rel="stylesheet" href="/admin-assets/admin.css">
 </head>

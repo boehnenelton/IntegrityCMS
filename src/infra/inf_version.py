@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
-FALLBACK_PROJECT_VERSION = 525
+FALLBACK_PROJECT_VERSION = 531
 
 
 @lru_cache(maxsize=1)
@@ -27,5 +27,9 @@ def get_project_version() -> int:
             if isinstance(raw_ver, int) and raw_ver > 0:
                 return raw_ver
         except (OSError, ValueError, TypeError) as exc:
-            LOGGER.warning("Falling back to default project version %d: %s", FALLBACK_PROJECT_VERSION, type(exc).__name__)
+            LOGGER.warning(
+                "Falling back to default project version %d: %s",
+                FALLBACK_PROJECT_VERSION,
+                type(exc).__name__
+            )
     return FALLBACK_PROJECT_VERSION

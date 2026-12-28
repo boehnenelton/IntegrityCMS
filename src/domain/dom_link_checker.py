@@ -22,11 +22,13 @@ class _HtmlLinkAndIdParser(HTMLParser):
     """Collects element IDs, named anchors, and internal href/src references from HTML."""
 
     def __init__(self) -> None:
+        """Initialize _HtmlLinkAndIdParser."""
         super().__init__(convert_charrefs=True)
         self.element_ids: Set[str] = set()
         self.references: List[Tuple[str, str]] = []
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, str | None]]) -> None:
+        """Handle starttag."""
         lower_tag = tag.lower()
         for attr_name, attr_val in attrs:
             if not attr_val:
@@ -44,6 +46,7 @@ class _HtmlLinkAndIdParser(HTMLParser):
 
 
 def _is_external_or_ignored_ref(raw_ref: str) -> bool:
+    """Return whether external or ignored ref."""
     if not raw_ref or raw_ref.startswith("//"):
         return True
     parsed = urlsplit(raw_ref)
@@ -55,6 +58,7 @@ def _is_external_or_ignored_ref(raw_ref: str) -> bool:
 
 
 def _collect_html_files(build_root: Path) -> List[Path]:
+    """Collect html files."""
     html_files: List[Path] = []
     for candidate in sorted(build_root.rglob("*.html")):
         if candidate.is_symlink() or not candidate.is_file():
@@ -72,6 +76,7 @@ def _parse_html_index(
     build_root: Path,
     html_files: List[Path],
 ) -> Tuple[Dict[str, Set[str]], Dict[str, List[Tuple[str, str]]]]:
+    """Parse html index."""
     ids_by_rel: Dict[str, Set[str]] = {}
     refs_by_rel: Dict[str, List[Tuple[str, str]]] = {}
     for html_path in html_files:
@@ -89,6 +94,7 @@ def _resolve_target_file(
     source_file: Path,
     path_part: str,
 ) -> Tuple[Path | None, str]:
+    """Resolve target file."""
     decoded_path = unquote(path_part)
     if decoded_path.startswith("/"):
         candidate = (build_root_resolved / decoded_path.lstrip("/")).resolve()
@@ -118,6 +124,7 @@ def _validate_single_reference(
     raw_ref: str,
     ids_by_rel: Dict[str, Set[str]],
 ) -> Dict[str, str] | None:
+    """Validate single reference."""
     parsed = urlsplit(raw_ref)
     path_part = parsed.path
     fragment = unquote(parsed.fragment)

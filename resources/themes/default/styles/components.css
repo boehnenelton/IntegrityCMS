@@ -32,7 +32,7 @@
 .becss-video-hero__excerpt { margin: 0; color: var(--fg-muted, inherit); }
 .becss-video-hero__actions { margin-top: 0.25rem; }
 .becss-video-grid-2x2 { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
-@media (min-width: 720px) { .becss-video-grid-2x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 768px) { .becss-video-grid-2x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .becss-video-pagination { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; margin: 1.75rem 0; }
 .becss-video-inline-embed { margin: 1.5rem 0; }
 .becss-video-inline-embed__caption { margin-top: 0.45rem; font-size: 0.85rem; color: var(--fg-muted, inherit); }

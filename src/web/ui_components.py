@@ -8,7 +8,7 @@ Zero inline style attributes permitted.
 from __future__ import annotations
 
 import html
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from flask import redirect, request
 
 from src.infra.inf_paths import CMSPaths
@@ -67,7 +67,7 @@ def render_inline_post_button(
     )
 
 
-def paginate_items(items: Sequence[Any], page: int = 1, per_page: int = 50) -> tuple[list[Any], int, int, int]:
+def paginate_items(items: Sequence[Any], page: int = 1, per_page: int = 50) -> Tuple[List[Any], int, int, int]:
     """Slice a sequence into a 1-indexed page; returns (page_items, safe_page, total_pages, total_items)."""
     total_items = len(items)
     safe_per_page = max(1, min(200, int(per_page or 50)))
@@ -186,3 +186,16 @@ def extract_multi_uploads(
             raise ValueError("Batch upload exceeds cumulative size limit.")
         file_pairs.append((item.filename or "", chunk))
     return file_pairs
+
+
+def render_visibility_options(
+    visibilities: Tuple[str, ...] | List[str],
+    labels: Dict[str, str],
+    selected: str = "public",
+) -> str:
+    """Render shared visibility <option> tags for gallery and video blueprints."""
+    return "".join(
+        f'<option value="{vis}"{" selected" if vis == selected else ""}>'
+        f"{html.escape(labels[vis])}</option>"
+        for vis in visibilities
+    )

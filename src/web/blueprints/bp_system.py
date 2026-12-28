@@ -7,7 +7,7 @@ Tier 5 Blueprint: System Configuration, Export & Protected Factory Reset (Harden
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, List, Tuple
 
 from pathlib import Path
 
@@ -22,14 +22,30 @@ import zipfile
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file
 
 from src.domain.dom_security import ALLOWED_SITE_CONFIG_KEYS, normalize_base_url, normalize_video_embed_hosts
-from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
+from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES, fsync_file
 from src.infra.inf_time import utc_stamp_compact
+from src.infra.inf_version import get_project_version
 from src.infra.inf_web_shell import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_media import MediaService, thumbnail_filename
-from src.services.svc_lifecycle import OperationConflictError, acquire_operation_lock, factory_reset, get_dashboard_summary
-from src.services.svc_snapshot import create_slot_snapshot_chunked_105, populate_slot_snapshot_zip_stream, restore_slot_snapshot
-from src.web.ui_components import extract_single_upload, redirect_with_flash, render_server_file_picker, wants_html_response
+from src.services.svc_lifecycle import (
+    OperationConflictError,
+    acquire_operation_lock,
+    factory_reset,
+    get_dashboard_summary,
+)
+from src.services.svc_snapshot import (
+    create_slot_snapshot_chunked_105,
+    populate_slot_snapshot_zip_stream,
+    restore_slot_snapshot,
+)
+from src.web.ui_components import (
+    extract_single_upload,
+    redirect_with_flash,
+    render_server_file_picker,
+    wants_html_response,
+)
+from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
 bp_system = Blueprint("bp_system", __name__)
@@ -37,33 +53,57 @@ _ALLOWED_EXPORT_TARGETS = frozenset({"db", "assets"})
 _MAX_RETAINED_EXPORTS = 5
 
 
+def _render_factory_reset_card(site_key: str) -> str:
+    """Render the Protected Factory Reset confirmation card."""
+    safe_key = html.escape(site_key)
+    return (
+        '<div class="card"><h2>Protected Factory Reset</h2>'
+        f'<p class="muted">Active slot: <code>{safe_key}</code>. Wiping resets the '
+        "active slot database and builds.</p>"
+        '<form method="post" action="/system/reset/confirm">' + csrf_input()
+        + f'<label>Type active slot key (<code>{safe_key}</code>) to confirm</label>'
+        f'<input type="text" name="confirm_slot_key" placeholder="{safe_key}" autocomplete="off" required>'
+        '<label class="icms-check-chip"><input type="checkbox" name="confirm_reset" value="yes" required>'
+        " Confirm permanent reset of active slot</label>"
+        '<button class="btn btn-red" type="submit">Execute Protected Factory Reset</button></form></div>'
+    )
+
+
 @bp_system.route("/system")
 def system_index() -> Any:
+    """Handle GET /system (system index)."""
     paths = current_app.config["CMS_PATHS"]
     cfg = EntityCRUDService(paths).get_site_config_map()
+    strip_exif_on = str(cfg.get("strip_exif_on_upload", "false")).lower() in ("1", "true", "yes", "on")
     favicon_row = MediaService(paths).get_site_favicon()
-    if favicon_row and favicon_row.get("asset_filename"):
-        fav_thumb = html.escape(thumbnail_filename(favicon_row["asset_filename"]))
+    if favicon_row and favicon_row.get(FIELDS.ASSET_FILENAME):
+        fav_thumb = html.escape(thumbnail_filename(favicon_row[FIELDS.ASSET_FILENAME]))
         fav_status = (
             f'<div class="icms-row--md icms-row--center icms-mb-8">'
             f'<img class="icms-thumb" src="/media/thumb/{fav_thumb}" alt="Active site favicon">'
-            f'<span class="muted">Active: <code>{html.escape(favicon_row["asset_filename"])}</code></span></div>'
+            f'<span class="muted">Active: <code>{html.escape(favicon_row[FIELDS.ASSET_FILENAME])}</code></span></div>'
         )
     else:
         fav_status = '<p class="muted">No custom site favicon uploaded yet.</p>'
     body = (
         '<div class="card"><h2>Global SiteConfig</h2><form method="post" action="/system/config">' + csrf_input() + ''
-        f'<label>Site Title</label><input type="text" name="site_title" value="{html.escape(cfg.get("site_title", ""))}">'
-        f'<label>Site Description</label><input type="text" name="site_description" value="{html.escape(cfg.get("site_description", ""))}">'
+        '<label>Site Title</label><input type="text" name="site_title" '
+        f'value="{html.escape(cfg.get("site_title", ""))}">'
+        '<label>Site Description</label><input type="text" name="site_description" '
+        f'value="{html.escape(cfg.get("site_description", ""))}">'
         f'<label>Base URL</label><input type="text" name="base_url" value="{html.escape(cfg.get("base_url", ""))}">'
         '<label>Photo Privacy (EXIF / GPS Stripping on Upload)</label>'
         '<select name="strip_exif_on_upload">'
-        f'<option value="false"{" selected" if str(cfg.get("strip_exif_on_upload", "false")).lower() not in ("1", "true", "yes", "on") else ""}>Disabled (Keep Original Metadata)</option>'
-        f'<option value="true"{" selected" if str(cfg.get("strip_exif_on_upload", "false")).lower() in ("1", "true", "yes", "on") else ""}>Enabled (Strip EXIF &amp; GPS, Preserve Orientation)</option>'
+        f'<option value="false"{"" if strip_exif_on else " selected"}>'
+        "Disabled (Keep Original Metadata)</option>"
+        f'<option value="true"{" selected" if strip_exif_on else ""}>'
+        "Enabled (Strip EXIF &amp; GPS, Preserve Orientation)</option>"
         '</select>'
         '<label>Allowed Video Embed Hosts (Extra Domains, comma-separated)</label>'
-        f'<input type="text" name="video_embed_hosts" value="{html.escape(cfg.get("video_embed_hosts", ""))}" placeholder="e.g. peertube.example.com, video.mydomain.org">'
-        '<p class="muted">Built-in defaults already allow YouTube, youtube-nocookie, Vimeo, Rumble, Odysee, Twitch, and Dailymotion.</p>'
+        f'<input type="text" name="video_embed_hosts" value="{html.escape(cfg.get("video_embed_hosts", ""))}" '
+        'placeholder="e.g. peertube.example.com, video.mydomain.org">'
+        '<p class="muted">Built-in defaults already allow YouTube, youtube-nocookie, Vimeo, Rumble, Odysee, '
+        'Twitch, and Dailymotion.</p>'
         '<button class="btn btn-red" type="submit">Save SiteConfig</button></form></div>'
         '<div class="card"><h2>Site Favicon</h2>'
         f'{fav_status}'
@@ -78,9 +118,11 @@ def system_index() -> Any:
         '<button class="btn btn-red" type="submit">Upload Site Favicon</button></form></div>'
         '<div class="card"><h2>Slot Snapshot Backup &amp; Restore</h2>'
         f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. '
-        'Download a lock-synced CLI_Chunker_105-compatible BEJSON 105a snapshot or ZIP archive, or restore a validated snapshot.</p>'
+        'Download a lock-synced CLI_Chunker_105-compatible BEJSON 105a snapshot or ZIP archive, or '
+        'restore a validated snapshot.</p>'
         '<form method="post" action="/system/snapshot/download">' + csrf_input() + ''
-        '<button class="btn" type="submit" name="format" value="bejson">Download BEJSON 105a Snapshot (CLI_Chunker)</button> '
+        '<button class="btn" type="submit" name="format" value="bejson">Download BEJSON 105a '
+        'Snapshot (CLI_Chunker)</button> '
         '<button class="btn" type="submit" name="format" value="zip">Download ZIP Snapshot</button></form>'
         '<form method="post" action="/system/snapshot/restore" enctype="multipart/form-data">' + csrf_input() + ''
         + render_server_file_picker(
@@ -91,16 +133,12 @@ def system_index() -> Any:
             button_label="Browse Snapshot File",
         ) +
         f'<label>Type active slot key (<code>{html.escape(paths.site_key)}</code>) to confirm restore</label>'
-        f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" required>'
-        '<label class="icms-check-chip"><input type="checkbox" name="confirm_restore" value="yes" required> Confirm replacing active slot content</label>'
+        f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" '
+        'required>'
+        '<label class="icms-check-chip"><input type="checkbox" name="confirm_restore" value="yes" required>'
+        ' Confirm replacing active slot content</label>'
         '<button class="btn btn-red" type="submit">Validate &amp; Restore Snapshot</button></form></div>'
-        '<div class="card"><h2>Protected Factory Reset</h2>'
-        f'<p class="muted">Active slot: <code>{html.escape(paths.site_key)}</code>. Wiping resets the active slot database and builds.</p>'
-        '<form method="post" action="/system/reset/confirm">' + csrf_input() + ''
-        f'<label>Type active slot key (<code>{html.escape(paths.site_key)}</code>) to confirm</label>'
-        f'<input type="text" name="confirm_slot_key" placeholder="{html.escape(paths.site_key)}" autocomplete="off" required>'
-        '<label class="icms-check-chip"><input type="checkbox" name="confirm_reset" value="yes" required> Confirm permanent reset of active slot</label>'
-        '<button class="btn btn-red" type="submit">Execute Protected Factory Reset</button></form></div>'
+        + _render_factory_reset_card(paths.site_key)
     )
     return render_admin_shell(
         "System & Reset",
@@ -114,6 +152,7 @@ def system_index() -> Any:
 
 @bp_system.route("/system/favicon", methods=["POST"])
 def system_favicon_upload() -> Any:
+    """Handle POST /system/favicon (system favicon upload)."""
     paths = current_app.config["CMS_PATHS"]
     try:
         picked = extract_single_upload(paths, "file", max_bytes=10 * 1024 * 1024)
@@ -128,6 +167,7 @@ def system_favicon_upload() -> Any:
 
 @bp_system.route("/system/config", methods=["POST"])
 def system_config_save() -> Any:
+    """Handle POST /system/config (system config save)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     allowed_updates = {
@@ -152,10 +192,11 @@ def system_config_save() -> Any:
     return redirect_with_flash("/system", "Saved SiteConfig.")
 
 
-def _iter_packable_files(src_dir: Path) -> list[tuple[Path, Path]]:
+def _iter_packable_files(src_dir: Path) -> List[Tuple[Path, Path]]:
+    """Perform iter packable files."""
     if not src_dir.exists():
         return []
-    items: list[tuple[Path, Path]] = []
+    items: List[Tuple[Path, Path]] = []
     for source_file in sorted(src_dir.rglob("*")):
         if not source_file.is_file() or source_file.is_symlink():
             continue
@@ -165,7 +206,8 @@ def _iter_packable_files(src_dir: Path) -> list[tuple[Path, Path]]:
     return items
 
 
-def _pack_dirs_to_zip(dir_pairs: list[tuple[str, Path]], tmp_path: Path) -> None:
+def _pack_dirs_to_zip(dir_pairs: List[Tuple[str, Path]], tmp_path: Path) -> None:
+    """Package dirs to zip."""
     with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for arc_prefix, src_dir in dir_pairs:
             for source_file, rel_path in _iter_packable_files(src_dir):
@@ -174,6 +216,7 @@ def _pack_dirs_to_zip(dir_pairs: list[tuple[str, Path]], tmp_path: Path) -> None
 
 
 def _write_locked_export_zip(paths, src_dir: Path, zip_path: Path, target: str) -> None:
+    """Write locked export zip."""
     tmp_handle = tempfile.NamedTemporaryFile(
         dir=str(zip_path.parent),
         prefix=".export_",
@@ -190,6 +233,7 @@ def _write_locked_export_zip(paths, src_dir: Path, zip_path: Path, target: str) 
     try:
         with acquire_operation_lock(paths, f"system_export_{target}"), EntityCRUDService(paths).db.write_lock():
             _pack_dirs_to_zip(dir_pairs, tmp_path)
+        fsync_file(tmp_path)
         os.replace(tmp_path, zip_path)
     except Exception:
         tmp_path.unlink(missing_ok=True)
@@ -198,6 +242,7 @@ def _write_locked_export_zip(paths, src_dir: Path, zip_path: Path, target: str) 
 
 @bp_system.route("/system/export/<target>", methods=["POST"])
 def system_export(target: str) -> Any:
+    """Handle POST /system/export/<target> (system export)."""
     if target not in _ALLOWED_EXPORT_TARGETS:
         return jsonify({"ok": False, "error": f"Invalid export target: {target!r}"}), 400
     paths = current_app.config["CMS_PATHS"]
@@ -223,11 +268,13 @@ def system_export(target: str) -> Any:
 
 @bp_system.route("/system/reset")
 def system_reset_page() -> Any:
+    """Handle GET /system/reset (system reset page)."""
     return redirect("/system")
 
 
 @bp_system.route("/system/reset/confirm", methods=["POST"])
 def system_reset_confirm() -> Any:
+    """Handle POST /system/reset/confirm (system reset confirm)."""
     paths = current_app.config["CMS_PATHS"]
     wants_html = wants_html_response()
     confirmed_flag = request.form.get("confirm_reset", "").strip().lower() in ("yes", "true", "1", "on")
@@ -254,6 +301,7 @@ def system_reset_confirm() -> Any:
         return jsonify({"error": str(exc), "status_code": 409}), 409
 @bp_system.route("/system/snapshot/download", methods=["POST"])
 def system_snapshot_download() -> Any:
+    """Handle POST /system/snapshot/download (system snapshot download)."""
     paths = current_app.config["CMS_PATHS"]
     fmt = (request.form.get("format") or "bejson").strip().lower()
     stamp = utc_stamp_compact()
@@ -284,10 +332,15 @@ def system_snapshot_download() -> Any:
 
 @bp_system.route("/system/snapshot/restore", methods=["POST"])
 def system_snapshot_restore() -> Any:
+    """Handle POST /system/snapshot/restore (system snapshot restore)."""
     paths = current_app.config["CMS_PATHS"]
     typed_slot = (request.form.get("confirm_slot_key") or "").strip()
     if request.form.get("confirm_restore") != "yes" or typed_slot != paths.site_key:
-        return redirect_with_flash("/system", f"Restore requires typing active slot key ({paths.site_key}) and checking confirmation.", "err")
+        return redirect_with_flash(
+            "/system",
+            f"Restore requires typing active slot key ({paths.site_key}) and checking confirmation.",
+            "err"
+        )
     try:
         picked = extract_single_upload(paths, "snapshot_file")
         if not picked:
@@ -302,4 +355,27 @@ def system_snapshot_restore() -> Any:
     except (OSError, RuntimeError) as exc:
         LOGGER.error("Snapshot restore failed slot=%s: %s", paths.site_key, exc, exc_info=exc)
         return redirect_with_flash("/system", "Snapshot restore failed due to a storage error.", "err")
-    return redirect_with_flash("/system", f"Restored {res['files_restored']} files ({res['format']}) into {paths.site_key}.")
+    return redirect_with_flash(
+        "/system",
+        f"Restored {res['files_restored']} files ({res['format']}) into {paths.site_key}."
+    )
+
+
+@bp_system.route("/about")
+def system_about() -> Any:
+    """Handle GET /about (system about)."""
+    paths = current_app.config["CMS_PATHS"]
+    ver = get_project_version()
+    body = (
+        '<div class="card"><h2>About IntegrityCMS</h2>'
+        f'<p><strong>Version:</strong> V{ver} (BEJSON 105 / MFDB v1.40)</p>'
+        '<p><strong>Author:</strong> Elton Boehnen</p>'
+        '<p><strong>Contact:</strong> <a href="mailto:boehnenelton2024@gmail.com">boehnenelton2024@gmail.com</a></p>'
+        '<p><strong>Website:</strong> <a href="https://boehnenelton2024.pages.dev" target="_blank" rel="noopener '
+        'noreferrer">boehnenelton2024.pages.dev</a></p>'
+        '<p><strong>GitHub:</strong> <a href="https://github.com/boehnenelton" target="_blank" rel="noopener '
+        'noreferrer">github.com/boehnenelton</a></p>'
+        '<p><strong>License:</strong> PolyForm Noncommercial License 1.0.0 (<code>LICENSE</code>)</p>'
+        '</div>'
+    )
+    return render_admin_shell("About IntegrityCMS", body, get_dashboard_summary(paths))

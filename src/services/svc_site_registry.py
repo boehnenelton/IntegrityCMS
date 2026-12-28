@@ -12,12 +12,13 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from src.infra.inf_time import utc_now_iso
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.lib import ensure_libraries_105
+from src.infra.inf_schema_fields import FIELDS
 
 ensure_libraries_105()
 from lib_bejson_Core_bejson_core import ResilientPIDLock
@@ -46,6 +47,7 @@ ALL_SLOT_KEYS: Tuple[str, ...] = INTERNAL_SLOT_KEYS + EXTERNAL_SLOT_KEYS
 
 
 def _default_slot_label(slot_key: str) -> str:
+    """Perform default slot label."""
     if slot_key.startswith("internal"):
         return f"Internal {slot_key.removeprefix('internal')}"
     if slot_key.startswith("external"):
@@ -57,22 +59,26 @@ class SiteRegistryService:
     """Routes IntegrityCMS across fixed 5 internal and 5 external site slots via MFDB v1.40."""
 
     def __init__(self, base_paths: CMSPaths, lock_timeout_seconds: int = 10) -> None:
+        """Initialize SiteRegistryService."""
         self.base_paths = CMSPaths.from_root(base_paths.root)
         self.lock_timeout_seconds = lock_timeout_seconds
         self.recovery_notice: str = ""
 
     @property
     def _registry_manifest_str(self) -> str:
+        """Return the registry manifest str property value."""
         return str(self.base_paths.site_registry_manifest_path)
 
     @contextmanager
     def _registry_lock(self) -> Iterator[None]:
+        """Perform registry lock on SiteRegistryService."""
         self.base_paths.global_tmp_dir.mkdir(parents=True, exist_ok=True)
         lock = ResilientPIDLock(self.base_paths.site_registry_lock_path, timeout_seconds=self.lock_timeout_seconds)
         with lock:
             yield
 
     def _serialize_slot_dir(self, dir_path: Path, mode: str) -> str:
+        """Perform serialize slot dir on SiteRegistryService."""
         if mode == "internal":
             try:
                 return dir_path.resolve().relative_to(self.base_paths.root.resolve()).as_posix()
@@ -81,6 +87,7 @@ class SiteRegistryService:
         return str(dir_path)
 
     def _resolve_slot_dir(self, raw_dir: str) -> Optional[Path]:
+        """Resolve slot dir."""
         cleaned = (raw_dir or "").strip()
         if not cleaned:
             return None
@@ -90,9 +97,11 @@ class SiteRegistryService:
         return candidate.resolve()
 
     def _load_records(self, entity_name: str) -> List[Dict[str, Any]]:
+        """Load records."""
         return unpack_105_records(mfdb_core_get_entity_doc(self._registry_manifest_str, entity_name))
 
     def _add_record(self, entity_name: str, field_values: Dict[str, Any]) -> None:
+        """Perform add record on SiteRegistryService."""
         doc = mfdb_core_get_entity_doc(self._registry_manifest_str, entity_name)
         known = {field_def["name"] for field_def in doc.get("Fields", [])}
         unknown = sorted(set(field_values.keys()) - known)
@@ -102,13 +111,14 @@ class SiteRegistryService:
         mfdb_core_add_entity_record_105(self._registry_manifest_str, entity_name, ordered, sync_count=True)
 
     def _set_config_unlocked(self, key: str, value: str) -> None:
+        """Set config unlocked."""
         now = utc_now_iso()
         for row in self._load_records("SiteRegistryConfig"):
-            if row.get("reg_key") == key:
+            if row.get(FIELDS.REG_KEY) == key:
                 mfdb_core_update_entity_record_batch_105(
                     self._registry_manifest_str,
                     "SiteRegistryConfig",
-                    row["record_uuid"],
+                    row[FIELDS.RECORD_UUID],
                     {"reg_value": value, "reg_updated_at": now},
                 )
                 return
@@ -135,8 +145,11 @@ class SiteRegistryService:
         return True
 
     def _seed_registry_rows_unlocked(self) -> None:
+        """Perform seed registry rows unlocked on SiteRegistryService."""
         now = utc_now_iso()
-        existing_config_keys = {config_row.get("reg_key") for config_row in self._load_records("SiteRegistryConfig")}
+        existing_config_keys = (
+            {config_row.get(FIELDS.REG_KEY) for config_row in self._load_records("SiteRegistryConfig")}
+        )
         defaults = {
             "build_mode": "internal",
             "external_build_root": "",
@@ -149,20 +162,21 @@ class SiteRegistryService:
                     {"reg_key": config_key, "reg_value": default_value, "reg_updated_at": now},
                 )
 
-        existing_slots = {slot_row.get("slot_key") for slot_row in self._load_records("SiteSlot")}
-        existing_slot_rows = {slot_row.get("slot_key"): slot_row for slot_row in self._load_records("SiteSlot")}
+        existing_slots = {slot_row.get(FIELDS.SLOT_KEY) for slot_row in self._load_records("SiteSlot")}
+        existing_slot_rows = {slot_row.get(FIELDS.SLOT_KEY): slot_row for slot_row in self._load_records("SiteSlot")}
         for slot_key in INTERNAL_SLOT_KEYS:
             if slot_key in existing_slots:
                 existing_row = existing_slot_rows.get(slot_key)
                 rel_data = self._serialize_slot_dir(self.base_paths.storage_dir / slot_key / "data", "internal")
                 rel_build = self._serialize_slot_dir(self.base_paths.storage_dir / slot_key / "build", "internal")
                 if existing_row and (
-                    existing_row.get("slot_data_dir") != rel_data or existing_row.get("slot_build_dir") != rel_build
+                    existing_row.get(FIELDS.SLOT_DATA_DIR) != rel_data
+                    or existing_row.get(FIELDS.SLOT_BUILD_DIR) != rel_build
                 ):
                     mfdb_core_update_entity_record_batch_105(
                         self._registry_manifest_str,
                         "SiteSlot",
-                        existing_row["record_uuid"],
+                        existing_row[FIELDS.RECORD_UUID],
                         {"slot_data_dir": rel_data, "slot_build_dir": rel_build},
                     )
                 continue
@@ -241,6 +255,7 @@ class SiteRegistryService:
         }
 
     def _slot_manifest_exists(self, data_dir_str: str) -> bool:
+        """Perform slot manifest exists on SiteRegistryService."""
         resolved = self._resolve_slot_dir(data_dir_str)
         if resolved is None:
             return False
@@ -251,39 +266,50 @@ class SiteRegistryService:
             return False
 
     def mark_slot_initialized(self, slot_key: str) -> None:
+        """Perform mark slot initialized on SiteRegistryService."""
         now = utc_now_iso()
         with self._registry_lock():
             for row in self._load_records("SiteSlot"):
-                if row.get("slot_key") == slot_key:
+                if row.get(FIELDS.SLOT_KEY) == slot_key:
                     mfdb_core_update_entity_record_105(
-                        self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_is_initialized", True
+                        self._registry_manifest_str, "SiteSlot", row[FIELDS.RECORD_UUID], "slot_is_initialized", True
                     )
                     mfdb_core_update_entity_record_105(
-                        self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_last_opened_at", now
+                        self._registry_manifest_str, "SiteSlot", row[FIELDS.RECORD_UUID], "slot_last_opened_at", now
                     )
                     return
 
     def _mark_slot_initialized(self, slot_key: str) -> None:
+        """Perform mark slot initialized on SiteRegistryService."""
         self.mark_slot_initialized(slot_key)
 
     def get_config(self) -> Dict[str, str]:
+        """Return config."""
         if not self.base_paths.site_registry_manifest_path.exists():
             self.bootstrap_registry()
-        return {config_row["reg_key"]: str(config_row.get("reg_value") or "") for config_row in self._load_records("SiteRegistryConfig")}
+        return (
+            {config_row[FIELDS.REG_KEY]: str(config_row.get(FIELDS.REG_VALUE)
+            or "") for config_row in self._load_records("SiteRegistryConfig")}
+        )
 
     def list_slots(self, mode: Optional[str] = None) -> List[Dict[str, Any]]:
+        """List slots."""
         if not self.base_paths.site_registry_manifest_path.exists():
             self.bootstrap_registry()
         rows = self._load_records("SiteSlot")
         if mode in ("internal", "external"):
-            rows = [slot_row for slot_row in rows if slot_row.get("slot_mode") == mode]
+            rows = [slot_row for slot_row in rows if slot_row.get(FIELDS.SLOT_MODE) == mode]
         for slot_row in rows:
-            slot_row["slot_is_initialized"] = self._slot_manifest_exists(str(slot_row.get("slot_data_dir") or ""))
+            slot_row[FIELDS.SLOT_IS_INITIALIZED] = (
+                self._slot_manifest_exists(str(slot_row.get(FIELDS.SLOT_DATA_DIR)
+                or ""))
+            )
         order_map = {slot_key: idx for idx, slot_key in enumerate(ALL_SLOT_KEYS)}
-        rows.sort(key=lambda slot_row: order_map.get(str(slot_row.get("slot_key", "")), 999))
+        rows.sort(key=lambda slot_row: order_map.get(str(slot_row.get(FIELDS.SLOT_KEY, "")), 999))
         return rows
 
     def _compute_slot_dirs(self, slot_key: str, cfg: Dict[str, str]) -> Tuple[str, Path, Path]:
+        """Compute slot dirs."""
         if slot_key in INTERNAL_SLOT_KEYS:
             slot_base = self.base_paths.resolve_confined(slot_key, self.base_paths.storage_dir)
             return "internal", slot_base / "data", slot_base / "build"
@@ -297,15 +323,18 @@ class SiteRegistryService:
         raise ValueError(f"Unsupported site slot key: {slot_key!r}")
 
     def resolve_slot_paths(self, slot_key: Optional[str] = None) -> CMSPaths:
+        """Resolve slot paths."""
         cfg = self.get_config()
         target_key = (slot_key or cfg.get("active_site_key") or "internal1").strip()
         mode, data_dir, build_dir = self._compute_slot_dirs(target_key, cfg)
         return self.base_paths.with_slot(target_key, mode, data_dir, build_dir)
 
     def resolve_active_paths(self) -> CMSPaths:
+        """Resolve active paths."""
         return self.resolve_slot_paths(None)
 
     def _rebind_preview(self, preview_manager: Optional[Any], target_paths: CMSPaths) -> None:
+        """Perform rebind preview on SiteRegistryService."""
         if preview_manager is None:
             return
         if hasattr(preview_manager, "rebind"):
@@ -318,6 +347,7 @@ class SiteRegistryService:
 
     @contextmanager
     def _acquire_slot_lock(self, current_paths: Optional[CMSPaths], operation_name: str) -> Iterator[None]:
+        """Perform acquire slot lock on SiteRegistryService."""
         if current_paths is None:
             yield
             return
@@ -325,6 +355,7 @@ class SiteRegistryService:
             yield
 
     def _fallback_internal1_paths(self, reason: Exception) -> CMSPaths:
+        """Perform fallback internal1 paths on SiteRegistryService."""
         self.recovery_notice = (
             f"External build root unavailable ({reason}); booted in recovery mode on internal1. "
             "Visit /build-config to restore."
@@ -336,6 +367,7 @@ class SiteRegistryService:
         return fallback_paths
 
     def resolve_startup_paths(self) -> CMSPaths:
+        """Resolve startup paths."""
         if self.recovery_notice:
             slot_base = self.base_paths.resolve_confined("internal1", self.base_paths.storage_dir)
             return self.base_paths.with_slot("internal1", "internal", slot_base / "data", slot_base / "build")
@@ -347,16 +379,17 @@ class SiteRegistryService:
             return self._fallback_internal1_paths(exc)
 
     def _commit_slot_switch(self, target_key: str, mode: str, data_dir: Path, build_dir: Path) -> None:
+        """Perform commit slot switch on SiteRegistryService."""
         with self._registry_lock():
             self._set_config_unlocked("active_site_key", target_key)
             self._set_config_unlocked("build_mode", mode)
             now = utc_now_iso()
             for row in self._load_records("SiteSlot"):
-                if row.get("slot_key") == target_key:
+                if row.get(FIELDS.SLOT_KEY) == target_key:
                     mfdb_core_update_entity_record_batch_105(
                         self._registry_manifest_str,
                         "SiteSlot",
-                        row["record_uuid"],
+                        row[FIELDS.RECORD_UUID],
                         {
                             "slot_data_dir": self._serialize_slot_dir(data_dir, mode),
                             "slot_build_dir": self._serialize_slot_dir(build_dir, mode),
@@ -385,20 +418,39 @@ class SiteRegistryService:
             return target_paths
 
     def _persist_external_slots(self, ext_root: Path) -> None:
+        """Perform persist external slots on SiteRegistryService."""
         with self._registry_lock():
             self._set_config_unlocked("build_mode", "external")
             self._set_config_unlocked("external_build_root", str(ext_root))
             for row in self._load_records("SiteSlot"):
-                key = str(row.get("slot_key", ""))
+                key = str(row.get(FIELDS.SLOT_KEY, ""))
                 if key not in EXTERNAL_SLOT_KEYS:
                     continue
                 slot_base = self.base_paths.resolve_confined(key, ext_root)
                 data_dir = slot_base / "data"
                 build_dir = slot_base / "build"
                 is_init = (data_dir / "site_master" / "105a.mfdb.bejson").exists()
-                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_data_dir", str(data_dir))
-                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_build_dir", str(build_dir))
-                mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_is_initialized", is_init)
+                mfdb_core_update_entity_record_105(
+                    self._registry_manifest_str,
+                    "SiteSlot",
+                    row[FIELDS.RECORD_UUID],
+                    "slot_data_dir",
+                    str(data_dir)
+                )
+                mfdb_core_update_entity_record_105(
+                    self._registry_manifest_str,
+                    "SiteSlot",
+                    row[FIELDS.RECORD_UUID],
+                    "slot_build_dir",
+                    str(build_dir)
+                )
+                mfdb_core_update_entity_record_105(
+                    self._registry_manifest_str,
+                    "SiteSlot",
+                    row[FIELDS.RECORD_UUID],
+                    "slot_is_initialized",
+                    is_init
+                )
 
     def configure_build_mode(
         self,
@@ -444,8 +496,14 @@ class SiteRegistryService:
             raise ValueError(f"Unknown site slot key: {slot_key!r}")
         with self._registry_lock():
             for row in self._load_records("SiteSlot"):
-                if row.get("slot_key") == slot_key:
-                    mfdb_core_update_entity_record_105(self._registry_manifest_str, "SiteSlot", row["record_uuid"], "slot_label", cleaned)
+                if row.get(FIELDS.SLOT_KEY) == slot_key:
+                    mfdb_core_update_entity_record_105(
+                        self._registry_manifest_str,
+                        "SiteSlot",
+                        row[FIELDS.RECORD_UUID],
+                        "slot_label",
+                        cleaned
+                    )
                     return {"slot_key": slot_key, "slot_label": cleaned}
         raise ValueError(f"Slot record not found: {slot_key!r}")
 
@@ -463,6 +521,7 @@ class SiteRegistryService:
 
     @staticmethod
     def _copy_slot_data_safe(source_data_dir: Path, staging_data_dir: Path) -> Tuple[int, int]:
+        """Copy slot data safe."""
         skip_top_dirs = {"tmp", "logs"}
         files_copied = 0
         bytes_copied = 0
@@ -486,6 +545,7 @@ class SiteRegistryService:
         return files_copied, bytes_copied
 
     def _promote_cloned_data_dir(self, staging_data_dir: Path, target_data_dir: Path) -> None:
+        """Perform promote cloned data dir on SiteRegistryService."""
         prev_backup: Optional[Path] = None
         if target_data_dir.exists():
             prev_backup = Path(
@@ -529,7 +589,13 @@ class SiteRegistryService:
         if target_paths.manifest_path.exists() and not overwrite:
             raise ValueError(f"Target slot {dst_key!r} is already initialized; pass overwrite=True to replace it.")
 
-        with self._acquire_slot_lock(source_paths, "slot_clone"):
+        ordered_locks = sorted(
+            [(src_key, source_paths, "slot_clone_src"), (dst_key, target_paths, "slot_clone_dst")],
+            key=lambda item: item[0],
+        )
+        with ExitStack() as lock_stack:
+            for _slot_name, slot_paths, lock_op in ordered_locks:
+                lock_stack.enter_context(self._acquire_slot_lock(slot_paths, lock_op))
             with self._registry_lock():
                 dst_data_dir.parent.mkdir(parents=True, exist_ok=True)
                 staging_dir = Path(tempfile.mkdtemp(prefix=".slot_clone_", dir=str(dst_data_dir.parent)))
@@ -539,7 +605,8 @@ class SiteRegistryService:
                     verify_errors = mfdb_core_deep_verify(str(staged_manifest))
                     if verify_errors:
                         raise ValueError(
-                            f"Cloned MFDB verification failed with {len(verify_errors)} error(s); target slot untouched."
+                            f"Cloned MFDB verification failed with {len(verify_errors)} error(s); target "
+                            "slot untouched."
                         )
                     self._promote_cloned_data_dir(staging_dir, dst_data_dir)
                 finally:
@@ -552,11 +619,11 @@ class SiteRegistryService:
                 clear_db_caches(target_paths.manifest_path)
                 now = utc_now_iso()
                 for row in self._load_records("SiteSlot"):
-                    if row.get("slot_key") == dst_key:
+                    if row.get(FIELDS.SLOT_KEY) == dst_key:
                         mfdb_core_update_entity_record_batch_105(
                             self._registry_manifest_str,
                             "SiteSlot",
-                            row["record_uuid"],
+                            row[FIELDS.RECORD_UUID],
                             {
                                 "slot_data_dir": self._serialize_slot_dir(dst_data_dir, dst_mode),
                                 "slot_build_dir": self._serialize_slot_dir(dst_build_dir, dst_mode),

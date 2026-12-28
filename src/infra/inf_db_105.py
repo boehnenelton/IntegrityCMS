@@ -12,6 +12,7 @@ import hashlib
 import logging
 import threading
 import json
+from src.infra.inf_schema_fields import FIELDS
 try:
     import fcntl
 except ImportError:  # pragma: no cover - non-POSIX platforms
@@ -20,7 +21,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from src.infra.inf_time import utc_now_iso
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.lib import ensure_libraries_105
 
@@ -75,8 +76,10 @@ LOGGER = logging.getLogger(__name__)
 _CACHE_LOCK = threading.Lock()
 _MAX_ENTITY_CACHE_ENTRIES = 128
 _MAX_VERIFY_CACHE_ENTRIES = 32
-_ENTITY_READ_CACHE: "OrderedDict[tuple[str, str], tuple[tuple[int, int], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]]" = OrderedDict()
-_VERIFY_CACHE: "OrderedDict[str, tuple[tuple[tuple[str, int, int], ...], List[Dict[str, Any]]]]" = OrderedDict()
+_ENTITY_READ_CACHE: (
+    "OrderedDict[Tuple[str, str], Tuple[Tuple[int, int], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]]"
+) = OrderedDict()
+_VERIFY_CACHE: "OrderedDict[str, Tuple[Tuple[Tuple[str, int, int], ...], List[Dict[str, Any]]]]" = OrderedDict()
 
 
 def clear_db_caches(manifest_path: Optional[Path] = None) -> None:
@@ -97,14 +100,17 @@ class DB105Gateway:
     """Thread/process-safe Format 105 MFDB v1.40 gateway backed by libraries_105."""
 
     def __init__(self, paths: CMSPaths, lock_timeout_seconds: int = 10) -> None:
+        """Initialize DB105Gateway."""
         self.paths = paths
         self.lock_timeout_seconds = lock_timeout_seconds
 
     @property
     def _manifest_str(self) -> str:
+        """Return the manifest str property value."""
         return str(self.paths.manifest_path)
 
     def _invalidate_cache(self, entity_name: Optional[str] = None) -> None:
+        """Perform invalidate cache on DB105Gateway."""
         manifest_key = str(self.paths.manifest_path.resolve())
         with _CACHE_LOCK:
             _VERIFY_CACHE.pop(manifest_key, None)
@@ -117,6 +123,7 @@ class DB105Gateway:
 
     @contextmanager
     def write_lock(self) -> Iterator[None]:
+        """Write lock."""
         depths: Optional[Dict[str, int]] = getattr(_THREAD_LOCK_DEPTHS, "by_path", None)
         if depths is None:
             depths = {}
@@ -167,6 +174,7 @@ class DB105Gateway:
         schema_version: str = "1.0.0",
         author: str = "Elton Boehnen",
     ) -> str:
+        """Create database."""
         self.paths.ensure_runtime_dirs()
         with self.write_lock():
             manifest = mfdb_core_create_database(
@@ -194,6 +202,7 @@ class DB105Gateway:
         return names
 
     def _resolve_entity_file_path(self, entity_name: str) -> Path:
+        """Resolve entity file path."""
         default_file = self.paths.site_master_dir / f"data/{entity_name.lower()}.105.bejson"
         if default_file.exists():
             return default_file
@@ -203,6 +212,7 @@ class DB105Gateway:
         return default_file
 
     def _apply_explicit_field_uuids(self, entity_name: str, fields: List[Dict[str, Any]]) -> None:
+        """Apply explicit field uuids."""
         desired_uuids = {field["name"]: field["field_uuid"] for field in fields if field.get("field_uuid")}
         if not desired_uuids:
             return
@@ -226,6 +236,7 @@ class DB105Gateway:
         primary_key: str = "",
         schema_version: str = "1.0",
     ) -> str:
+        """Perform add entity table on DB105Gateway."""
         with self.write_lock():
             entity_path = mfdb_core_create_entity_file(
                 manifest_path=self._manifest_str,
@@ -242,6 +253,7 @@ class DB105Gateway:
 
     @staticmethod
     def _build_field_definition(spec: Dict[str, Any]) -> Dict[str, Any]:
+        """Build field definition."""
         new_field = {"name": spec["name"], "type": spec.get("type", "string")}
         for opt_key in ("field_uuid", "fk_target_entity", "fk_on_delete"):
             if spec.get(opt_key):
@@ -276,12 +288,14 @@ class DB105Gateway:
             return changed
 
     def deep_verify(self) -> List[Dict[str, Any]]:
+        """Perform deep verify on DB105Gateway."""
         if not self.paths.manifest_path.exists():
             return [{"code": "E_MANIFEST_MISSING", "message": "site_master manifest does not exist"}]
         return mfdb_core_deep_verify(self._manifest_str)
 
-    def _site_master_mtime_sig(self) -> tuple[tuple[str, int, int], ...]:
-        entries: List[tuple[str, int, int]] = []
+    def _site_master_mtime_sig(self) -> Tuple[Tuple[str, int, int], ...]:
+        """Perform site master mtime sig on DB105Gateway."""
+        entries: List[Tuple[str, int, int]] = []
         manifest_path = self.paths.manifest_path
         if manifest_path.exists():
             manifest_stat = manifest_path.stat()
@@ -305,6 +319,7 @@ class DB105Gateway:
         return tuple(entries)
 
     def deep_verify_cached(self) -> List[Dict[str, Any]]:
+        """Perform deep verify cached on DB105Gateway."""
         if not self.paths.manifest_path.exists():
             return [{"code": "E_MANIFEST_MISSING", "message": "site_master manifest does not exist"}]
         manifest_key = str(self.paths.manifest_path.resolve())
@@ -335,7 +350,8 @@ class DB105Gateway:
                 normalized.append(
                     {
                         "entity_name": name,
-                        "file_path": str(entry[1]) if len(entry) > 1 and entry[1] else f"data/{name.lower()}.105.bejson",
+                        "file_path": str(entry[1]) if len(entry) > 1
+                            and entry[1] else f"data/{name.lower()}.105.bejson",
                         "description": str(entry[2] or "") if len(entry) > 2 else "",
                         "schema_version": str(entry[4] or "1.0") if len(entry) > 4 else "1.0",
                         "primary_key": str(entry[5] or "") if len(entry) > 5 else "",
@@ -344,22 +360,29 @@ class DB105Gateway:
         return normalized
 
     def load_manifest(self) -> List[Dict[str, Any]]:
+        """Load manifest."""
         return self.normalize_manifest_entries(mfdb_core_load_manifest(self._manifest_str))
 
     def get_entity_doc(self, entity_name: str) -> Dict[str, Any]:
+        """Return entity doc."""
         return mfdb_core_get_entity_doc(self._manifest_str, entity_name)
 
-    def _load_records_cached(self, entity_name: str) -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    def _load_records_cached(self, entity_name: str) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+        """Load records cached."""
         manifest_key = str(self.paths.manifest_path.resolve())
         cache_key = (manifest_key, entity_name)
         entity_file = self.paths.site_master_data_dir / f"{entity_name.lower()}.105.bejson"
-        file_sig: Optional[tuple[int, int]] = None
+        file_sig: Optional[Tuple[int, int]] = None
         if entity_file.is_file():
             try:
                 file_stat = entity_file.stat()
                 file_sig = (file_stat.st_mtime_ns, file_stat.st_size)
             except OSError as exc:
-                LOGGER.warning("Unable to stat entity file %s for cache key (%s); bypassing cache.", entity_file.name, exc)
+                LOGGER.warning(
+                    "Unable to stat entity file %s for cache key (%s); bypassing cache.",
+                    entity_file.name,
+                    exc
+                )
                 file_sig = None
         if file_sig is not None:
             with _CACHE_LOCK:
@@ -368,7 +391,7 @@ class DB105Gateway:
                     _ENTITY_READ_CACHE.move_to_end(cache_key)
                     return cached[1], cached[2]
         rows = unpack_105_records(mfdb_core_get_entity_doc(self._manifest_str, entity_name))
-        by_uuid = {row["record_uuid"]: row for row in rows if row.get("record_uuid")}
+        by_uuid = {row[FIELDS.RECORD_UUID]: row for row in rows if row.get(FIELDS.RECORD_UUID)}
         if file_sig is not None:
             with _CACHE_LOCK:
                 _ENTITY_READ_CACHE[cache_key] = (file_sig, rows, by_uuid)
@@ -378,13 +401,16 @@ class DB105Gateway:
         return rows, by_uuid
 
     def load_records(self, entity_name: str) -> List[Dict[str, Any]]:
+        """Load records."""
         rows, _ = self._load_records_cached(entity_name)
         return [dict(row) for row in rows]
 
     def get_site_config_map(self) -> Dict[str, str]:
-        return {row["sys_key"]: str(row.get("sys_value") or "") for row in self.load_records("SiteConfig")}
+        """Return site config map."""
+        return {row[FIELDS.SYS_KEY]: str(row.get(FIELDS.SYS_VALUE) or "") for row in self.load_records("SiteConfig")}
 
     def get_record_by_uuid(self, entity_name: str, record_uuid: str) -> Optional[Dict[str, Any]]:
+        """Return record by uuid."""
         _, by_uuid = self._load_records_cached(entity_name)
         found = by_uuid.get(record_uuid)
         return dict(found) if found is not None else None
@@ -396,16 +422,19 @@ class DB105Gateway:
         from_fk: str,
         to_pk: str = "record_uuid",
     ) -> List[Dict[str, Any]]:
+        """Perform join on DB105Gateway."""
         return mfdb_core_join(self._manifest_str, from_entity, to_entity, from_fk, to_pk)
 
     @staticmethod
     def _validate_known_fields(entity_name: str, entity_doc: Dict[str, Any], payload: Dict[str, Any]) -> None:
+        """Validate known fields."""
         known = {field_def["name"] for field_def in entity_doc.get("Fields", [])}
         unknown = sorted(key for key in payload if key != "record_uuid" and key not in known)
         if unknown:
             raise ValueError(f"Unknown field(s) for {entity_name}: {unknown}")
 
     def add_record(self, entity_name: str, field_values: Dict[str, Any], sync_count: bool = True) -> Dict[str, Any]:
+        """Perform add record on DB105Gateway."""
         with self.write_lock():
             entity_doc = mfdb_core_get_entity_doc(self._manifest_str, entity_name)
             self._validate_known_fields(entity_name, entity_doc, field_values)
@@ -424,6 +453,7 @@ class DB105Gateway:
             return {"record_uuid": new_uuid, "doc": updated_doc}
 
     def update_record(self, entity_name: str, record_uuid: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+        """Update record."""
         pending_updates = [field_name for field_name in updates if field_name != "record_uuid"]
         if not pending_updates:
             return {"record_uuid": record_uuid, "updated": []}
@@ -441,6 +471,7 @@ class DB105Gateway:
 
     @staticmethod
     def _apply_row_updates(row: List[Any], payload: Dict[str, Any], field_index: Dict[str, int]) -> bool:
+        """Apply row updates."""
         row_changed = False
         for field_name, new_val in payload.items():
             if field_name == "record_uuid":
@@ -474,6 +505,7 @@ class DB105Gateway:
             return modified
 
     def delete_record(self, entity_name: str, record_uuid: str, sync_count: bool = True) -> Dict[str, Any]:
+        """Delete record."""
         with self.write_lock():
             result = mfdb_core_delete_entity_record_105(
                 self._manifest_str,
@@ -485,14 +517,17 @@ class DB105Gateway:
             return result
 
     def _body_file_path(self, record_uuid: str) -> Path:
+        """Perform body file path on DB105Gateway."""
         return self.paths.resolve_confined(f"{record_uuid}.105a.bejson", self.paths.content_bodies_dir)
 
     @staticmethod
     def compute_body_checksum(body_markdown: str, body_html: str) -> str:
+        """Compute body checksum."""
         payload = f"{body_markdown}\n---\n{body_html}".encode("utf-8")
         return hashlib.sha256(payload).hexdigest()
 
     def write_content_body(self, record_uuid: str, body_markdown: str = "", body_html: str = "") -> Dict[str, Any]:
+        """Write content body."""
         self.paths.content_bodies_dir.mkdir(parents=True, exist_ok=True)
         target = self._body_file_path(record_uuid)
         checksum = self.compute_body_checksum(body_markdown, body_html)
@@ -508,7 +543,11 @@ class DB105Gateway:
                 {"name": "body_record_uuid", "type": "string", "field_uuid": BODY_FIELD_UUIDS["body_record_uuid"]},
                 {"name": "body_markdown", "type": "string", "field_uuid": BODY_FIELD_UUIDS["body_markdown"]},
                 {"name": "body_html", "type": "string", "field_uuid": BODY_FIELD_UUIDS["body_html"]},
-                {"name": "body_checksum_sha256", "type": "string", "field_uuid": BODY_FIELD_UUIDS["body_checksum_sha256"]},
+                {
+                    "name": "body_checksum_sha256",
+                    "type": "string",
+                    "field_uuid": BODY_FIELD_UUIDS["body_checksum_sha256"]
+                },
                 {"name": "body_updated_at", "type": "string", "field_uuid": BODY_FIELD_UUIDS["body_updated_at"]},
             ],
             "Values": [
@@ -528,6 +567,7 @@ class DB105Gateway:
         }
 
     def read_content_body(self, record_uuid: str) -> Dict[str, str]:
+        """Read content body."""
         empty_body = {
             "body_record_uuid": record_uuid,
             "body_markdown": "",
@@ -538,20 +578,58 @@ class DB105Gateway:
         target = self._body_file_path(record_uuid)
         if not target.exists():
             return empty_body
-        body_doc = json.loads(target.read_text(encoding="utf-8"))
+        try:
+            body_doc = json.loads(target.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            LOGGER.error(
+                "Corrupted content body file record_uuid=%s file=%s: %s",
+                record_uuid,
+                target.name,
+                exc,
+            )
+            raise ValueError(
+                f"Corrupted content body file for record {record_uuid} ({target.name}): {exc}"
+            ) from exc
         records = unpack_105_records(body_doc)
         if not records:
             return empty_body
         row = records[0]
+        body_md = row.get("body_markdown") or ""
+        body_html = row.get("body_html") or ""
+        stored_checksum = row.get("body_checksum_sha256") or ""
+        if stored_checksum and stored_checksum != self.compute_body_checksum(body_md, body_html):
+            LOGGER.warning(
+                "Content body checksum mismatch record_uuid=%s file=%s",
+                record_uuid,
+                target.name,
+            )
         return {
             "body_record_uuid": row.get("body_record_uuid") or record_uuid,
-            "body_markdown": row.get("body_markdown") or "",
-            "body_html": row.get("body_html") or "",
-            "body_checksum_sha256": row.get("body_checksum_sha256") or "",
+            "body_markdown": body_md,
+            "body_html": body_html,
+            "body_checksum_sha256": stored_checksum,
             "body_updated_at": row.get("body_updated_at") or "",
         }
 
+    def verify_content_body(self, record_uuid: str) -> Tuple[bool, str]:
+        """Verify JSON syntax and SHA-256 checksum integrity for a content body file."""
+        target = self._body_file_path(record_uuid)
+        if not target.exists():
+            return True, "missing_ok"
+        try:
+            body = self.read_content_body(record_uuid)
+        except (OSError, ValueError) as exc:
+            return False, str(exc)
+        stored = body.get("body_checksum_sha256") or ""
+        if not stored:
+            return True, "no_checksum"
+        expected = self.compute_body_checksum(body.get("body_markdown") or "", body.get("body_html") or "")
+        if stored != expected:
+            return False, f"checksum_mismatch:{target.name}"
+        return True, "ok"
+
     def delete_content_body(self, record_uuid: str) -> bool:
+        """Delete content body."""
         target = self._body_file_path(record_uuid)
         if target.exists():
             with self.write_lock():

@@ -26,7 +26,7 @@ from src.domain.dom_widgets import (
     slot_widget_key,
 )
 from src.infra.inf_db_105 import DB105Gateway
-from src.infra.inf_paths import CMSPaths
+from src.infra.inf_paths import CMSPaths, write_text_atomic
 from src.infra.inf_time import utc_now_iso
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_entity_crud import EntityCRUDService
@@ -38,9 +38,11 @@ from src.services.svc_snapshot import (
     restore_slot_snapshot,
 )
 from src.services.svc_videos import VideoHubService
+from src.infra.inf_schema_fields import FIELDS
 
 
 def _ensure_bootstrapped(paths: CMSPaths) -> None:
+    """Ensure bootstrapped."""
     if not paths.manifest_path.exists():
         bootstrap_cms(paths)
 
@@ -65,6 +67,10 @@ def run_cli_status(paths: CMSPaths, _args: argparse.Namespace) -> Tuple[int, Dic
             "build_mode": paths.build_mode,
             "active_theme": site_config.get("active_theme", "dark"),
             "theme_pack": site_config.get("theme_pack", "default"),
+            "typography_preset": site_config.get("typography_preset", "default"),
+            "font_heading": site_config.get("font_heading", "default"),
+            "font_body": site_config.get("font_body", "default"),
+            "font_mono": site_config.get("font_mono", "default"),
             "build_exists": paths.builds_dir.exists(),
             "verify_errors": len(verify_errors),
             "entity_counts": entity_counts,
@@ -141,7 +147,7 @@ def run_cli_snapshot(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Di
                 summary = create_slot_snapshot_zip(paths, out_path)
                 return 0, {"ok": True, "format": "zip", "output_path": str(out_path), **summary}
             doc = create_slot_snapshot_chunked_105(paths, include_binary=True)
-            out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            write_text_atomic(out_path, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
             return 0, {
                 "ok": True,
                 "format": "bejson",
@@ -176,7 +182,7 @@ def run_cli_taxonomies(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, 
         if action == "toggle":
             target_id = args.arch_id.strip().lower()
             rows = crud.list_records("ArchetypeRegistry")
-            matched = next((row for row in rows if str(row.get("arch_id") or "").lower() == target_id), None)
+            matched = next((row for row in rows if str(row.get(FIELDS.ARCH_ID) or "").lower() == target_id), None)
             if matched is None:
                 return 1, {"ok": False, "error": f"Taxonomy not found: {target_id!r}"}
             if getattr(args, "enable", False):
@@ -184,8 +190,8 @@ def run_cli_taxonomies(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, 
             elif getattr(args, "disable", False):
                 next_state = False
             else:
-                next_state = not bool(matched.get("arch_enabled", True))
-            updated = crud.update_record("ArchetypeRegistry", matched["record_uuid"], {"arch_enabled": next_state})
+                next_state = not bool(matched.get(FIELDS.ARCH_ENABLED, True))
+            updated = crud.update_record("ArchetypeRegistry", matched[FIELDS.RECORD_UUID], {"arch_enabled": next_state})
             return 0, {"ok": True, "taxonomy": updated}
         return 2, {"ok": False, "error": f"Unknown taxonomies action: {action!r}"}
     except (OSError, ValueError) as exc:
@@ -196,6 +202,7 @@ def run_cli_taxonomies(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, 
 # Editorial Categories
 # ------------------------------------------------------------------
 def _resolve_category(crud: EntityCRUDService, identifier: str) -> Optional[Dict[str, Any]]:
+    """Resolve category."""
     ident = (identifier or "").strip()
     if not ident:
         return None
@@ -203,12 +210,13 @@ def _resolve_category(crud: EntityCRUDService, identifier: str) -> Optional[Dict
     if direct is not None:
         return direct
     for row in crud.list_records("Category"):
-        if str(row.get("cat_slug") or "") == ident:
+        if str(row.get(FIELDS.CAT_SLUG) or "") == ident:
             return row
     return None
 
 
 def _categories_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform categories create."""
     cat_name = args.name.strip()[:120]
     if not cat_name:
         return 1, {"ok": False, "error": "Category name is required."}
@@ -218,7 +226,7 @@ def _categories_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tup
         parent_rec = _resolve_category(crud, args.parent)
         if parent_rec is None:
             return 1, {"ok": False, "error": f"Parent category not found: {args.parent!r}"}
-        parent_fk = parent_rec["record_uuid"]
+        parent_fk = parent_rec[FIELDS.RECORD_UUID]
     created = crud.create_record(
         "Category",
         {
@@ -235,42 +243,49 @@ def _categories_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tup
 
 
 def _categories_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform categories update."""
     record = _resolve_category(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Category not found: {args.identifier!r}"}
     updates: Dict[str, Any] = {}
     if args.name is not None:
-        updates["cat_name"] = args.name.strip()[:120]
+        updates[FIELDS.CAT_NAME] = args.name.strip()[:120]
     if args.slug is not None:
-        updates["cat_slug"] = sanitize_slug(args.slug, fallback=record.get("cat_slug") or "category")[:120]
+        updates[FIELDS.CAT_SLUG] = sanitize_slug(args.slug, fallback=record.get(FIELDS.CAT_SLUG) or "category")[:120]
     if args.description is not None:
-        updates["cat_description"] = args.description.strip()[:400]
+        updates[FIELDS.CAT_DESCRIPTION] = args.description.strip()[:400]
     if args.order is not None:
-        updates["cat_order"] = int(args.order)
+        updates[FIELDS.CAT_ORDER] = int(args.order)
     if not updates:
         return 1, {"ok": False, "error": "No category update fields provided."}
-    updated = crud.update_record("Category", record["record_uuid"], updates)
+    updated = crud.update_record("Category", record[FIELDS.RECORD_UUID], updates)
     return 0, {"ok": True, "category": updated}
 
 
 def _categories_toggle(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform categories toggle."""
     record = _resolve_category(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Category not found: {args.identifier!r}"}
-    updated = crud.update_record("Category", record["record_uuid"], {"cat_active": not bool(record.get("cat_active", True))})
+    updated = crud.update_record(
+        "Category",
+        record[FIELDS.RECORD_UUID],
+        {"cat_active": not bool(record.get(FIELDS.CAT_ACTIVE, True))}
+    )
     return 0, {"ok": True, "category": updated}
 
 
 def _categories_delete(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform categories delete."""
     if not args.confirm:
         return 2, {"ok": False, "error": "Refusing to delete category without --confirm flag."}
     record = _resolve_category(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Category not found: {args.identifier!r}"}
-    if str(record.get("cat_slug") or "") == "uncategorized":
+    if str(record.get(FIELDS.CAT_SLUG) or "") == "uncategorized":
         return 1, {"ok": False, "error": "Cannot delete protected default 'uncategorized' category."}
-    crud.delete_record("Category", record["record_uuid"])
-    return 0, {"ok": True, "deleted_uuid": record["record_uuid"]}
+    crud.delete_record("Category", record[FIELDS.RECORD_UUID])
+    return 0, {"ok": True, "deleted_uuid": record[FIELDS.RECORD_UUID]}
 
 
 def run_cli_categories(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
@@ -279,7 +294,10 @@ def run_cli_categories(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, 
     crud = EntityCRUDService(paths)
     try:
         if args.categories_action == "list":
-            rows = [row for row in crud.list_records("Category") if (row.get("cat_archetype_id") or "editorial") == "editorial"]
+            rows = (
+                [row for row in crud.list_records("Category")
+                if (row.get(FIELDS.CAT_ARCHETYPE_ID) or "editorial") == "editorial"]
+            )
             return 0, {"ok": True, "count": len(rows), "categories": rows}
         handlers = {
             "create": _categories_create,
@@ -296,6 +314,7 @@ def run_cli_categories(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, 
 # Editorial Authors
 # ------------------------------------------------------------------
 def _resolve_author(crud: EntityCRUDService, identifier: str) -> Optional[Dict[str, Any]]:
+    """Resolve author."""
     ident = (identifier or "").strip()
     if not ident:
         return None
@@ -303,12 +322,13 @@ def _resolve_author(crud: EntityCRUDService, identifier: str) -> Optional[Dict[s
     if direct is not None:
         return direct
     for row in crud.list_records("AuthorProfile"):
-        if str(row.get("author_display_name") or "").lower() == ident.lower():
+        if str(row.get(FIELDS.AUTHOR_DISPLAY_NAME) or "").lower() == ident.lower():
             return row
     return None
 
 
 def _authors_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform authors create."""
     display_name = args.name.strip()[:120]
     if not display_name:
         return 1, {"ok": False, "error": "Author display name is required."}
@@ -325,35 +345,37 @@ def _authors_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[
 
 
 def _authors_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform authors update."""
     record = _resolve_author(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Author not found: {args.identifier!r}"}
     updates: Dict[str, Any] = {}
     if args.name is not None:
-        updates["author_display_name"] = args.name.strip()[:120]
+        updates[FIELDS.AUTHOR_DISPLAY_NAME] = args.name.strip()[:120]
     if args.bio is not None:
-        updates["author_bio"] = args.bio.strip()[:1000]
+        updates[FIELDS.AUTHOR_BIO] = args.bio.strip()[:1000]
     if args.avatar is not None:
-        updates["author_avatar_asset_fk"] = args.avatar.strip() or None
+        updates[FIELDS.AUTHOR_AVATAR_ASSET_FK] = args.avatar.strip() or None
     if args.links is not None:
-        updates["author_links_json"] = args.links.strip()[:4000]
+        updates[FIELDS.AUTHOR_LINKS_JSON] = args.links.strip()[:4000]
     if not updates:
         return 1, {"ok": False, "error": "No author update fields provided."}
-    updated = crud.update_record("AuthorProfile", record["record_uuid"], updates)
+    updated = crud.update_record("AuthorProfile", record[FIELDS.RECORD_UUID], updates)
     return 0, {"ok": True, "author": updated}
 
 
 def _authors_delete(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform authors delete."""
     if not args.confirm:
         return 2, {"ok": False, "error": "Refusing to delete author without --confirm flag."}
     record = _resolve_author(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Author not found: {args.identifier!r}"}
-    author_uuid = record["record_uuid"]
+    author_uuid = record[FIELDS.RECORD_UUID]
     with crud.db.write_lock():
         for page_row in crud.list_records("PageRecord"):
-            if page_row.get("page_author_uuid_fk") == author_uuid:
-                crud.update_record("PageRecord", page_row["record_uuid"], {"page_author_uuid_fk": None})
+            if page_row.get(FIELDS.PAGE_AUTHOR_UUID_FK) == author_uuid:
+                crud.update_record("PageRecord", page_row[FIELDS.RECORD_UUID], {"page_author_uuid_fk": None})
         crud.delete_record("AuthorProfile", author_uuid)
     return 0, {"ok": True, "deleted_uuid": author_uuid}
 
@@ -376,6 +398,7 @@ def run_cli_authors(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dic
 # Bulletins
 # ------------------------------------------------------------------
 def _resolve_bulletin(crud: EntityCRUDService, identifier: str) -> Optional[Dict[str, Any]]:
+    """Resolve bulletin."""
     ident = (identifier or "").strip()
     if not ident:
         return None
@@ -383,12 +406,13 @@ def _resolve_bulletin(crud: EntityCRUDService, identifier: str) -> Optional[Dict
     if direct is not None:
         return direct
     for row in crud.list_records("BulletinRecord"):
-        if str(row.get("bulletin_slug") or "") == ident:
+        if str(row.get(FIELDS.BULLETIN_SLUG) or "") == ident:
             return row
     return None
 
 
 def _bulletins_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform bulletins create."""
     title = args.title.strip()[:140]
     body_text = args.body.strip()[:280]
     if not title or not body_text:
@@ -411,33 +435,35 @@ def _bulletins_create(crud: EntityCRUDService, args: argparse.Namespace) -> Tupl
 
 
 def _bulletins_update(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform bulletins update."""
     record = _resolve_bulletin(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Bulletin not found: {args.identifier!r}"}
     updates: Dict[str, Any] = {}
     if args.title is not None:
-        updates["bulletin_title"] = args.title.strip()[:140]
+        updates[FIELDS.BULLETIN_TITLE] = args.title.strip()[:140]
     if args.body is not None:
-        updates["bulletin_body"] = args.body.strip()[:280]
+        updates[FIELDS.BULLETIN_BODY] = args.body.strip()[:280]
     if args.status is not None:
-        updates["bulletin_status"] = args.status
+        updates[FIELDS.BULLETIN_STATUS] = args.status
     if args.project is not None:
-        updates["bulletin_project_uuid_fk"] = args.project.strip() or None
+        updates[FIELDS.BULLETIN_PROJECT_UUID_FK] = args.project.strip() or None
     if not updates:
         return 1, {"ok": False, "error": "No bulletin update fields provided."}
-    updates["bulletin_updated_at"] = utc_now_iso()
-    updated = crud.update_record("BulletinRecord", record["record_uuid"], updates)
+    updates[FIELDS.BULLETIN_UPDATED_AT] = utc_now_iso()
+    updated = crud.update_record("BulletinRecord", record[FIELDS.RECORD_UUID], updates)
     return 0, {"ok": True, "bulletin": updated}
 
 
 def _bulletins_delete(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform bulletins delete."""
     if not args.confirm:
         return 2, {"ok": False, "error": "Refusing to delete bulletin without --confirm flag."}
     record = _resolve_bulletin(crud, args.identifier)
     if record is None:
         return 1, {"ok": False, "error": f"Bulletin not found: {args.identifier!r}"}
-    crud.delete_record("BulletinRecord", record["record_uuid"])
-    return 0, {"ok": True, "deleted_uuid": record["record_uuid"]}
+    crud.delete_record("BulletinRecord", record[FIELDS.RECORD_UUID])
+    return 0, {"ok": True, "deleted_uuid": record[FIELDS.RECORD_UUID]}
 
 
 def run_cli_bulletins(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
@@ -448,7 +474,7 @@ def run_cli_bulletins(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, D
         if args.bulletins_action == "list":
             rows = crud.list_records("BulletinRecord")
             if getattr(args, "status", None):
-                rows = [row for row in rows if row.get("bulletin_status") == args.status]
+                rows = [row for row in rows if row.get(FIELDS.BULLETIN_STATUS) == args.status]
             return 0, {"ok": True, "count": len(rows), "bulletins": rows}
         handlers = {"create": _bulletins_create, "update": _bulletins_update, "delete": _bulletins_delete}
         return handlers[args.bulletins_action](crud, args)
@@ -493,7 +519,10 @@ def run_cli_videos(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dict
             if args.feed_enabled is None and args.hero_mode is None:
                 return 0, {"ok": True, "settings": video_svc.get_feed_settings()}
             current = video_svc.get_feed_settings()
-            is_public = (args.feed_enabled == "on") if args.feed_enabled else bool(current.get("video_feed_public", False))
+            is_public = (
+                (args.feed_enabled == "on")
+                if args.feed_enabled else bool(current.get("video_feed_public", False))
+            )
             form_data = {
                 "video_feed_public": "1" if is_public else "",
                 "video_feed_hero_mode": args.hero_mode or current.get("video_feed_hero_mode", "latest"),
@@ -558,6 +587,7 @@ def run_cli_gallery(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dic
 # Site Chrome (NavLink, SocialLink, AdUnit) & Widgets & Apps
 # ------------------------------------------------------------------
 def _chrome_add_nav(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform chrome add nav."""
     safe_href = sanitize_url(args.url, allow_relative=True)
     if not safe_href:
         return 1, {"ok": False, "error": f"Invalid nav URL: {args.url!r}"}
@@ -574,6 +604,7 @@ def _chrome_add_nav(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[
 
 
 def _chrome_add_social(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform chrome add social."""
     safe_href = sanitize_url(args.url, allow_relative=False)
     if not safe_href:
         return 1, {"ok": False, "error": f"Invalid social URL: {args.url!r}"}
@@ -589,6 +620,7 @@ def _chrome_add_social(crud: EntityCRUDService, args: argparse.Namespace) -> Tup
 
 
 def _chrome_add_ad(crud: EntityCRUDService, args: argparse.Namespace) -> Tuple[int, Dict[str, Any]]:
+    """Perform chrome add ad."""
     safe_href = sanitize_url(args.url, allow_relative=False)
     if not safe_href:
         return 1, {"ok": False, "error": f"Invalid ad target URL: {args.url!r}"}
@@ -640,7 +672,10 @@ def run_cli_widgets(paths: CMSPaths, args: argparse.Namespace) -> Tuple[int, Dic
     site_config = crud.get_site_config_map()
     action = args.widgets_action
     if action == "list":
-        configs = {widget_key: parse_widget_settings(site_config, widget_key) for widget_key in REUSABLE_WIDGET_REGISTRY}
+        configs = (
+            {widget_key: parse_widget_settings(site_config, widget_key)
+            for widget_key in REUSABLE_WIDGET_REGISTRY}
+        )
         return 0, {"ok": True, "widgets": configs, "slots": parse_widget_slots(site_config)}
     if action == "slots":
         if getattr(args, "slot", None) and getattr(args, "widget", None) is not None:

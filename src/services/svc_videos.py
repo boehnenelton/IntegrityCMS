@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.domain.dom_security import safe_int, sanitize_slug
 from src.domain.dom_gallery import is_image_album_body
@@ -28,24 +28,19 @@ from src.domain.dom_videos import (
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_media import MediaService
+from src.infra.inf_schema_fields import FIELDS
 
 
 LOGGER = logging.getLogger(__name__)
 
-def _is_checked(form_data: Dict[str, Any], key: str, default: bool = False) -> bool:
-    """Interpret HTML checkbox form values cleanly."""
-    if key not in form_data:
-        return default
-    raw_val = form_data.get(key)
-    if isinstance(raw_val, bool):
-        return raw_val
-    return str(raw_val or "").strip().lower() in ("1", "true", "yes", "on")
+from src.domain.dom_security import is_form_checked as _is_checked
 
 
 class VideoHubService:
     """Tier 4 service managing ExternalMedia video pages and MediaPlaylists."""
 
     def __init__(self, paths: CMSPaths) -> None:
+        """Initialize VideoHubService."""
         self.paths = paths
         self.crud = EntityCRUDService(paths)
 
@@ -54,7 +49,7 @@ class VideoHubService:
         if not asset_uuid:
             return ""
         asset_row = self.crud.get_record("MediaAsset", asset_uuid)
-        return str((asset_row or {}).get("asset_filename") or "").strip()
+        return str((asset_row or {}).get(FIELDS.ASSET_FILENAME) or "").strip()
 
     def list_videos(
         self,
@@ -68,10 +63,10 @@ class VideoHubService:
         norm_tag = str(tag_filter or "").strip().lower()
 
         for row in rows:
-            meta = decode_video_metadata(self.crud.read_body(row["record_uuid"]))
+            meta = decode_video_metadata(self.crud.read_body(row[FIELDS.RECORD_UUID]))
             item = dict(row)
             item["video_meta"] = meta
-            row_source = normalize_video_source_type(row.get("extmedia_type"))
+            row_source = normalize_video_source_type(row.get(FIELDS.EXTMEDIA_TYPE))
             if norm_source and row_source != norm_source:
                 continue
             if norm_tag and norm_tag not in [tag_val.lower() for tag_val in meta.get("tags") or []]:
@@ -89,9 +84,15 @@ class VideoHubService:
         return item
 
     @staticmethod
-    def _resolve_tab_flags(form_data: Dict[str, Any]) -> tuple[bool, bool, bool, bool]:
+    def _resolve_tab_flags(form_data: Dict[str, Any]) -> Tuple[bool, bool, bool, bool]:
         """Resolve optional tab checkboxes with sensible defaults for minimal quick-add forms."""
-        flag_keys = ("show_description", "auto_generate_description", "show_transcript", "show_details", "video_form_full")
+        flag_keys = (
+            "show_description",
+            "auto_generate_description",
+            "show_transcript",
+            "show_details",
+            "video_form_full"
+        )
         if not any(flag_key in form_data for flag_key in flag_keys):
             return True, True, False, True
         return (
@@ -101,22 +102,22 @@ class VideoHubService:
             _is_checked(form_data, "show_details", default=False),
         )
 
-    def _build_record_and_meta(self, form_data: Dict[str, Any]) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    def _build_record_and_meta(self, form_data: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """Validate form fields and assemble ExternalMedia row fields + video_meta."""
-        title = str(form_data.get("extmedia_title") or "").strip()
+        title = str(form_data.get(FIELDS.EXTMEDIA_TITLE) or "").strip()
         if not title:
             raise ValueError("Video title is required.")
 
-        source_type = normalize_video_source_type(form_data.get("extmedia_type"))
+        source_type = normalize_video_source_type(form_data.get(FIELDS.EXTMEDIA_TYPE))
         local_asset_fk = str(form_data.get("local_asset_fk") or "").strip()
         local_filename = self._resolve_local_asset_filename(local_asset_fk)
         source_payload = resolve_video_source_payload(
             source_type=source_type,
-            raw_url=str(form_data.get("extmedia_url") or ""),
+            raw_url=str(form_data.get(FIELDS.EXTMEDIA_URL) or ""),
             local_asset_filename=local_filename,
         )
 
-        dur_sec = max(0, safe_int(form_data.get("extmedia_duration_sec"), 0))
+        dur_sec = max(0, safe_int(form_data.get(FIELDS.EXTMEDIA_DURATION_SEC), 0))
         mins, secs = divmod(dur_sec, 60)
         duration_formatted = f"{mins:02d}:{secs:02d}"
         tags = normalize_video_tags(form_data.get("video_tags"))
@@ -126,21 +127,21 @@ class VideoHubService:
         if not description and auto_gen:
             description = generate_auto_video_description(
                 title=title,
-                source_type=source_payload["extmedia_type"],
+                source_type=source_payload[FIELDS.EXTMEDIA_TYPE],
                 tags=tags,
                 duration_formatted=duration_formatted,
                 author_handle=source_payload["author_handle"],
             )
 
         record_fields = {
-            "extmedia_slug": sanitize_slug(str(form_data.get("extmedia_slug") or "").strip() or title),
+            "extmedia_slug": sanitize_slug(str(form_data.get(FIELDS.EXTMEDIA_SLUG) or "").strip() or title),
             "extmedia_title": title,
-            "extmedia_type": source_payload["extmedia_type"],
-            "extmedia_url": source_payload["extmedia_url"],
+            "extmedia_type": source_payload[FIELDS.EXTMEDIA_TYPE],
+            "extmedia_url": source_payload[FIELDS.EXTMEDIA_URL],
             "extmedia_duration_sec": dur_sec,
             "extmedia_duration_formatted": duration_formatted,
-            "extmedia_cat_uuid_fk": str(form_data.get("extmedia_cat_uuid_fk") or "").strip() or None,
-            "extmedia_thumb_asset_fk": str(form_data.get("extmedia_thumb_asset_fk") or "").strip() or None,
+            "extmedia_cat_uuid_fk": str(form_data.get(FIELDS.EXTMEDIA_CAT_UUID_FK) or "").strip() or None,
+            "extmedia_thumb_asset_fk": str(form_data.get(FIELDS.EXTMEDIA_THUMB_ASSET_FK) or "").strip() or None,
         }
         video_meta = {
             "description": description,
@@ -172,15 +173,15 @@ class VideoHubService:
             return None
         if str(video_meta.get("visibility") or "public").strip().lower() == "private":
             return None
-        src_type = str(record_fields.get("extmedia_type") or "")
-        src_url = str(video_meta.get("source_url") or record_fields.get("extmedia_url") or "").strip()
+        src_type = str(record_fields.get(FIELDS.EXTMEDIA_TYPE) or "")
+        src_url = str(video_meta.get("source_url") or record_fields.get(FIELDS.EXTMEDIA_URL) or "").strip()
         if src_type not in ("youtube", "direct") or not src_url.lower().startswith("https://"):
             return None
-        proj_uuid = str(video_meta.get("project_uuid") or "").strip()
+        proj_uuid = str(video_meta.get(FIELDS.PROJECT_UUID) or "").strip()
         try:
             MediaService(self.paths).register_external_url(
                 src_url,
-                title=str(record_fields.get("extmedia_title") or "Video"),
+                title=str(record_fields.get(FIELDS.EXTMEDIA_TITLE) or "Video"),
                 domain="content",
                 role="featured" if video_meta.get("is_featured") else "unassigned",
                 media_type="youtube" if src_type == "youtube" else "video",
@@ -203,7 +204,12 @@ class VideoHubService:
                 body_markdown=encode_video_metadata(video_meta),
                 body_html="",
             )
-            media_warning = self._maybe_register_media_asset(form_data, created["record_uuid"], record_fields, video_meta)
+            media_warning = self._maybe_register_media_asset(
+                form_data,
+                created[FIELDS.RECORD_UUID],
+                record_fields,
+                video_meta
+            )
             if media_warning:
                 created["media_asset_warning"] = media_warning
             created["video_meta"] = video_meta
@@ -241,14 +247,14 @@ class VideoHubService:
 
         for playlist_row in self.list_playlists():
             try:
-                uuids = json.loads(str(playlist_row.get("playlist_extmedia_uuids_json") or "[]"))
+                uuids = json.loads(str(playlist_row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
             except (ValueError, TypeError):
                 continue
             if isinstance(uuids, list) and record_uuid in uuids:
                 remaining = [uid for uid in uuids if uid != record_uuid]
                 self.crud.update_record(
                     "MediaPlaylist",
-                    playlist_row["record_uuid"],
+                    playlist_row[FIELDS.RECORD_UUID],
                     {"playlist_extmedia_uuids_json": json.dumps(remaining)},
                 )
 
@@ -323,12 +329,12 @@ class VideoHubService:
         return [
             row
             for row in self.crud.list_records("MediaPlaylist")
-            if not is_image_album_body(self.crud.read_body(row["record_uuid"]))
+            if not is_image_album_body(self.crud.read_body(row[FIELDS.RECORD_UUID]))
         ]
 
     def create_playlist(self, form_data: Dict[str, Any]) -> Dict[str, Any]:
         """Create a new MediaPlaylist record."""
-        title = str(form_data.get("playlist_title") or "").strip()
+        title = str(form_data.get(FIELDS.PLAYLIST_TITLE) or "").strip()
         if not title:
             raise ValueError("Playlist title is required.")
         raw_uuids = str(form_data.get("playlist_extmedia_uuids") or "")
@@ -339,7 +345,7 @@ class VideoHubService:
                 {
                     "playlist_slug": sanitize_slug(title),
                     "playlist_title": title,
-                    "playlist_desc": str(form_data.get("playlist_desc") or "").strip(),
+                    "playlist_desc": str(form_data.get(FIELDS.PLAYLIST_DESC) or "").strip(),
                     "playlist_extmedia_uuids_json": json.dumps(uuids),
                 },
             )
