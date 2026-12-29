@@ -1,0 +1,35 @@
+{
+  "schema": "integritycms-search-v1",
+  "site_title": "IntegrityCMS",
+  "count": 2,
+  "items": [
+    {
+      "title": "IntegrityCMS",
+      "url": "projects/integrity-cms/index.html",
+      "type": "project",
+      "category": "Projects",
+      "summary": "",
+      "date": "2026-12-28",
+      "tags": [
+        "project",
+        "Python 3.10+",
+        "BEJSON 105",
+        "MFDB v1.40",
+        "Flask 3",
+        "Markdown",
+        "Pillow"
+      ]
+    },
+    {
+      "title": "IntegrityCMS Overview & Walkthrough",
+      "url": "videos/integritycms-overview-walkthrough/index.html",
+      "type": "video",
+      "category": "Videos",
+      "summary": "",
+      "date": "0000-00-00",
+      "tags": [
+        "video"
+      ]
+    }
+  ]
+}
