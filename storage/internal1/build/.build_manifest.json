@@ -1,36 +1,16 @@
 {
-  "build_hash": "9d81df025297aaf8729ae7ff5ccfb29a71884d4e64d613f5a2f194d96924bc3e",
+  "build_hash": "585ff076b808c45929fd805865636c92844bcaa54a48945fc47a4fb985f53427",
   "diff": {
     "added": [
-      "assets/content/CLI_Chunker_105_feed_dark.webp",
-      "blog/test/cli-chunker-105-editorial/index.html",
-      "category/test/index.html",
-      "gallery/cli-chunker-105-tri-color-1200x630-feed-card-bca831/index.html",
-      "gallery/page/6/index.html"
+      "favicon.ico"
     ],
-    "added_count": 5,
+    "added_count": 1,
     "is_initial_build": false,
-    "modified": [
-      "blog/index.html",
-      "category/uncategorized/index.html",
-      "feed.json",
-      "feed.xml",
-      "gallery/index.html",
-      "gallery/lightbox/index.html",
-      "gallery/page/2/index.html",
-      "gallery/page/3/index.html",
-      "gallery/page/4/index.html",
-      "gallery/page/5/index.html",
-      "index.html",
-      "media/index.html",
-      "search-index.json"
-    ],
-    "modified_count": 13,
-    "removed": [
-      "blog/uncategorized/cli-chunker-105-editorial/index.html"
-    ],
-    "removed_count": 1,
-    "unchanged_count": 70
+    "modified": [],
+    "modified_count": 0,
+    "removed": [],
+    "removed_count": 0,
+    "unchanged_count": 88
   },
   "files": {
     "404.html": "a6a54d1ad4f223e21205bfd89f20b7fc4e67d5523b8428801d51820371ddb009",
@@ -73,6 +53,7 @@
     "category/uncategorized/index.html": "5c4af95e851454129a0fcd876d3e59fd9b1e38efb7b91cf6b35bb179ba4e905e",
     "docs/ebook/index.html": "757dd93a685228e63875ead1916bd88b907093f56f30be01a2c390073c2cba25",
     "docs/index.html": "5ceafdb4bdba570f39aaecfbe5770f1ffb85364031a947b9b63a87f94c93c48c",
+    "favicon.ico": "aed6dc86006844b7e49b398d1e63b3cc2d95bbd9663036b42e5d333742bd6a0d",
     "feed.json": "785a29be2b202c0223e6fe06471221ac747b62a3c439f3f7ad2c3408c632fa67",
     "feed.xml": "012fb1d88b1f43c68953e3c51665844b2fb42f0d04b014f2e0dd01b0f2c49024",
     "gallery/1-1-headless-cli-parity-9a6954/index.html": "d94babb813b5b231e07d2b988305814e30c7c507609648b60b899afe90039133",
@@ -129,6 +110,6 @@
     "links_checked": 1230,
     "ok": true
   },
-  "total_files": 88,
+  "total_files": 89,
   "version": 1
 }

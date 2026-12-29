@@ -1294,11 +1294,42 @@ class StaticSiteBuilder:
             encoding="utf-8",
         )
         (out_root / "_headers").write_text(PUBLIC_SITE_HEADERS, encoding="utf-8")
+        self._emit_root_favicon(out_root)
         self._log(
             log_lines,
             f"Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, feed.json, search-index.json ({len(search_items)} "
-            "items), and _headers",
+            "items), _headers, and favicon.ico",
         )
+
+    def _emit_root_favicon(self, out_root: Path) -> None:
+        """Emit a root favicon.ico from the active branding icon so browsers never 404 on /favicon.ico."""
+        favicon_dest = out_root / "favicon.ico"
+        branding_dir = out_root / "assets" / "branding"
+        candidates = [
+            branding_dir / "integrity_cms_icon.png",
+            branding_dir / "bejson_brand_3_icon.jpeg",
+            branding_dir / "bejson_brand_3_icon.png",
+        ]
+        source_icon = next((c for c in candidates if c.is_file()), None)
+        if source_icon is not None:
+            try:
+                from PIL import Image  # type: ignore
+
+                with Image.open(source_icon) as img:
+                    img.convert("RGBA").resize((32, 32), Image.Resampling.LANCZOS).save(
+                        favicon_dest, format="ICO", sizes=[(32, 32)]
+                    )
+                return
+            except (ImportError, OSError, ValueError) as exc:
+                LOGGER.warning("Unable to generate favicon.ico from %s: %s", source_icon.name, exc)
+        if not favicon_dest.is_file():
+            favicon_dest.write_bytes(
+                bytes.fromhex(
+                    "00000100010001010000010020003000000016000000"
+                    "28000000010000000200000001002000000000000400000000000000000000000000000000000000"
+                    "2626deff00000000"
+                )
+            )
 
     def _stage8_lint_outputs(
         self,
