@@ -252,13 +252,37 @@ def _deploy_via_rest_api(
             return {"ok": False, "error": f"Cloudflare Pages REST deploy error: {safe_msg}"}
 
 
+def _load_secureenv_cf_vars() -> Dict[str, str]:
+    """Read CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from ~/.env/secure/secureenv_file.sh if present."""
+    Found: Dict[str, str] = {}
+    Secure_Env_Path = Path.home() / ".env" / "secure" / "secureenv_file.sh"
+    if not Secure_Env_Path.is_file():
+        return Found
+    try:
+        for Raw_Line in Secure_Env_Path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            Stripped = Raw_Line.strip()
+            if not Stripped or Stripped.startswith("#"):
+                continue
+            if Stripped.startswith("export "):
+                Stripped = Stripped[7:].strip()
+            if "=" not in Stripped:
+                continue
+            Key_Part, Val_Part = Stripped.split("=", 1)
+            Key_Clean = Key_Part.strip()
+            if Key_Clean in ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"):
+                Found[Key_Clean] = Val_Part.strip().strip("'\"")
+    except OSError:
+        return Found
+    return Found
+
+
 def deploy_to_cloudflare_pages(
     paths: CMSPaths,
     project_name: str,
     token_pointer_ref: str = "ENV:CLOUDFLARE_API_TOKEN",
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Deploy storage/builds/ to Cloudflare Pages using wrangler CLI or REST API v4 fallback."""
+    """Deploy storage/builds/ to Cloudflare Pages using native REST API v4 on Termux or wrangler CLI."""
     clean_project = (project_name or "").strip()
     if not clean_project:
         return {"ok": False, "error": "Cloudflare project name is required."}
@@ -268,20 +292,35 @@ def deploy_to_cloudflare_pages(
     if not paths.builds_dir.exists() or not (paths.builds_dir / "index.html").exists():
         return {"ok": False, "error": "No static build found in storage/builds/. Run build first."}
 
+    secure_vars = _load_secureenv_cf_vars()
     resolver = SecretVaultResolver()
-    token = resolver.resolve_pointer(token_pointer_ref)
+    token = resolver.resolve_pointer(token_pointer_ref) or secure_vars.get("CLOUDFLARE_API_TOKEN", "")
+    account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or secure_vars.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
     if not token and not dry_run:
-        return {"ok": False, "error": f"Could not resolve Cloudflare token from '{token_pointer_ref}'."}
+        return {"ok": False, "error": f"Could not resolve Cloudflare token from '{token_pointer_ref}' or secureenv."}
+
+    is_termux_env = bool(os.environ.get("TERMUX_VERSION")) or "com.termux" in str(Path.home())
+    use_rest_api = is_termux_env or (shutil.which("wrangler") is None)
 
     cmd = ["wrangler", "pages", "deploy", str(paths.builds_dir), "--project-name", clean_project]
     if dry_run:
-        return {"ok": True, "dry_run": True, "command": cmd, "token_resolved": bool(token)}
+        return {
+            "ok": True,
+            "dry_run": True,
+            "method": "rest_api_v4" if use_rest_api else "wrangler",
+            "command": cmd,
+            "token_resolved": bool(token),
+            "account_resolved": bool(account_id and _CF_ACCOUNT_RE.match(account_id)),
+        }
 
-    if shutil.which("wrangler") is None:
-        account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    if use_rest_api:
         if account_id and _CF_ACCOUNT_RE.match(account_id):
             return _deploy_via_rest_api(paths, clean_project, account_id, token or "")
-        return {"ok": False, "error": "wrangler CLI not found in PATH.", "command": cmd}
+        return {
+            "ok": False,
+            "error": "CLOUDFLARE_ACCOUNT_ID not found for Direct Upload REST API v4.",
+            "command": cmd,
+        }
 
     env = _build_wrangler_env(token or "")
 

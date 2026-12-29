@@ -68,7 +68,7 @@
       "MediaAsset",
       "data/mediaasset.105.bejson",
       "Deduplicated media assets and brand default backdrops",
-      28,
+      29,
       "1.0",
       "asset_uuid"
     ],
@@ -77,7 +77,7 @@
       "Category",
       "data/category.105.bejson",
       "Hierarchical site taxonomy categories",
-      1,
+      2,
       "1.0",
       "cat_uuid"
     ],

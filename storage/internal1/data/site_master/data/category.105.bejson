@@ -61,6 +61,17 @@
       "editorial",
       999,
       true
+    ],
+    [
+      "4967749f-9a0f-4e99-998a-18e3edd80f3c",
+      "4967749f-9a0f-4e99-998a-18e3edd80f3c",
+      "test",
+      "Test",
+      "Test editorial articles and verification posts.",
+      null,
+      "editorial",
+      0,
+      true
     ]
   ]
 }

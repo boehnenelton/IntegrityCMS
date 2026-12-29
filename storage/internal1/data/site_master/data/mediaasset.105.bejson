@@ -620,6 +620,25 @@
       "",
       "",
       "2026-12-28T14:31:17Z"
+    ],
+    [
+      "bca831bd-535a-438d-96d6-b7b94b464bd2",
+      "bca831bd-535a-438d-96d6-b7b94b464bd2",
+      "content/CLI_Chunker_105_feed_dark.webp",
+      "CLI_Chunker_105_feed_dark.webp",
+      "1ff44450c10d3f117c99679ba1209e0bc9206e8b80b101db47dcbe2e821ebbb5",
+      46874,
+      "image/webp",
+      "1200:630",
+      "CLI_Chunker_105 Tri-Color 1200x630 Feed Card",
+      false,
+      "content",
+      "image",
+      "unassigned",
+      true,
+      "",
+      "",
+      "2026-12-29T17:02:34Z"
     ]
   ]
 }

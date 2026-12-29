@@ -5,14 +5,14 @@
   "items": [
     {
       "title": "Inside CLI_Chunker_105: Deterministic Repository Archiving on BEJSON 105",
-      "url": "blog/uncategorized/cli-chunker-105-editorial/index.html",
+      "url": "blog/test/cli-chunker-105-editorial/index.html",
       "type": "blog",
-      "category": "Uncategorized",
+      "category": "Test",
       "summary": "Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Loaded Chamber TUI, and loopback Flask workstation.",
       "date": "2026-12-29",
       "tags": [
         "blog",
-        "Uncategorized"
+        "Test"
       ]
     },
     {
