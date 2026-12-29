@@ -585,7 +585,7 @@ class PortfolioRenderer:
             else ""
         )
         return (
-            '<section class="becss-project-panel" role="tabpanel" data-becss-tab-panel="readme" hidden>'
+            '<section id="tab-readme" class="becss-project-panel" role="tabpanel" data-becss-tab-panel="readme" hidden>'
             '<div class="becss-project-panel__head"><h2 class="becss-project-panel__title">README</h2></div>'
             f'{dl_html}<div class="becss-prose">{readme_html}</div>'
             '</section>'

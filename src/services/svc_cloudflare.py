@@ -8,18 +8,32 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import logging
+import mimetypes
 import os
 import re
 import shutil
 import subprocess
-from typing import Any, Dict
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.infra.inf_logging import redact_secret
 from src.infra.inf_paths import CMSPaths
+from src.infra.inf_secrets import SecretVaultResolver
+from src.services.svc_lifecycle import acquire_operation_lock
 
 LOGGER = logging.getLogger(__name__)
+_CF_API_BASE = "https://api.cloudflare.com/client/v4"
 _CF_PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+_CF_ACCOUNT_RE = re.compile(r"^[a-fA-F0-9]{16,64}$")
+_REST_BATCH_MAX_FILES = 10
+_REST_BATCH_MAX_BYTES = 8_000_000
 _WRANGLER_ENV_ALLOWLIST = frozenset(
     {
         "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR", "TEMP", "TMP", "SHELL", "PREFIX",
@@ -40,8 +54,200 @@ def _build_wrangler_env(token: str) -> Dict[str, str]:
     }
     env["CLOUDFLARE_API_TOKEN"] = token or ""
     return env
-from src.infra.inf_secrets import SecretVaultResolver
-from src.services.svc_lifecycle import acquire_operation_lock
+
+
+def _cf_api_request(
+    method: str,
+    api_path: str,
+    bearer_token: str,
+    payload_bytes: Optional[bytes] = None,
+    content_type: Optional[str] = None,
+) -> Tuple[int, Any]:
+    """Execute a Cloudflare v4 REST API request using stdlib urllib."""
+    headers: Dict[str, str] = {"Authorization": f"Bearer {bearer_token}"}
+    if content_type:
+        headers["Content-Type"] = content_type
+    request_obj = urllib.request.Request(
+        f"{_CF_API_BASE}{api_path}",
+        data=payload_bytes,
+        headers=headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request_obj, timeout=60) as response_obj:
+            raw_body = response_obj.read().decode("utf-8", errors="replace")
+            return response_obj.status, json.loads(raw_body)
+    except urllib.error.HTTPError as http_err:
+        err_body = http_err.read().decode("utf-8", errors="replace")
+        return http_err.code, err_body
+
+
+def _collect_build_manifest(builds_dir: Path) -> Tuple[Dict[str, str], Dict[str, Dict[str, Any]]]:
+    """Hash all static build files for Cloudflare Pages Direct Upload."""
+    manifest: Dict[str, str] = {}
+    asset_map: Dict[str, Dict[str, Any]] = {}
+    for entry_path in sorted(builds_dir.rglob("*")):
+        if not entry_path.is_file():
+            continue
+        rel_posix = "/" + entry_path.relative_to(builds_dir).as_posix()
+        raw_bytes = entry_path.read_bytes()
+        encoded_b64 = base64.b64encode(raw_bytes).decode("ascii")
+        ext_clean = entry_path.suffix.lstrip(".").lower()
+        blob_key = hashlib.sha256((encoded_b64 + ext_clean).encode("ascii")).hexdigest()[:32]
+        guessed_type = mimetypes.guess_type(entry_path.name)[0] or "application/octet-stream"
+        if entry_path.name == "_headers":
+            guessed_type = "text/plain"
+        manifest[rel_posix] = blob_key
+        asset_map[blob_key] = {
+            "key": blob_key,
+            "value": encoded_b64,
+            "metadata": {"contentType": guessed_type},
+            "base64": True,
+        }
+    return manifest, asset_map
+
+
+def _upload_missing_blobs(
+    jwt_token: str,
+    missing_keys: List[str],
+    asset_map: Dict[str, Dict[str, Any]],
+) -> Optional[str]:
+    """Upload missing base64 blobs to Cloudflare Pages in bounded batches."""
+    batch_items: List[Dict[str, Any]] = []
+    batch_bytes = 0
+    for blob_key in missing_keys:
+        item_payload = asset_map[blob_key]
+        item_len = len(item_payload["value"])
+        if batch_items and (len(batch_items) >= _REST_BATCH_MAX_FILES or batch_bytes + item_len > _REST_BATCH_MAX_BYTES):
+            status_code, resp_data = _cf_api_request(
+                "POST",
+                "/pages/assets/upload",
+                jwt_token,
+                payload_bytes=json.dumps(batch_items).encode("utf-8"),
+                content_type="application/json",
+            )
+            if status_code != 200 or not isinstance(resp_data, dict) or not resp_data.get("success"):
+                return f"Cloudflare asset upload failed (HTTP {status_code})."
+            batch_items = []
+            batch_bytes = 0
+        batch_items.append(item_payload)
+        batch_bytes += item_len
+    if batch_items:
+        status_code, resp_data = _cf_api_request(
+            "POST",
+            "/pages/assets/upload",
+            jwt_token,
+            payload_bytes=json.dumps(batch_items).encode("utf-8"),
+            content_type="application/json",
+        )
+        if status_code != 200 or not isinstance(resp_data, dict) or not resp_data.get("success"):
+            return f"Cloudflare asset upload failed (HTTP {status_code})."
+    return None
+
+
+def _cf_api_ok(status_code: int, resp_data: Any) -> bool:
+    """Return True when a Cloudflare v4 API response succeeded."""
+    return status_code == 200 and isinstance(resp_data, dict) and bool(resp_data.get("success"))
+
+
+def _ensure_cf_project_and_jwt(
+    account_id: str,
+    clean_project: str,
+    token: str,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Ensure the Cloudflare Pages project exists and fetch its Direct Upload JWT."""
+    proj_status, proj_resp = _cf_api_request(
+        "GET", f"/accounts/{account_id}/pages/projects/{clean_project}", token
+    )
+    if proj_status == 404:
+        create_body = json.dumps({"name": clean_project, "production_branch": "main"}).encode("utf-8")
+        proj_status, proj_resp = _cf_api_request(
+            "POST",
+            f"/accounts/{account_id}/pages/projects",
+            token,
+            payload_bytes=create_body,
+            content_type="application/json",
+        )
+    if not _cf_api_ok(proj_status, proj_resp):
+        return None, f"Cloudflare project lookup/create failed (HTTP {proj_status})."
+    tok_status, tok_resp = _cf_api_request(
+        "GET", f"/accounts/{account_id}/pages/projects/{clean_project}/upload-token", token
+    )
+    if not _cf_api_ok(tok_status, tok_resp):
+        return None, f"Cloudflare upload-token request failed (HTTP {tok_status})."
+    jwt_token = str((tok_resp.get("result") or {}).get("jwt") or "")
+    return jwt_token, None
+
+
+def _deploy_via_rest_api(
+    paths: CMSPaths,
+    clean_project: str,
+    account_id: str,
+    token: str,
+) -> Dict[str, Any]:
+    """Termux/headless fallback: deploy static build via Cloudflare Pages Direct Upload REST API v4."""
+    with acquire_operation_lock(paths, operation_name="cloudflare_deploy"):
+        try:
+            jwt_token, prep_err = _ensure_cf_project_and_jwt(account_id, clean_project, token)
+            if prep_err or not jwt_token:
+                return {"ok": False, "error": prep_err or "Missing Cloudflare upload JWT."}
+
+            manifest, asset_map = _collect_build_manifest(paths.builds_dir)
+            hashes_body = json.dumps({"hashes": list(asset_map.keys())}).encode("utf-8")
+            chk_status, chk_resp = _cf_api_request(
+                "POST", "/pages/assets/check-missing", jwt_token, hashes_body, "application/json"
+            )
+            if not _cf_api_ok(chk_status, chk_resp):
+                return {"ok": False, "error": f"Cloudflare check-missing failed (HTTP {chk_status})."}
+            missing_keys = list(chk_resp.get("result") or [])
+
+            upload_err = _upload_missing_blobs(jwt_token, missing_keys, asset_map)
+            if upload_err:
+                return {"ok": False, "error": upload_err}
+
+            ups_status, ups_resp = _cf_api_request(
+                "POST", "/pages/assets/upsert-hashes", jwt_token, hashes_body, "application/json"
+            )
+            if not _cf_api_ok(ups_status, ups_resp):
+                return {"ok": False, "error": f"Cloudflare upsert-hashes failed (HTTP {ups_status})."}
+
+            boundary = "----CFPagesBoundary" + uuid.uuid4().hex
+            multipart_body = b"".join(
+                [
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="manifest"\r\n\r\n'
+                    f"{json.dumps(manifest)}\r\n".encode("utf-8"),
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="branch"\r\n\r\nmain\r\n'.encode("utf-8"),
+                    f"--{boundary}--\r\n".encode("utf-8"),
+                ]
+            )
+            dep_status, dep_resp = _cf_api_request(
+                "POST",
+                f"/accounts/{account_id}/pages/projects/{clean_project}/deployments",
+                token,
+                multipart_body,
+                f"multipart/form-data; boundary={boundary}",
+            )
+            if not _cf_api_ok(dep_status, dep_resp):
+                return {"ok": False, "error": f"Cloudflare deployment failed (HTTP {dep_status})."}
+            dep_result = dep_resp.get("result") or {}
+            LOGGER.info(
+                "Cloudflare Pages REST deploy succeeded project=%s deployment_id=%s uploaded=%s",
+                clean_project,
+                dep_result.get("id"),
+                len(missing_keys),
+            )
+            return {
+                "ok": True,
+                "method": "rest_api_v4",
+                "deployment_id": dep_result.get("id"),
+                "url": dep_result.get("url"),
+                "files_count": len(manifest),
+                "uploaded_blobs": len(missing_keys),
+            }
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            safe_msg = redact_secret(str(exc), token)
+            LOGGER.warning("Cloudflare Pages REST deploy failed project=%s: %s", clean_project, safe_msg)
+            return {"ok": False, "error": f"Cloudflare Pages REST deploy error: {safe_msg}"}
 
 
 def deploy_to_cloudflare_pages(
@@ -50,7 +256,7 @@ def deploy_to_cloudflare_pages(
     token_pointer_ref: str = "ENV:CLOUDFLARE_API_TOKEN",
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Deploy storage/builds/ to Cloudflare Pages using wrangler CLI."""
+    """Deploy storage/builds/ to Cloudflare Pages using wrangler CLI or REST API v4 fallback."""
     clean_project = (project_name or "").strip()
     if not clean_project:
         return {"ok": False, "error": "Cloudflare project name is required."}
@@ -70,6 +276,9 @@ def deploy_to_cloudflare_pages(
         return {"ok": True, "dry_run": True, "command": cmd, "token_resolved": bool(token)}
 
     if shutil.which("wrangler") is None:
+        account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+        if account_id and _CF_ACCOUNT_RE.match(account_id):
+            return _deploy_via_rest_api(paths, clean_project, account_id, token or "")
         return {"ok": False, "error": "wrangler CLI not found in PATH.", "command": cmd}
 
     env = _build_wrangler_env(token or "")
