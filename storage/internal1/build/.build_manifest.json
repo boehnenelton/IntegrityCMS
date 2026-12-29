@@ -1,22 +1,20 @@
 {
-  "build_hash": "03316697f47d472638237fb90304c81e73a1f83737b158f8bda6bd2890214bb4",
+  "build_hash": "6fdb9d107901eec75d7617c65ab55ae8dc2fb41066a18c58b6f9d0258b75b21d",
   "diff": {
     "added": [],
     "added_count": 0,
     "is_initial_build": false,
     "modified": [
-      "blog/index.html",
       "blog/test/cli-chunker-105-editorial/index.html",
-      "category/test/index.html",
-      "feed.json",
-      "feed.xml",
       "index.html",
-      "search-index.json"
+      "projects/integrity-cms/dashboard-tour.html",
+      "projects/integrity-cms/dashboard-tour/index.html",
+      "projects/integrity-cms/index.html"
     ],
-    "modified_count": 7,
+    "modified_count": 5,
     "removed": [],
     "removed_count": 0,
-    "unchanged_count": 82
+    "unchanged_count": 84
   },
   "files": {
     "404.html": "a6a54d1ad4f223e21205bfd89f20b7fc4e67d5523b8428801d51820371ddb009",
@@ -53,7 +51,7 @@
     "assets/theme/feed_base_light_blank.jpg": "9744f003f1db6c0007d258d9c11b6083c39e721b54160f9858b1ddba5159bbd8",
     "becss-site.js": "81fb140a3db337b43a95c198f4126242dc8ade139b3fdb368e2e0be61d2bd594",
     "blog/index.html": "8e926ee9ef956432091d157d35c7be271cfc5535593023fbd118ff9ede555735",
-    "blog/test/cli-chunker-105-editorial/index.html": "ab9ed55e0eedcb68653bbe5bfbd4007e7f20c6277dc05874609f5627899ef5c6",
+    "blog/test/cli-chunker-105-editorial/index.html": "d89299852e216252ea579fc8d77cbe62966dccbafc2b354baad299a1e572e374",
     "bulletins/index.html": "a04240d59850d44098d8ea3b585621e5b2a40c63f20eda93379a66c0723bf57f",
     "category/test/index.html": "86637cfaa43f0181c600230d196841f32218cca1596e7253323f770a80483804",
     "category/uncategorized/index.html": "5c4af95e851454129a0fcd876d3e59fd9b1e38efb7b91cf6b35bb179ba4e905e",
@@ -91,12 +89,12 @@
     "gallery/the-foundation-bejson-105-and-mfdb-1-f5f8ee/index.html": "7a7c9b36e0f624ae406def11384da4449a77b84bb0f367482647ef2a1bdb1f8b",
     "gallery/the-zero-state-rebellion-legacy-cms-vs-integritycms-d955c3/index.html": "98c83fa7bc487f2db83c5a30d3505a68b3ddd516034a520f6901946eb1872add",
     "gallery/you-decide-integritycms-verdict-fbbfb0/index.html": "86054ac20c140127318e20e9f353f66fcac3bee482be6207e179924ed0b49a27",
-    "index.html": "a359b1cf71a0907468b494a540e2f1f5cf19f93d665371c2531eb9f9a12b8d8b",
+    "index.html": "0783af85037c0be0c25bad40554d4245748443a74126b8c92ae31eb3f96e970b",
     "media/index.html": "9c1a5171cc50589a024bdceab92ff44d92b2189ae9d86d75ef9cde2181f6b490",
     "projects/index.html": "997fddd9e1d222a556bfec6c21a64dfa8af2a125937dddf6be56e1d45cf7619a",
-    "projects/integrity-cms/dashboard-tour.html": "34a8f3271bcb3b85afd35875dcc26268dbff9dd9d430a709eb2521e7a7c0d773",
-    "projects/integrity-cms/dashboard-tour/index.html": "0c4447b82c2817acd0f0c3046d53fdcedd3c40f47580040d203cf1855f8f34ed",
-    "projects/integrity-cms/index.html": "1cc0db1e0609e8af74cde9bf50294602e13a201ad21d5ede8a1267703f0c04cc",
+    "projects/integrity-cms/dashboard-tour.html": "607e9147ff31588174b7ef3e890bd644324895f58a3b579bf1b4d4838e5f2877",
+    "projects/integrity-cms/dashboard-tour/index.html": "3084b6a6ea56d358dc6c667f0332c9dd4045bbb958f12daea99e2e7fa0cffdcc",
+    "projects/integrity-cms/index.html": "943d30691ac46e99b04f2f2f3369de78d376e300f191ce8bc5a4990e06a46530",
     "projects/integrity-cms/media/project_banner__integrity_cms_banner_dark.webp": "25713c1a63557e75ca0fba1f8d71dfad0a9065e13ac2f3654d72177eece5b8f9",
     "projects/integrity-cms/media/project_icon__integrity_cms_icon.png": "a05b4fba2a9df0102887cfdba2578d9060d9ff6c936d6ccdf02dc41d75d3158d",
     "projects/integrity-cms/media/project_logo__integrity_cms_logo.png": "66332eaf7e6e0aed2aa4f1837a9a1cdcc5d5c925ac4fd4c3c3e4ff46c58fc9d4",
@@ -113,7 +111,7 @@
     "broken_count": 0,
     "broken_links": [],
     "files_scanned": 46,
-    "links_checked": 1230,
+    "links_checked": 1239,
     "ok": true
   },
   "total_files": 89,

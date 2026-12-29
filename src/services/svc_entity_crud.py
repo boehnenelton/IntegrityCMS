@@ -76,9 +76,21 @@ def ensure_default_editorial_category(db: DB105Gateway) -> Dict[str, Any]:
     }
 
 
+def _github_heading_slugify(value: str, separator: str = "-") -> str:
+    """Emit GitHub-compatible heading anchor IDs so Markdown TOC #anchor links resolve cleanly."""
+    import re as _re
+
+    cleaned = _re.sub(r"[^a-z0-9 _-]", "", str(value or "").lower()).strip()
+    return _re.sub(r"\s", separator, cleaned)
+
+
 def markdown_to_html(md_text: str) -> str:
-    """Perform markdown to html."""
-    raw_html = markdown.markdown(md_text or "", extensions=["fenced_code", "tables"])
+    """Perform markdown to html with GitHub-compatible heading anchor IDs."""
+    raw_html = markdown.markdown(
+        md_text or "",
+        extensions=["fenced_code", "tables", "toc"],
+        extension_configs={"toc": {"slugify": _github_heading_slugify}},
+    )
     return sanitize_html(raw_html)
 
 

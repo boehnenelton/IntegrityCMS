@@ -141,12 +141,22 @@ _SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
+def _github_heading_slugify(value: str, separator: str = "-") -> str:
+    """Emit GitHub-compatible heading anchor IDs so Markdown TOC #anchor links resolve cleanly."""
+    cleaned = re.sub(r"[^a-z0-9 _-]", "", str(value or "").lower()).strip()
+    return re.sub(r"\s", separator, cleaned)
+
+
 def render_project_markdown(md_text: str) -> str:
-    """Convert bounded Markdown to strictly sanitized HTML."""
+    """Convert bounded Markdown to strictly sanitized HTML with GitHub-compatible heading IDs."""
     clipped = str(md_text or "")[:MAX_BODY_CHARS]
     if not clipped.strip():
         return ""
-    raw_html = markdown.markdown(clipped, extensions=["fenced_code", "tables"])
+    raw_html = markdown.markdown(
+        clipped,
+        extensions=["fenced_code", "tables", "toc"],
+        extension_configs={"toc": {"slugify": _github_heading_slugify}},
+    )
     return sanitize_html(raw_html)
 
 
