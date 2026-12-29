@@ -1,0 +1,49 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "StandaloneApp"
+  ],
+  "Fields": [
+    {
+      "name": "app_uuid",
+      "type": "string",
+      "field_uuid": "3ab1df68-abbb-45c3-af59-e788001dbf17"
+    },
+    {
+      "name": "app_name",
+      "type": "string",
+      "field_uuid": "3ed0eccf-b527-41d1-a859-08a4736a5c16"
+    },
+    {
+      "name": "app_slug",
+      "type": "string",
+      "field_uuid": "2af00fbd-11a2-48b6-a0b6-1b6364020643"
+    },
+    {
+      "name": "app_description",
+      "type": "string",
+      "field_uuid": "96ebb890-5679-4315-b506-9ae1769f18af"
+    },
+    {
+      "name": "app_entry_file",
+      "type": "string",
+      "field_uuid": "a59d0837-c499-40b5-9c3a-4b6bdfda27df"
+    },
+    {
+      "name": "app_featured_asset_fk",
+      "type": "string",
+      "field_uuid": "45e4a0f3-ca40-46d9-902e-041a4ed474e2",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "app_created_at",
+      "type": "string",
+      "field_uuid": "57d23928-0f96-417e-94bb-451e6e3dbd9e"
+    }
+  ],
+  "Values": []
+}

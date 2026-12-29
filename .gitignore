@@ -31,6 +31,12 @@ storage/*
 storage/internal1/*
 !storage/internal1/build/
 !storage/internal1/build/**
+!storage/internal1/data/
+storage/internal1/data/*
+!storage/internal1/data/content_bodies/
+!storage/internal1/data/content_bodies/**
+!storage/internal1/data/site_master/
+!storage/internal1/data/site_master/**
 .wrangler/
 node_modules/
 dist/

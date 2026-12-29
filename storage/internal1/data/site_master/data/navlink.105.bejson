@@ -1,0 +1,37 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "NavLink"
+  ],
+  "Fields": [
+    {
+      "name": "nav_uuid",
+      "type": "string",
+      "field_uuid": "566f5f9a-ae8e-4704-b700-9b70bce199bb"
+    },
+    {
+      "name": "nav_display_label",
+      "type": "string",
+      "field_uuid": "1be030a8-fe25-415e-920f-b872fb087702"
+    },
+    {
+      "name": "nav_target_url",
+      "type": "string",
+      "field_uuid": "9ace41d1-6858-4ad9-9de8-cb78a0473d0a"
+    },
+    {
+      "name": "nav_order",
+      "type": "integer",
+      "field_uuid": "4f4611c8-ab22-467e-b082-9b81193250a6"
+    },
+    {
+      "name": "nav_zone",
+      "type": "string",
+      "field_uuid": "34765470-a3b0-42a0-a82e-13e83ac89ff2"
+    }
+  ],
+  "Values": []
+}

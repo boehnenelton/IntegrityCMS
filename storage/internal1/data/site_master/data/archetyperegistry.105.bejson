@@ -1,0 +1,86 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "ArchetypeRegistry"
+  ],
+  "Fields": [
+    {
+      "name": "arch_id",
+      "type": "string",
+      "field_uuid": "a32a9e02-eeeb-4e71-b712-92ad83c3956c"
+    },
+    {
+      "name": "arch_name",
+      "type": "string",
+      "field_uuid": "d8cef053-2262-437c-a4ae-fe71293e6147"
+    },
+    {
+      "name": "arch_enabled",
+      "type": "boolean",
+      "field_uuid": "0c4734c2-6172-4595-bdf4-1e005ae1d5c4"
+    },
+    {
+      "name": "arch_route_prefix",
+      "type": "string",
+      "field_uuid": "e248a108-f415-4124-80e4-1d0b1c40d3dc"
+    },
+    {
+      "name": "arch_manifest_path",
+      "type": "string",
+      "field_uuid": "10799446-258d-4d30-a3c2-f14f98ceaa7a"
+    }
+  ],
+  "Values": [
+    [
+      "b48c6b8b-3811-4320-8525-9b135763db5d",
+      "editorial",
+      "Editorial Multi-Author Publication",
+      true,
+      "/blog",
+      "blueprints/editorial/blueprint_manifest.bejson"
+    ],
+    [
+      "1a4bdb82-6ac6-4e4a-a3fc-61e6370962a8",
+      "documentation",
+      "Technical Documentation & E-Book Compendium",
+      true,
+      "/docs",
+      "blueprints/documentation/blueprint_manifest.bejson"
+    ],
+    [
+      "9200ae70-547e-4940-9581-39b7e4a72322",
+      "portfolio",
+      "Creative Portfolio & Digital Showcase",
+      true,
+      "/projects",
+      "blueprints/portfolio/blueprint_manifest.bejson"
+    ],
+    [
+      "5baa85ad-832d-4d79-8719-62cbb43dbfb5",
+      "video_hub",
+      "Video Hub & Streaming Archive",
+      true,
+      "/videos",
+      "blueprints/video_hub/blueprint_manifest.bejson"
+    ],
+    [
+      "b0a0bf53-3979-4fc0-8697-0d8ec74639b7",
+      "image_gallery",
+      "Image Gallery & ImgBB Albums",
+      true,
+      "/gallery",
+      "blueprints/image_gallery/blueprint_manifest.bejson"
+    ],
+    [
+      "d9adc95b-d61f-4339-ba95-d736dc7b7305",
+      "apps",
+      "Standalone HTML5 Applications",
+      true,
+      "/apps",
+      ""
+    ]
+  ]
+}

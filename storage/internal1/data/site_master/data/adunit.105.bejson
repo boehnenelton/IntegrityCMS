@@ -1,0 +1,44 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "AdUnit"
+  ],
+  "Fields": [
+    {
+      "name": "ad_uuid",
+      "type": "string",
+      "field_uuid": "718b1bdb-a145-441f-993e-cf9d6eb966bd"
+    },
+    {
+      "name": "ad_name",
+      "type": "string",
+      "field_uuid": "276ba910-8b9a-41ac-b1df-803403ef5c91"
+    },
+    {
+      "name": "ad_banner_asset_fk",
+      "type": "string",
+      "field_uuid": "2627802f-4158-43e9-815a-3de990f8480f",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "ad_target_url",
+      "type": "string",
+      "field_uuid": "b2e5af71-4781-4bf2-b793-ecc791344b91"
+    },
+    {
+      "name": "ad_zone",
+      "type": "string",
+      "field_uuid": "22f3598e-ce77-4f94-974d-90a5e932fd9b"
+    },
+    {
+      "name": "ad_active",
+      "type": "boolean",
+      "field_uuid": "bb93c3e6-2cc4-48b5-952c-ba223e19c207"
+    }
+  ],
+  "Values": []
+}
