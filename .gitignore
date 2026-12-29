@@ -7,7 +7,6 @@ storage/tmp/
 storage/exports/
 *.env
 secureenv*.json
-storage/internal*/
 storage/site_registry/
 *.tmp
 *.bak
@@ -27,6 +26,11 @@ CLAUDE.MD
 !LICENSE.md
 !LICENSE.MD
 storage/.session_secret
-storage/
+storage/*
+!storage/internal1/
+storage/internal1/*
+!storage/internal1/build/
+!storage/internal1/build/**
+.wrangler/
 node_modules/
 dist/

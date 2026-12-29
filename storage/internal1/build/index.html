@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>IntegrityCMS</title>
+  <meta name="description" content="Integrity Era Static CMS built on BEJSON 105 &amp; BEHTML">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="becss-site.js"></script>
+  <link rel="alternate" type="application/rss+xml" title="IntegrityCMS RSS" href="feed.xml">
+</head>
+<body>
+  <a class="becss-skip" href="#becss-main">Skip</a>
+  <header class="becss-topbar">
+    <div class="becss-topbar__inner">
+      <div class="becss-topbar__left">
+        <button type="button" class="becss-topbar__menu-btn" data-becss-menu-toggle aria-expanded="false" aria-controls="becss-drawer" aria-label="Menu">
+          <span class="becss-topbar__menu-icon" aria-hidden="true">
+            <span class="becss-topbar__menu-bar"></span>
+            <span class="becss-topbar__menu-bar"></span>
+            <span class="becss-topbar__menu-bar"></span>
+          </span>
+        </button>
+        <a class="becss-topbar__brand" href="index.html"><span class="becss-topbar__brand-mark" aria-hidden="true"></span>Integrity<span class="becss-brand-accent">CMS</span></a>
+      </div>
+      <nav class="becss-topbar__nav" aria-label="Primary"><a href="index.html">Home</a><a href="blog/index.html">Blog</a><a href="docs/index.html">Docs</a><a href="projects/index.html">Projects</a><a href="videos/index.html">Videos</a><a href="gallery/index.html">Gallery</a><a href="apps/index.html">Apps</a></nav>
+      <div class="becss-topbar__actions">
+        <button type="button" class="becss-topbar__theme-btn" data-becss-theme-toggle aria-label="Theme">
+          <span class="becss-topbar__theme-dot" aria-hidden="true"></span>
+          <span data-becss-theme-label>DARK</span>
+        </button>
+      </div>
+    </div>
+  </header>
+  <div class="becss-drawer-backdrop" data-becss-drawer-backdrop></div>
+  <aside id="becss-drawer" class="becss-drawer" aria-hidden="true" aria-label="Menu">
+    <div class="becss-drawer__header">
+      <span class="becss-drawer__title">Menu</span>
+      <button type="button" class="becss-drawer__close" data-becss-drawer-close aria-label="Close">X</button>
+    </div>
+    <nav class="becss-drawer__nav" aria-label="Mobile"><a href="index.html">Home</a><a href="blog/index.html">Blog</a><a href="docs/index.html">Docs</a><a href="projects/index.html">Projects</a><a href="videos/index.html">Videos</a><a href="gallery/index.html">Gallery</a><a href="apps/index.html">Apps</a></nav>
+    <div class="becss-drawer__footer">
+      <span class="becss-drawer__label">Palette</span>
+      <div class="becss-palette-switch" role="group" aria-label="Theme">
+        <button type="button" class="becss-palette-switch__btn" data-becss-set-theme="light" aria-pressed="false">Light</button>
+        <button type="button" class="becss-palette-switch__btn" data-becss-set-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </aside>
+  <div class="becss-shell">
+    
+    <main id="becss-main" class="becss-main">
+      <div class="becss-page-header">
+        <h1 class="becss-page-header__title">IntegrityCMS</h1>
+      </div>
+      <section class="becss-home-zone--bulletin" data-home-slot="home_top_8x3" aria-label="Bulletins"><div class="becss-bulletin-box"><div class="becss-bulletin-box__bar"><h2 class="becss-bulletin-box__title">Bulletins</h2><a class="becss-inline-link" href="bulletins/index.html">View all bulletins &rarr;</a></div><div class="becss-bulletin-box__empty">No bulletins published yet. Post short updates in Admin &rarr; Bulletins.</div></div></section>
+      
+      <section class="becss-home-zone--4x4-row" aria-label="Featured Callouts"><article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--accent-border" data-home-slot="home_mid_left_4x4"><span class="becss-badge">GET STARTED</span><h2 class="becss-home-cta__title">Explore the Editorial Archive</h2><p class="becss-home-cta__body">Browse guides and dispatches by category.</p><div class="becss-home-cta__actions"><a class="becss-inline-link" href="blog/index.html">Browse Editorial Feed &rarr;</a></div></article><article class="becss-home-widget--4x4 becss-home-cta becss-home-cta--surface" data-home-slot="home_mid_right_4x4"><span class="becss-badge">HIGHLIGHT</span><h2 class="becss-home-cta__title">Built with BEJSON 105</h2><p class="becss-home-cta__body">Static publishing backed by BEJSON 105.</p><div class="becss-home-cta__actions"><a class="becss-inline-link" href="blog/index.html">Read Latest Posts &rarr;</a></div></article></section>
+      <h2 class="becss-home-section-head">Featured Posts</h2><nav class="becss-pills" aria-label="Categories"><a class="becss-pill is-active" href="index.html">All</a><a class="becss-pill" href="category/uncategorized/index.html">Uncategorized</a></nav>
+      <div class="becss-feed-controls">
+        <label class="becss-feed-controls__label" for="becss-feed-sort">Sort</label>
+        <select id="becss-feed-sort" class="becss-feed-controls__select" data-becss-feed-sort aria-label="Sort feed">
+          <option value="0" selected>Timestamp (Newest First)</option>
+          <option value="timestamp_asc">Timestamp (Oldest First)</option>
+          <option value="title_asc">Title (A-Z)</option>
+          <option value="title_desc">Title (Z-A)</option>
+          <option value="author_asc">Author (A-Z)</option>
+        </select>
+      </div>
+      <section class="becss-compact-list" data-becss-feed-grid><div class="becss-compact-list__empty">No published posts yet. Create and publish pages in Admin, then run Build.</div></section>
+    </main>
+    
+  </div>
+  <footer class="becss-footer">
+    <div class="becss-footer__inner">
+      <span class="becss-footer__brand">Integrity<span class="becss-brand-accent">CMS</span></span>
+      <div class="becss-footer__links"></div>
+    </div>
+  </footer>
+</body>
+</html>
