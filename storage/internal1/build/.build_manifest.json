@@ -1,20 +1,16 @@
 {
-  "build_hash": "6fdb9d107901eec75d7617c65ab55ae8dc2fb41066a18c58b6f9d0258b75b21d",
+  "build_hash": "e73ce2a05e4a927e1a799628ada9657fff22f4b44e7b8d257e8b26ac0d4dd75b",
   "diff": {
     "added": [],
     "added_count": 0,
     "is_initial_build": false,
     "modified": [
-      "blog/test/cli-chunker-105-editorial/index.html",
-      "index.html",
-      "projects/integrity-cms/dashboard-tour.html",
-      "projects/integrity-cms/dashboard-tour/index.html",
-      "projects/integrity-cms/index.html"
+      "style.css"
     ],
-    "modified_count": 5,
+    "modified_count": 1,
     "removed": [],
     "removed_count": 0,
-    "unchanged_count": 84
+    "unchanged_count": 88
   },
   "files": {
     "404.html": "a6a54d1ad4f223e21205bfd89f20b7fc4e67d5523b8428801d51820371ddb009",
@@ -103,7 +99,7 @@
     "robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
     "search-index.json": "be0e539be2f006743e815c1bf01a1b3ac0accd2a8ae51454e08863cf3af678a2",
     "sitemap.xml": "1214c52cace28c40b45da48b46ef96fe9ad1bb0584cde1ba6f66c9a70a5ed5df",
-    "style.css": "1a4770563147d00207449f6e840e0ae90e2dfc2e6356faee7e1d192a51b46d83",
+    "style.css": "1fdc5f031140fcb2001c02ae767b5aded613fdcd3d613af3a291c9c760df7998",
     "videos/index.html": "50aa0f593a71e2a4f1e0a6e8f543370db1cb05b9d9312216f5f23e97baeaf335",
     "videos/integritycms-overview-walkthrough/index.html": "a4b9a48454a71f5d7baad082d809086b5e0aec63337ec95bf262a710d321c448"
   },
