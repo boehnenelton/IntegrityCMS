@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 531,
-  "Package_Version": 204,
-  "Versioned_UUID": "49d27e57-5f99-4e7d-be56-06e1d4f9d96b",
-  "Archive_Filename": "IntegrityCMS-V531-PKG204.zip",
-  "Updated_At": "2026-12-28",
+  "Project_Version": 532,
+  "Package_Version": 205,
+  "Versioned_UUID": "f094756c-a9c1-4a47-a5d5-2d66d199f430",
+  "Archive_Filename": "IntegrityCMS-V532-PKG205.zip",
+  "Updated_At": "2026-12-29",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
@@ -496,8 +496,14 @@
       "package_version": 204,
       "date": "2026-12-28",
       "summary": "Audit #17 (Reliability & Crash Safety: REL-01..REL-05) and Audit #29 (Observability & Diagnostics: OBS-01..OBS-04) remediation: added flush+fsync across atomic file writers, content-body JSON/checksum verification, rollback compensation on CRUD body updates and branding swaps, deterministic dual-slot locking on clone_slot, automatic _SecretRedactionFilter + handler level sync in inf_logging, redacted size-capped build.log, and CLI refusal logging."
+    },
+    {
+      "version": 532,
+      "package_version": 205,
+      "date": "2026-12-29",
+      "summary": "Drift reconciliation baseline: merged Cloudflare Pages REST API v4 direct-upload fallback (svc_cloudflare.py + test_v445_coverage_remediation.py, wrapped line > 120 chars), portfolio #tab-readme ID, .gitignore storage/internal1/build + .wrangler rules, and dev/plans/integrity_cms_showcase/00_landing_overview.md; restored default_brand_assets, README images, and Graphics presentation assets; removed stray nested zip and .wrangler cache."
     }
   ],
   "Project_Modified_Date": "2026-12-27",
-  "Last_Updated": "2026-12-28"
+  "Last_Updated": "2026-12-29"
 }

@@ -35,8 +35,9 @@ class TestV528AuditRemediation(unittest.TestCase):
 
     def test_d01_p05_gitignore_covers_secret_and_build_dirs(self) -> None:
         lines = set((self.REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
-        for required in ("storage/.session_secret", "storage/", "node_modules/", "dist/"):
+        for required in ("storage/.session_secret", "node_modules/", "dist/"):
             self.assertIn(required, lines)
+        self.assertTrue("storage/" in lines or "storage/*" in lines, ".gitignore must ignore storage/")
 
     def test_d02_d03_all_exports_resolve_cleanly(self) -> None:
         for mod in (svc_site_builder, dom_card_renderer):

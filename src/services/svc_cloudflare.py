@@ -118,7 +118,9 @@ def _upload_missing_blobs(
     for blob_key in missing_keys:
         item_payload = asset_map[blob_key]
         item_len = len(item_payload["value"])
-        if batch_items and (len(batch_items) >= _REST_BATCH_MAX_FILES or batch_bytes + item_len > _REST_BATCH_MAX_BYTES):
+        if batch_items and (
+            len(batch_items) >= _REST_BATCH_MAX_FILES or batch_bytes + item_len > _REST_BATCH_MAX_BYTES
+        ):
             status_code, resp_data = _cf_api_request(
                 "POST",
                 "/pages/assets/upload",
