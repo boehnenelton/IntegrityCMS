@@ -11,10 +11,10 @@ from typing import Any
 import html
 from flask import Blueprint, current_app, request
 
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary, list_mtv_archetypes
-from src.web.ui_components import redirect_with_flash
+from src.web.ui_components import redirect_with_flash, render_system_subnav
 from src.infra.inf_schema_fields import FIELDS
 
 bp_archetypes = Blueprint("bp_archetypes", __name__)
@@ -39,7 +39,8 @@ def blueprints_index() -> Any:
         for archetype in installed
     )
     body = (
-        '<div class="card"><h2>Installed Archetypes</h2>'
+        render_system_subnav("blueprints")
+        + '<div class="card"><h2>Installed Archetypes</h2>'
         + render_scroll_table(
             ["Actions", "ID", "Name", "Status"], rows_html, empty_message="No archetypes registered."
         )
@@ -50,7 +51,7 @@ def blueprints_index() -> Any:
         "Blueprints (MTV)",
         body,
         get_dashboard_summary(paths),
-        breadcrumb="Dashboard / Blueprints",
+        breadcrumb="Dashboard / Site Settings / Blueprints",
         flash_msg=request.args.get("msg", ""),
         flash_level=request.args.get("level", "info")
     )
@@ -90,7 +91,8 @@ def blueprints_custom_new() -> Any:
         )
         return redirect_with_flash("/blueprints", "Blueprint configuration updated.")
     body = (
-        '<div class="card"><h2>Register Custom Archetype</h2><form method="post">' + csrf_input() + ''
+        render_system_subnav("custom_blueprint")
+        + '<div class="card"><h2>Register Custom Archetype</h2><form method="post">' + csrf_input() + ''
         '<label>Archetype ID</label><input type="text" name="arch_id" required>'
         '<label>Display Name</label><input type="text" name="arch_name" required>'
         '<label>Route Prefix</label><input type="text" name="arch_route_prefix" value="/custom">'
@@ -100,7 +102,7 @@ def blueprints_custom_new() -> Any:
         "Custom Blueprint",
         body,
         get_dashboard_summary(paths),
-        breadcrumb="Dashboard / Blueprints / New",
+        breadcrumb="Dashboard / Site Settings / Blueprints / New",
         flash_msg=request.args.get("msg", ""),
         flash_level=request.args.get("level", "info")
     )

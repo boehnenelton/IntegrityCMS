@@ -15,7 +15,7 @@ Format_Scope:    104db (DEPRECATED) | Nested BEJSON (Legacy)
 Deprecation:     104db is officially DEPRECATED for new projects. Maintained and debugged
                  for legacy projects only.
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-10
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

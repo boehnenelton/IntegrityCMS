@@ -9,12 +9,13 @@ import io
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 from PIL import Image
 
 from src.infra.inf_paths import CMSPaths
-from src.infra.inf_web_shell import render_admin_shell
+from src.web.web_admin_shell_renderer import render_admin_shell
 from src.services.svc_lifecycle import bootstrap_cms, get_dashboard_summary
 from src.services.svc_media import MediaService, thumbnail_filename
 
@@ -32,7 +33,12 @@ EXPECTED_ROUTES = {
         "/editorial/preview/<record_uuid>",
         "/editorial/delete/<record_uuid>",
         "/editorial/api/md2html",
+        "/authors",
+        "/authors/active",
+        "/authors/edit/<record_uuid>",
+        "/authors/delete/<record_uuid>",
         "/editorial/authors",
+        "/editorial/authors/active",
         "/editorial/authors/edit/<record_uuid>",
         "/editorial/authors/delete/<record_uuid>",
         "/editorial/import-html",
@@ -112,7 +118,8 @@ EXPECTED_ROUTES = {
         "/publish/download-zip", "/publish/check-links",
     ],
     "bp_home_editor.py": ["/home-editor", "/home-editor/save"],
-    "bp_sites.py": ["/sites", "/sites/switch", "/sites/clone", "/sites/rename", "/build-config/theme-pack", "/build-config/theme-pack/clone", "/build-config/typography-preset", "/build-config/fonts", "/build-config/taxonomies", "/build-config"],
+    "bp_sites.py": ["/sites", "/sites/switch", "/sites/clone", "/sites/rename", "/build-config/theme-pack", "/build-config/theme-pack/clone", "/build-config/typography-preset", "/build-config/fonts", "/build-config/taxonomies",
+            "/build-config/debug/agents-md", "/build-config"],
     "bp_system.py": [
         "/about", "/system",
         "/system/config",
@@ -137,9 +144,7 @@ class TestPhase4AdminApp(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.tmp_root)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

@@ -2,7 +2,8 @@
 """
 Tier 4 Service: Deterministic 8-Stage Static Site Builder (Orchestrator).
 Delegates asset materialization/pruning/staging to svc_build_assets.py and
-category/author/gallery feeds to svc_build_feeds.py (TDM-01).
+category/author/gallery feeds to svc_build_feeds.py (TDM-01), and
+Stage 7/8 SEO/search/linter emission to svc_static_build_seo_and_search_emitters.py (TD-04a).
 Zero Flask imports permitted in this module.
 """
 
@@ -13,16 +14,13 @@ import json
 import logging
 import shutil
 import tempfile
+import threading
 import time
-from src.infra.inf_time import effective_page_timestamp, format_pacific_date, pacific_sort_key, utc_now_iso
+from src.infra.inf_time import effective_page_timestamp, pacific_sort_key, utc_now_iso
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 
-from src.lib import ensure_libraries_105
 from src.infra.inf_schema_fields import FIELDS
-
-ensure_libraries_105()
-from scaffold_fluff_linter import audit_template
 
 from src.domain.dom_bulletins import render_bulletins_archive_pages, render_featured_posts_list
 from src.domain.dom_link_checker import check_build_internal_links
@@ -40,14 +38,6 @@ from src.domain.dom_security import (
     sanitize_theme_pack,
     sanitize_typography_preset,
     sanitize_url,
-)
-from src.domain.dom_routes import is_legacy_project_subpage_alias
-from src.domain.dom_seo_generator import (
-    generate_json_feed,
-    generate_robots_txt,
-    generate_rss_xml,
-    generate_search_index_json,
-    generate_sitemap_xml,
 )
 from src.domain.dom_portfolio_renderer import PortfolioRenderer
 from src.domain.dom_strategy_renderers import (
@@ -73,12 +63,16 @@ from src.domain.dom_gallery import (
     resolve_asset_public_src,
     normalize_gallery_visibility,
 )
-from src.domain.dom_token_engine import find_unreplaced_tokens, render_template
+from src.domain.dom_token_engine import render_template
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_logging import redact_sensitive_text
+from src.domain.dom_service_payload_contracts import (
+    Cms_Static_Site_Build_Stage3_Context_Contract,
+    Cms_Static_Site_Build_Theme_Asset_Materialization_Contract,
+)
 from src.infra.inf_paths import CMSPaths, write_text_atomic
 from src.services.svc_build_assets import (
-    materialize_theme_and_assets,
+    materialize_theme_and_assets_from_contract,
     promote_staging_dir,
     prune_unused_assets as prune_unused_build_assets,
     write_build_manifest_and_diff,
@@ -89,6 +83,11 @@ from src.services.svc_build_feeds import (
     render_gallery_and_media,
 )
 from src.services.svc_entity_crud import ensure_default_editorial_category
+from src.services.svc_static_build_seo_and_search_emitters import (
+    CMS_STATIC_SITE_PUBLIC_HEADERS,
+    emit_cms_static_site_stage7_seo_artifacts,
+    lint_cms_static_site_stage8_html_outputs,
+)
 from src.services.svc_lifecycle import (
     acquire_operation_lock,
     bootstrap_cms,
@@ -98,19 +97,7 @@ __all__ = ["StaticSiteBuilder", "TAXONOMY_SKELETONS"]
 
 
 
-PUBLIC_SITE_HEADERS = (
-    "/*\n"
-    "  X-Content-Type-Options: nosniff\n"
-    "  Referrer-Policy: strict-origin-when-cross-origin\n"
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=()\n"
-    "  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; "
-    "img-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; "
-    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n"
-    "/standalone_apps/*\n"
-    "  Content-Security-Policy: default-src 'self' data: blob:; "
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
-    "img-src * data: blob:; object-src 'none'; base-uri 'self'\n"
-)
+PUBLIC_SITE_HEADERS = CMS_STATIC_SITE_PUBLIC_HEADERS
 
 
 def _copy_incremental_safe(builds_dir: Path, staging_dir: Path) -> None:
@@ -180,6 +167,20 @@ def _scrub_emitted_secrets(staging_dir: Path) -> int:
 LOGGER = logging.getLogger(__name__)
 
 
+STAGE8_EXEMPT_FLUFF_RULES = frozenset({"VERBOSE_PLACEHOLDER"})
+
+
+def _classify_fluff_finding(finding: str) -> str:
+    """Map an audit_template finding string to a stable rule code."""
+    clean_finding = str(finding or "").strip()
+    lower_finding = clean_finding.lower()
+    if lower_finding.startswith("overly verbose placeholder text"):
+        return "VERBOSE_PLACEHOLDER"
+    if "banned" in lower_finding or "prohibited" in lower_finding:
+        return "BANNED_FLUFF_TOKEN"
+    return "TEMPLATE_FLUFF"
+
+
 class StaticSiteBuilder:
     """Deterministic 8-stage static site generator for IntegrityCMS."""
 
@@ -187,25 +188,38 @@ class StaticSiteBuilder:
         """Initialize StaticSiteBuilder."""
         self.paths = paths
         self.db = DB105Gateway(paths)
+        self._build_log_rotations = 0
+        self._build_log_lock = threading.Lock()
 
     MAX_BUILD_LOG_BYTES = 2 * 1024 * 1024
 
     def _log(self, log_lines: List[str], message: str) -> None:
-        """Record redacted, size-capped log output for StaticSiteBuilder."""
+        """Record redacted, rotating log output for StaticSiteBuilder."""
         stamp = utc_now_iso()
         safe_message = redact_sensitive_text(message)
         line = f"[{stamp}] [slot={self.paths.site_key}] {safe_message}"
         log_lines.append(line)
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
-        current_size = self.paths.build_log_path.stat().st_size if self.paths.build_log_path.is_file() else 0
-        if current_size >= self.MAX_BUILD_LOG_BYTES:
-            if not getattr(self, "_build_log_capped", False):
-                self._build_log_capped = True
+        with self._build_log_lock:
+            current_size = self.paths.build_log_path.stat().st_size if self.paths.build_log_path.is_file() else 0
+            if current_size >= self.MAX_BUILD_LOG_BYTES:
+                backup_path = self.paths.build_log_path.with_name(f"{self.paths.build_log_path.name}.1")
+                self.paths.build_log_path.replace(backup_path)
+                self._build_log_rotations += 1
+                LOGGER.warning(
+                    "Build log rotated slot=%s max_bytes=%d rotations=%d backup=%s",
+                    self.paths.site_key,
+                    self.MAX_BUILD_LOG_BYTES,
+                    self._build_log_rotations,
+                    backup_path.name,
+                )
                 with self.paths.build_log_path.open("a", encoding="utf-8") as log_file:
-                    log_file.write(f"[{stamp}] [TRUNCATED] build.log reached {self.MAX_BUILD_LOG_BYTES} bytes.\n")
-            return
-        with self.paths.build_log_path.open("a", encoding="utf-8") as log_file:
-            log_file.write(line + "\n")
+                    log_file.write(
+                        f"[{stamp}] [ROTATED] build.log reached {self.MAX_BUILD_LOG_BYTES} bytes; "
+                        f"archived to {backup_path.name}.\n"
+                    )
+            with self.paths.build_log_path.open("a", encoding="utf-8") as log_file:
+                log_file.write(line + "\n")
 
     def build(self, clean: bool = True, prune_unused_assets: bool = True) -> Dict[str, Any]:
         """Execute the full 8-stage deterministic static build."""
@@ -223,7 +237,7 @@ class StaticSiteBuilder:
             prune_unused_assets,
         )
         with acquire_operation_lock(self.paths, operation_name="static_build"):
-            self._build_log_capped = False
+            self._build_log_rotations = 0
             write_text_atomic(self.paths.build_log_path, "")
             with self.db.write_lock():
                 verify_errors = self._stage1_verify(log_lines)
@@ -361,25 +375,27 @@ class StaticSiteBuilder:
         apps_enabled = snapshot["archetypes"].get("apps", True)
         if not clean:
             _copy_incremental_safe(self.paths.builds_dir, staging_dir)
-        materialize_theme_and_assets(
+        materialize_theme_and_assets_from_contract(
             self.paths,
-            clean,
-            active_theme,
-            log_lines,
-            self._log,
-            theme_pack=theme_pack,
-            apps_enabled=apps_enabled,
-            target_dir=staging_dir,
-            assets=snapshot.get("assets", []),
-            active_project_slugs={
-                snapshot["build_ctx"].project_slug(proj[FIELDS.RECORD_UUID])
-                for proj in snapshot.get("projects", [])
-                if is_project_published(proj)
-            },
-            typography_preset=typography_preset,
-            font_heading=font_heading,
-            font_body=font_body,
-            font_mono=font_mono,
+            Cms_Static_Site_Build_Theme_Asset_Materialization_Contract(
+                build_clean_output_directory_flag=clean,
+                build_active_theme_mode=active_theme,
+                build_log_lines_buffer=log_lines,
+                build_log_append_callback=self._log,
+                build_theme_pack_name=theme_pack,
+                build_standalone_apps_enabled_flag=apps_enabled,
+                build_target_output_directory=staging_dir,
+                build_media_asset_records_list=snapshot.get("assets", []),
+                build_active_project_slugs_set={
+                    snapshot["build_ctx"].project_slug(proj[FIELDS.RECORD_UUID])
+                    for proj in snapshot.get("projects", [])
+                    if is_project_published(proj)
+                },
+                build_typography_preset_name=typography_preset,
+                build_heading_font_family=font_heading,
+                build_body_font_family=font_body,
+                build_monospace_font_family=font_mono,
+            ),
         )
         emitted = self._stage4_render_archetypes(snapshot, log_lines)
         emitted.update(self._stage5_render_portal_and_feeds(snapshot))
@@ -475,20 +491,21 @@ class StaticSiteBuilder:
 
     def _build_stage3_context(
         self,
-        theme_pack: str,
-        active_theme: str,
-        site_config: Dict[str, str],
-        tables: Dict[str, Any],
-        assets_by_uuid: Dict[str, Dict[str, Any]],
-        videos_by_slug: Dict[str, Dict[str, Any]],
-        private_video_urls: Set[str],
-        gallery_images: List[Dict[str, Any]],
-        gallery_albums_by_slug: Dict[str, Any],
-        gallery_images_by_slug: Dict[str, Any],
-        nav_gates: Dict[str, bool],
-        unresolved_video_slugs: List[str],
+        stage3_context_contract: Cms_Static_Site_Build_Stage3_Context_Contract,
     ) -> BuildContext:
-        """Assemble the read-only BuildContext for Stage 4/5 static rendering."""
+        """Assemble the read-only BuildContext from a frozen Stage 3 taxonomy contract."""
+        theme_pack = stage3_context_contract.build_theme_pack_name
+        active_theme = stage3_context_contract.build_active_theme_mode
+        site_config = stage3_context_contract.build_site_configuration_map
+        tables = stage3_context_contract.build_loaded_entity_tables_map
+        assets_by_uuid = stage3_context_contract.build_media_assets_by_uuid_map
+        videos_by_slug = stage3_context_contract.build_videos_by_slug_map
+        private_video_urls = stage3_context_contract.build_private_video_urls_set
+        gallery_images = stage3_context_contract.build_gallery_image_records_list
+        gallery_albums_by_slug = stage3_context_contract.build_gallery_albums_by_slug_map
+        gallery_images_by_slug = stage3_context_contract.build_gallery_images_by_slug_map
+        nav_gates = stage3_context_contract.build_navigation_visibility_gates_map
+        unresolved_video_slugs = stage3_context_contract.build_unresolved_video_slugs_list
         extra_embed_hosts = str(site_config.get("video_embed_hosts", ""))
         nav_links = tables["nav_links"]
         social_links = tables["social_links"]
@@ -569,11 +586,21 @@ class StaticSiteBuilder:
         nav_gates = self._nav_archetype_gates(archetypes, site_config)
         unresolved_video_slugs: List[str] = []
 
-        build_ctx = self._build_stage3_context(
-            theme_pack, active_theme, site_config, tables, assets_by_uuid,
-            videos_by_slug, private_video_urls, gallery_images,
-            gallery_albums_by_slug, gallery_images_by_slug, nav_gates, unresolved_video_slugs,
+        stage3_context_contract = Cms_Static_Site_Build_Stage3_Context_Contract(
+            build_theme_pack_name=theme_pack,
+            build_active_theme_mode=active_theme,
+            build_site_configuration_map=site_config,
+            build_loaded_entity_tables_map=tables,
+            build_media_assets_by_uuid_map=assets_by_uuid,
+            build_videos_by_slug_map=videos_by_slug,
+            build_private_video_urls_set=private_video_urls,
+            build_gallery_image_records_list=gallery_images,
+            build_gallery_albums_by_slug_map=gallery_albums_by_slug,
+            build_gallery_images_by_slug_map=gallery_images_by_slug,
+            build_navigation_visibility_gates_map=nav_gates,
+            build_unresolved_video_slugs_list=unresolved_video_slugs,
         )
+        build_ctx = self._build_stage3_context(stage3_context_contract)
         self._log(log_lines, "Stage 3 OK: Built read-only indexed snapshot")
         return {
             "site_config": site_config,
@@ -1052,195 +1079,8 @@ class StaticSiteBuilder:
         return written_paths
 
     # ------------------------------------------------------------------
-    # Stage 7-8: SEO & Fluff/Token Linter Gate
+    # Stage 7-8: SEO & Fluff/Token Linter Gate (delegated to svc_static_build_seo_and_search_emitters)
     # ------------------------------------------------------------------
-    def _build_syndication_items(self, snapshot: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Build syndication items."""
-        if not snapshot["archetypes"].get("editorial", True):
-            return []
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        syndication_items: List[Dict[str, Any]] = []
-        published_pages = sorted(
-            [
-                page_item
-                for page_item in snapshot["pages"]
-                if is_published_status(page_item.get(FIELDS.PAGE_STATUS))
-            ],
-            key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
-            reverse=True,
-        )
-        for page_record in published_pages:
-            category_slug_value = build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
-            category_name_value = build_ctx.category_name(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
-            prefix_dir = "page" if (page_record.get(FIELDS.PAGE_TYPE) or "blog").strip().lower() == "page" else "blog"
-            page_slug_value = sanitize_slug(
-                page_record.get(FIELDS.PAGE_SLUG),
-                fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID])
-            )
-            syndication_items.append(
-                {
-                    "id": f"urn:uuid:{page_record[FIELDS.RECORD_UUID]}",
-                    "title": page_record.get(FIELDS.PAGE_TITLE) or "Untitled",
-                    "url": f"{prefix_dir}/{category_slug_value}/{page_slug_value}/index.html",
-                    "summary": page_record.get(FIELDS.PAGE_EXCERPT) or "",
-                    "category": category_name_value,
-                    "date": effective_page_timestamp(page_record),
-                }
-            )
-        return syndication_items
-
-
-    def _search_items_editorial(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Perform search items editorial on StaticSiteBuilder."""
-        if not (snapshot.get("archetypes") or {}).get("editorial", True):
-            return []
-        items: List[Dict[str, Any]] = []
-        for synd_item in self._build_syndication_items(snapshot):
-            rel_url = str(synd_item.get("url") or "").lstrip("/")
-            if rel_url not in emitted:
-                continue
-            item_type = "page" if rel_url.startswith("page/") else "blog"
-            category_name = synd_item.get("category") or ""
-            items.append(
-                {
-                    "title": synd_item.get("title") or "Untitled",
-                    "url": rel_url,
-                    "type": item_type,
-                    "category": category_name,
-                    "summary": synd_item.get("summary") or "",
-                    "date": format_pacific_date(synd_item.get("date") or "")[0],
-                    "tags": [item_type, category_name],
-                }
-            )
-        return items
-
-    def _search_items_documents(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Perform search items documents on StaticSiteBuilder."""
-        if not (snapshot.get("archetypes") or {}).get("documentation", True):
-            return []
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        items: List[Dict[str, Any]] = []
-        for doc_record in snapshot.get("documents", []):
-            if not is_published_status(doc_record.get(FIELDS.DOC_STATUS)):
-                continue
-            cat_slug = build_ctx.category_slug(doc_record.get(FIELDS.DOC_CAT_UUID_FK), default_slug="general")
-            cat_name = build_ctx.category_name(doc_record.get(FIELDS.DOC_CAT_UUID_FK), default_name="General")
-            doc_slug = sanitize_slug(
-                doc_record.get(FIELDS.DOC_SLUG),
-                fallback=sanitize_slug(doc_record[FIELDS.RECORD_UUID])
-            )
-            rel_url = f"docs/{cat_slug}/{doc_slug}/index.html"
-            if rel_url not in emitted:
-                continue
-            items.append(
-                {
-                    "title": doc_record.get(FIELDS.DOC_TITLE) or "Untitled Document",
-                    "url": rel_url,
-                    "type": "document",
-                    "category": cat_name,
-                    "summary": doc_record.get(FIELDS.DOC_SUMMARY) or "",
-                    "date": format_pacific_date(doc_record.get("doc_updated_at") or "")[0],
-                    "tags": ["document", str(doc_record.get(FIELDS.DOC_FORMAT) or "markdown"), cat_name],
-                }
-            )
-        return items
-
-    def _search_items_projects(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Perform search items projects on StaticSiteBuilder."""
-        if not (snapshot.get("archetypes") or {}).get("portfolio", True):
-            return []
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        items: List[Dict[str, Any]] = []
-        for proj_record in snapshot.get("projects", []):
-            if not is_project_published(proj_record):
-                continue
-            proj_slug = build_ctx.project_slug(proj_record[FIELDS.RECORD_UUID])
-            rel_url = f"projects/{proj_slug}/index.html"
-            if rel_url not in emitted:
-                continue
-            raw_stack = str(proj_record.get(FIELDS.PROJECT_TECH_STACK) or "")
-            stack_tags = [part.strip() for part in raw_stack.split(",") if part.strip()]
-            items.append(
-                {
-                    "title": proj_record.get(FIELDS.PROJECT_TITLE) or "Untitled Project",
-                    "url": rel_url,
-                    "type": "project",
-                    "category": "Projects",
-                    "summary": proj_record.get("project_subtitle") or "",
-                    "date": format_pacific_date(proj_record.get(FIELDS.PROJECT_CREATED_AT) or "")[0],
-                    "tags": ["project", *stack_tags[:6]],
-                }
-            )
-        return items
-
-    def _search_items_videos(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Perform search items videos on StaticSiteBuilder."""
-        if not (snapshot.get("archetypes") or {}).get("video_hub", True):
-            return []
-        items: List[Dict[str, Any]] = []
-        for vid_record in snapshot.get("videos", []):
-            vid_meta = decode_video_metadata(vid_record.get("extmedia_description") or "")
-            if normalize_video_visibility(vid_meta.get("visibility")) != "public":
-                continue
-            vid_slug = sanitize_slug(
-                vid_record.get(FIELDS.EXTMEDIA_SLUG),
-                fallback=sanitize_slug(vid_record[FIELDS.RECORD_UUID])
-            )
-            rel_url = f"videos/{vid_slug}/index.html"
-            if rel_url not in emitted:
-                continue
-            items.append(
-                {
-                    "title": vid_record.get(FIELDS.EXTMEDIA_TITLE) or "Untitled Video",
-                    "url": rel_url,
-                    "type": "video",
-                    "category": "Videos",
-                    "summary": vid_meta.get("summary") or "",
-                    "date": format_pacific_date(vid_record.get("extmedia_published_at") or "")[0],
-                    "tags": ["video", str(vid_record.get("extmedia_platform") or "")],
-                }
-            )
-        return items
-
-    def _search_items_bulletins(self, snapshot: Dict[str, Any], emitted: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Perform search items bulletins on StaticSiteBuilder."""
-        if not (snapshot.get("archetypes") or {}).get("editorial", True) or "bulletins/index.html" not in emitted:
-            return []
-        items: List[Dict[str, Any]] = []
-        for bul_record in snapshot.get("bulletins", []):
-            if not is_published_status(bul_record.get(FIELDS.BULLETIN_STATUS)):
-                continue
-            bul_slug = sanitize_slug(
-                bul_record.get(FIELDS.BULLETIN_SLUG),
-                fallback=sanitize_slug(bul_record[FIELDS.RECORD_UUID])
-            )
-            items.append(
-                {
-                    "title": bul_record.get(FIELDS.BULLETIN_TITLE) or "Bulletin",
-                    "url": f"bulletins/index.html#bulletin-{bul_slug}",
-                    "type": "bulletin",
-                    "category": "Bulletins",
-                    "summary": bul_record.get("bulletin_summary") or "",
-                    "date": format_pacific_date(bul_record.get("bulletin_published_at") or "")[0],
-                    "tags": ["bulletin"],
-                }
-            )
-        return items
-
-    def _build_search_index_items(
-        self,
-        snapshot: Dict[str, Any],
-        emitted: Dict[str, str],
-    ) -> List[Dict[str, Any]]:
-        """Build search index items."""
-        return (
-            self._search_items_editorial(snapshot, emitted)
-            + self._search_items_documents(snapshot, emitted)
-            + self._search_items_projects(snapshot, emitted)
-            + self._search_items_videos(snapshot, emitted)
-            + self._search_items_bulletins(snapshot, emitted)
-        )
-
     def _stage7_emit_seo(
         self,
         snapshot: Dict[str, Any],
@@ -1248,88 +1088,14 @@ class StaticSiteBuilder:
         log_lines: List[str],
         target_dir: Path | None = None,
     ) -> None:
-        """Perform stage7 emit seo on StaticSiteBuilder."""
-        out_root = target_dir or self.paths.builds_dir
-        site_config = snapshot["site_config"]
-        base_url = site_config.get("base_url", "")
-        site_title = site_config.get("site_title", "IntegrityCMS")
-        site_description = site_config.get("site_description", "")
-        robots_policy = site_config.get("robots_policy", "User-agent: *\nAllow: /")
-        sitemap_routes = [
-            route
-            for route in emitted
-            if route != "404.html" and not is_legacy_project_subpage_alias(route, emitted)
-        ]
-        syndication_items = self._build_syndication_items(snapshot)
-        route_lastmods = {
-            str(item.get("url", "")).lstrip("/"): str(item.get("date") or "")
-            for item in syndication_items
-            if item.get("url") and item.get("date")
-        }
-        build_ctx: BuildContext = snapshot["build_ctx"]
-        for proj in snapshot.get("projects", []):
-            if not is_project_published(proj):
-                continue
-            proj_date = format_pacific_date(proj.get(FIELDS.PROJECT_CREATED_AT) or "")[0]
-            if not proj_date or proj_date == "0000-00-00":
-                continue
-            proj_slug = build_ctx.project_slug(proj[FIELDS.RECORD_UUID])
-            prefix = f"projects/{proj_slug}/"
-            for route in sitemap_routes:
-                if route.startswith(prefix):
-                    route_lastmods.setdefault(route, proj_date)
-        (out_root / "sitemap.xml").write_text(
-            generate_sitemap_xml(base_url, sitemap_routes, route_lastmods=route_lastmods), encoding="utf-8"
+        """Emit Stage 7 SEO, syndication, search index, and security headers."""
+        emit_cms_static_site_stage7_seo_artifacts(
+            snapshot=snapshot,
+            emitted=emitted,
+            out_root=target_dir or self.paths.builds_dir,
+            log_callback=self._log,
+            log_lines=log_lines,
         )
-        (out_root / "robots.txt").write_text(generate_robots_txt(base_url, robots_policy), encoding="utf-8")
-        (out_root / "feed.xml").write_text(
-            generate_rss_xml(base_url, site_title, site_description, syndication_items), encoding="utf-8"
-        )
-        (out_root / "feed.json").write_text(
-            generate_json_feed(base_url, site_title, site_description, syndication_items), encoding="utf-8"
-        )
-        search_items = self._build_search_index_items(snapshot, emitted)
-        (out_root / "search-index.json").write_text(
-            generate_search_index_json(search_items, site_title=site_title),
-            encoding="utf-8",
-        )
-        (out_root / "_headers").write_text(PUBLIC_SITE_HEADERS, encoding="utf-8")
-        self._emit_root_favicon(out_root)
-        self._log(
-            log_lines,
-            f"Stage 7 OK: Wrote sitemap.xml, robots.txt, feed.xml, feed.json, search-index.json ({len(search_items)} "
-            "items), _headers, and favicon.ico",
-        )
-
-    def _emit_root_favicon(self, out_root: Path) -> None:
-        """Emit a root favicon.ico from the active branding icon so browsers never 404 on /favicon.ico."""
-        favicon_dest = out_root / "favicon.ico"
-        branding_dir = out_root / "assets" / "branding"
-        candidates = [
-            branding_dir / "integrity_cms_icon.png",
-            branding_dir / "bejson_brand_3_icon.jpeg",
-            branding_dir / "bejson_brand_3_icon.png",
-        ]
-        source_icon = next((c for c in candidates if c.is_file()), None)
-        if source_icon is not None:
-            try:
-                from PIL import Image  # type: ignore
-
-                with Image.open(source_icon) as img:
-                    img.convert("RGBA").resize((32, 32), Image.Resampling.LANCZOS).save(
-                        favicon_dest, format="ICO", sizes=[(32, 32)]
-                    )
-                return
-            except (ImportError, OSError, ValueError) as exc:
-                LOGGER.warning("Unable to generate favicon.ico from %s: %s", source_icon.name, exc)
-        if not favicon_dest.is_file():
-            favicon_dest.write_bytes(
-                bytes.fromhex(
-                    "00000100010001010000010020003000000016000000"
-                    "28000000010000000200000001002000000000000400000000000000000000000000000000000000"
-                    "2626deff00000000"
-                )
-            )
 
     def _stage8_lint_outputs(
         self,
@@ -1338,27 +1104,11 @@ class StaticSiteBuilder:
         target_dir: Path | None = None,
         emitted_content: Dict[str, str] | None = None,
     ) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
-        """Perform stage8 lint outputs on StaticSiteBuilder."""
-        out_root = target_dir or self.paths.builds_dir
-        fluff_violations: Dict[str, List[str]] = {}
-        token_violations: Dict[str, List[str]] = {}
-        for html_file in written_html_paths:
-            rel_posix = html_file.relative_to(out_root).as_posix()
-            fluff_hits = [
-                hit
-                for hit in audit_template(html_file)
-                if not hit.startswith("Overly verbose placeholder text")
-            ]
-            if fluff_hits:
-                fluff_violations[rel_posix] = fluff_hits
-            raw_html = (
-                emitted_content[rel_posix]
-                if emitted_content is not None and rel_posix in emitted_content
-                else html_file.read_text(encoding="utf-8")
-            )
-            token_hits = find_unreplaced_tokens(raw_html)
-            if token_hits:
-                token_violations[rel_posix] = token_hits
-        total = len(fluff_violations) + len(token_violations)
-        self._log(log_lines, f"Stage 8 OK: audit_template + token check = {total} violations")
-        return fluff_violations, token_violations
+        """Run Stage 8 fluff linter and unreplaced token checks."""
+        return lint_cms_static_site_stage8_html_outputs(
+            written_html_paths=written_html_paths,
+            out_root=target_dir or self.paths.builds_dir,
+            log_callback=self._log,
+            log_lines=log_lines,
+            emitted_content=emitted_content,
+        )

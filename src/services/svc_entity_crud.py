@@ -7,6 +7,8 @@ Zero Flask imports permitted in this module.
 
 from __future__ import annotations
 
+import re
+
 from src.infra.inf_time import normalize_pacific_timestamp, pacific_now_str, utc_now_iso
 from typing import Any, Dict, List, Optional
 
@@ -78,10 +80,8 @@ def ensure_default_editorial_category(db: DB105Gateway) -> Dict[str, Any]:
 
 def _github_heading_slugify(value: str, separator: str = "-") -> str:
     """Emit GitHub-compatible heading anchor IDs so Markdown TOC #anchor links resolve cleanly."""
-    import re as _re
-
-    cleaned = _re.sub(r"[^a-z0-9 _-]", "", str(value or "").lower()).strip()
-    return _re.sub(r"\s", separator, cleaned)
+    cleaned = re.sub(r"[^a-z0-9 _-]", "", str(value or "").lower()).strip()
+    return re.sub(r"\s", separator, cleaned)
 
 
 def markdown_to_html(md_text: str) -> str:

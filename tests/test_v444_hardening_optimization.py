@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 from unittest.mock import patch
 
@@ -33,9 +34,7 @@ class TestV444HardeningOptimization(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         repo_root = Path(__file__).resolve().parents[1]
-        shutil.copytree(repo_root / "resources", self.root / "resources")
-        self.paths = CMSPaths.from_root(self.root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(repo_root, self.root)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

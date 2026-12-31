@@ -18,6 +18,9 @@ from typing import Any, Callable, Dict, List, Set, Tuple
 
 from src.domain.dom_card_renderer import default_backdrop_filename
 from src.domain.dom_theme_engine import compose_theme_css
+from src.domain.dom_service_payload_contracts import (
+    Cms_Static_Site_Build_Theme_Asset_Materialization_Contract,
+)
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_lifecycle import ensure_default_brand_asset_files
 from src.services.svc_media import RETAINED_DOMAINS
@@ -256,6 +259,29 @@ def copy_project_media_subdirs(
         paths.projects_media_dir,
         out_root / "projects",
         allowed_top_dirs=active_project_slugs,
+    )
+
+
+def materialize_theme_and_assets_from_contract(
+    paths: CMSPaths,
+    materialization_contract: Cms_Static_Site_Build_Theme_Asset_Materialization_Contract,
+) -> None:
+    """Execute Stage 2 theme and asset materialization from a frozen taxonomy contract."""
+    materialize_theme_and_assets(
+        paths=paths,
+        clean=materialization_contract.build_clean_output_directory_flag,
+        active_theme=materialization_contract.build_active_theme_mode,
+        log_lines=materialization_contract.build_log_lines_buffer,
+        log_fn=materialization_contract.build_log_append_callback,
+        theme_pack=materialization_contract.build_theme_pack_name,
+        apps_enabled=materialization_contract.build_standalone_apps_enabled_flag,
+        target_dir=materialization_contract.build_target_output_directory,
+        assets=materialization_contract.build_media_asset_records_list,
+        active_project_slugs=materialization_contract.build_active_project_slugs_set,
+        typography_preset=materialization_contract.build_typography_preset_name,
+        font_heading=materialization_contract.build_heading_font_family,
+        font_body=materialization_contract.build_body_font_family,
+        font_mono=materialization_contract.build_monospace_font_family,
     )
 
 

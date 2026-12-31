@@ -276,6 +276,54 @@ def _load_secureenv_cf_vars() -> Dict[str, str]:
     return Found
 
 
+def _resolve_cloudflare_credentials(token_pointer_ref: str) -> Tuple[str, str]:
+    """Resolve Cloudflare API token and account ID from environment pointers or secureenv."""
+    secure_vars = _load_secureenv_cf_vars()
+    resolver = SecretVaultResolver()
+    token = resolver.resolve_pointer(token_pointer_ref) or secure_vars.get("CLOUDFLARE_API_TOKEN", "")
+    account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or secure_vars.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
+    return str(token or ""), account_id
+
+
+def _execute_wrangler_deploy(
+    paths: CMSPaths,
+    clean_project: str,
+    token: str,
+    cmd: List[str],
+) -> Dict[str, Any]:
+    """Run wrangler CLI deployment under the slot operation lock with secret redaction."""
+    env = _build_wrangler_env(token)
+    with acquire_operation_lock(paths, operation_name="cloudflare_deploy"):
+        try:
+            proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False, timeout=600)
+        except subprocess.TimeoutExpired:
+            LOGGER.warning("Cloudflare Pages deploy timed out after 600s project=%s", clean_project)
+            return {"ok": False, "error": "Cloudflare Pages deploy timed out after 600s.", "command": cmd}
+        except OSError as exc:
+            LOGGER.warning(
+                "Cloudflare Pages deploy failed to launch wrangler project=%s: %s",
+                clean_project,
+                exc,
+            )
+            return {"ok": False, "error": "Failed to execute wrangler CLI.", "command": cmd}
+        safe_stdout = redact_secret(proc.stdout, token)
+        safe_stderr = redact_secret(proc.stderr, token)
+        if proc.returncode != 0:
+            LOGGER.warning(
+                "Cloudflare Pages deploy failed project=%s rc=%s stderr=%s",
+                clean_project,
+                proc.returncode,
+                safe_stderr[:300],
+            )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": safe_stdout,
+            "stderr": safe_stderr,
+            "command": cmd,
+        }
+
+
 def deploy_to_cloudflare_pages(
     paths: CMSPaths,
     project_name: str,
@@ -288,19 +336,17 @@ def deploy_to_cloudflare_pages(
         return {"ok": False, "error": "Cloudflare project name is required."}
     if not _CF_PROJECT_RE.match(clean_project):
         return {"ok": False, "error": f"Invalid Cloudflare project name: {clean_project!r}"}
-
     if not paths.builds_dir.exists() or not (paths.builds_dir / "index.html").exists():
         return {"ok": False, "error": "No static build found in storage/builds/. Run build first."}
 
-    secure_vars = _load_secureenv_cf_vars()
-    resolver = SecretVaultResolver()
-    token = resolver.resolve_pointer(token_pointer_ref) or secure_vars.get("CLOUDFLARE_API_TOKEN", "")
-    account_id = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or secure_vars.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
+    token, account_id = _resolve_cloudflare_credentials(token_pointer_ref)
     if not token and not dry_run:
         return {"ok": False, "error": f"Could not resolve Cloudflare token from '{token_pointer_ref}' or secureenv."}
 
+    has_valid_account = bool(account_id and _CF_ACCOUNT_RE.match(account_id))
     is_termux_env = bool(os.environ.get("TERMUX_VERSION")) or "com.termux" in str(Path.home())
-    use_rest_api = is_termux_env or (shutil.which("wrangler") is None)
+    wrangler_path = shutil.which("wrangler")
+    use_rest_api = is_termux_env or (wrangler_path is None)
 
     cmd = ["wrangler", "pages", "deploy", str(paths.builds_dir), "--project-name", clean_project]
     if dry_run:
@@ -310,46 +356,17 @@ def deploy_to_cloudflare_pages(
             "method": "rest_api_v4" if use_rest_api else "wrangler",
             "command": cmd,
             "token_resolved": bool(token),
-            "account_resolved": bool(account_id and _CF_ACCOUNT_RE.match(account_id)),
+            "account_resolved": has_valid_account,
         }
 
     if use_rest_api:
-        if account_id and _CF_ACCOUNT_RE.match(account_id):
-            return _deploy_via_rest_api(paths, clean_project, account_id, token or "")
-        return {
-            "ok": False,
-            "error": "CLOUDFLARE_ACCOUNT_ID not found for Direct Upload REST API v4.",
-            "command": cmd,
-        }
+        if has_valid_account:
+            return _deploy_via_rest_api(paths, clean_project, account_id, token)
+        err_msg = (
+            "CLOUDFLARE_ACCOUNT_ID not found for Direct Upload REST API v4."
+            if is_termux_env
+            else "wrangler CLI not found and CLOUDFLARE_ACCOUNT_ID not configured for Direct Upload REST API v4."
+        )
+        return {"ok": False, "error": err_msg, "command": cmd}
 
-    env = _build_wrangler_env(token or "")
-
-    with acquire_operation_lock(paths, operation_name="cloudflare_deploy"):
-        try:
-            proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False, timeout=600)
-        except subprocess.TimeoutExpired:
-            LOGGER.warning("Cloudflare Pages deploy timed out after 600s project=%s", project_name.strip())
-            return {"ok": False, "error": "Cloudflare Pages deploy timed out after 600s.", "command": cmd}
-        except OSError as exc:
-            LOGGER.warning(
-                "Cloudflare Pages deploy failed to launch wrangler project=%s: %s",
-                project_name.strip(),
-                exc
-            )
-            return {"ok": False, "error": "Failed to execute wrangler CLI.", "command": cmd}
-        safe_stdout = redact_secret(proc.stdout, token)
-        safe_stderr = redact_secret(proc.stderr, token)
-        if proc.returncode != 0:
-            LOGGER.warning(
-                "Cloudflare Pages deploy failed project=%s rc=%s stderr=%s",
-                project_name.strip(),
-                proc.returncode,
-                safe_stderr[:300],
-            )
-        return {
-            "ok": proc.returncode == 0,
-            "returncode": proc.returncode,
-            "stdout": safe_stdout,
-            "stderr": safe_stderr,
-            "command": cmd,
-        }
+    return _execute_wrangler_deploy(paths, clean_project, token, cmd)

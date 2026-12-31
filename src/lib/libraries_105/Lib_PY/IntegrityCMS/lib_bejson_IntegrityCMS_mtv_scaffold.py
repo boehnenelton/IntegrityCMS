@@ -5,11 +5,16 @@ Module Purpose: Core MTV Scaffolding Engine: materializes Model (105 MFDB manife
                 Template (13 canonical BEHTML 8-lane skeletons with field token binding),
                 and View (standalone zero-dependency build_site.py with polymorphic strategy renderers).
 Version:        101
-Release_Version: 320
+Release_Version: 350
 Date Created:   2026-11-06
 Changelog:      101 (2026-11-12) template names must be bare filenames; emitted build_site.py HTML-escapes tokens and URL-allowlists links
 Author Credit:  Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID:  3ff5a347-6413-403a-9730-252e51a4e6ce
+Library:        lib_bejson_IntegrityCMS_mtv_scaffold.py
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
 """
 
 from __future__ import annotations
@@ -428,28 +433,29 @@ class MTVScaffoldSynthesizer:
 
     def _verify_zero_fluff_gate(self) -> bool:
         """Runs the scaffold fluff linter across all generated files."""
-        try:
-            from scaffold_fluff_linter import audit_template
-        except ImportError:
-            import importlib.util
-            linter_path = os.path.join(CURRENT_MODULE_DIRECTORY, "scaffold_fluff_linter.py")
-            spec = importlib.util.spec_from_file_location("scaffold_fluff_linter", linter_path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            audit_template = mod.audit_template
+        from lib_bejson_IntegrityCMS_mtv_core import load_audit_template
+        audit_template = load_audit_template(CURRENT_MODULE_DIRECTORY)
+        if not self.target_project_directory_path.is_dir():
+            logger.warning("Zero Fluff Gate: FAIL (target directory missing: %s).", self.target_project_directory_path)
+            return False
         violations_count = 0
+        files_checked = 0
         for root_dir, _, file_names in os.walk(str(self.target_project_directory_path)):
             for filename in file_names:
                 file_path = Path(root_dir) / filename
                 if file_path.suffix.lower() in (".html", ".htm", ".json", ".bejson"):
+                    files_checked += 1
                     findings = audit_template(file_path)
                     if findings:
                         violations_count += len(findings)
                         for finding in findings:
                             logger.warning("Fluff violation in %s: %s", file_path.name, finding)
 
+        if files_checked == 0:
+            logger.warning("Zero Fluff Gate: FAIL (0 candidate files linted).")
+            return False
         if violations_count > 0:
             logger.warning("Zero Fluff Gate: %d violations flagged.", violations_count)
             return False
-        logger.info("Zero Fluff Gate: PASS (Zero filler detected).")
+        logger.info("Zero Fluff Gate: PASS (%d files checked, zero filler detected).", files_checked)
         return True

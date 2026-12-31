@@ -714,7 +714,7 @@ def _render_home_article_block(
     title_html = escape_user_text(article_record.get(FIELDS.PAGE_TITLE) or "Untitled Article")
 
     meta_parts: List[str] = []
-    author_uuid = article_record.get(FIELDS.PAGE_AUTHOR_UUID_FK) or ""
+    author_uuid = build_ctx.effective_author_uuid(article_record) or ""
     author_rec = getattr(build_ctx, "authors_by_uuid", {}).get(author_uuid)
     if author_rec and author_rec.get(FIELDS.AUTHOR_DISPLAY_NAME):
         author_slug = build_ctx.author_slug(author_rec[FIELDS.RECORD_UUID])

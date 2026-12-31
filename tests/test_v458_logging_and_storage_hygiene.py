@@ -1,5 +1,5 @@
 """
-V458 / PKG123 Regression Suite:
+V458 / PKG124 Regression Suite:
 Covers Logging & Observability (LOG-01..LOG-06) and File System & Storage Hygiene (FS-01..FS-06).
 """
 
@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_resources
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -38,7 +39,7 @@ class TestV458LoggingAndStorageHygiene(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(prefix="icms_v458_")
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
+        stage_resources(self.project_root, self.tmp_root)
         self.paths = CMSPaths.from_root(self.tmp_root)
         bootstrap_cms(self.paths)
         self.app = create_app(self.paths)
@@ -70,7 +71,7 @@ class TestV458LoggingAndStorageHygiene(unittest.TestCase):
 
     def test_log02_log06_security_rejection_logging_and_cloudflare_redaction(self) -> None:
         self.assertEqual(redact_secret("token=sec123 failed", "sec123"), "token=[REDACTED] failed")
-        with self.assertLogs("src.infra.inf_web_shell", level="WARNING") as captured:
+        with self.assertLogs("src.web.web_admin_shell_renderer", level="WARNING") as captured:
             resp = self.client.post("/publish/theme", data={"active_theme": "light"})
             self.assertEqual(resp.status_code, 403)
         self.assertTrue(any("CSRF rejected" in line for line in captured.output))

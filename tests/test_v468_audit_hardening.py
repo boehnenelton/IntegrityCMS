@@ -21,7 +21,7 @@ from src.domain.dom_security import normalize_base_url
 from src.domain.dom_seo_generator import resolve_public_base_url
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import load_or_create_session_secret
-from src.infra.inf_web_shell import _log_safe, render_admin_shell
+from src.web.web_admin_shell_renderer import _log_safe, render_admin_shell
 from src.services import svc_lifecycle
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_cloudflare import _build_wrangler_env

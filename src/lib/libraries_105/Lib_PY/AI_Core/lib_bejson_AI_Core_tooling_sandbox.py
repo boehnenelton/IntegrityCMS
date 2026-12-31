@@ -7,7 +7,7 @@ Architecture:    BEJSON 105 Multi-AI Gateway (Tier 2: Model Features & Gates).
                  Uses exclusively lib_bejson_AI_Core_core_bridge for all BEJSON I/O (never imports Core directly)
                  and lib_bejson_AI_Core_local_guard for SSRF/secret redaction.
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-08
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
@@ -24,6 +24,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import uuid
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence
@@ -118,11 +120,13 @@ class SandboxGuard:
         max_read_bytes: int = 65_536,
         max_write_bytes: int = 524_288,
         max_total_bytes: int = 50 * 1024 * 1024,
+        max_audit_rows: int = 500,
     ) -> None:
         self.sandbox_root: Path = Path(sandbox_root).resolve()
         self.max_read_bytes: int = int(max_read_bytes)
         self.max_write_bytes: int = int(max_write_bytes)
         self.max_total_bytes: int = int(max_total_bytes)
+        self.max_audit_rows: int = max(1, int(max_audit_rows))
         self.audit_log_path: Path = self.sandbox_root / "audit.105a.bejson"
         self.ensure_layout()
 
@@ -196,6 +200,8 @@ class SandboxGuard:
                         pass
         return total
 
+    _FAIL_CLOSED_ACTIONS = frozenset({"WRITE", "DELETE", "EXEC"})
+
     def record_audit(
         self,
         tool_name: str,
@@ -204,12 +210,20 @@ class SandboxGuard:
         action: str,
         status: str,
         detail: str = "",
+        *,
+        fail_closed: Optional[bool] = None,
     ) -> None:
         """Append an auditable BEJSON 105a record to sandbox/audit.105a.bejson via core_bridge."""
+        strict = str(action).upper() in self._FAIL_CLOSED_ACTIONS if fail_closed is None else bool(fail_closed)
         try:
             with core_lock(self.audit_log_path):
                 if self.audit_log_path.is_file():
                     doc = core_load(self.audit_log_path)
+                    if len(doc.get("Values", [])) >= self.max_audit_rows:
+                        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                        archive_name = f"audit_archive_{stamp}_{uuid.uuid4().hex[:8]}.105a.bejson"
+                        self.audit_log_path.replace(self.sandbox_root / archive_name)
+                        doc = core_new_document("105a", "Sandbox_Audit_Log", SANDBOX_AUDIT_FIELDS)
                 else:
                     doc = core_new_document("105a", "Sandbox_Audit_Log", SANDBOX_AUDIT_FIELDS)
                 core_add_record(doc, {
@@ -223,25 +237,43 @@ class SandboxGuard:
                 })
                 core_save(self.audit_log_path, doc)
         except Exception as exc:
-            _LOGGER.warning("Sandbox audit log append skipped: %s", exc)
+            _LOGGER.error(
+                "Sandbox audit log append failed action=%s tool=%s strict=%s: %s",
+                action,
+                tool_name,
+                strict,
+                exc,
+            )
+            if strict:
+                raise SandboxGuardError(
+                    f"Security audit trail failure ({type(exc).__name__}); sandbox action blocked."
+                ) from exc
 
-    def list_zone_files(self, zone: Optional[str] = None) -> List[Dict[str, Any]]:
+    def list_zone_files(self, zone: Optional[str] = None, *, limit: int = 2000) -> List[Dict[str, Any]]:
         target_zones = [zone] if zone else list(SANDBOX_ZONES)
+        max_items = max(1, int(limit))
         entries: List[Dict[str, Any]] = []
         for zone_name in target_zones:
+            if len(entries) >= max_items:
+                break
             zone_root = self.resolve_zone_root(zone_name)
-            for item in sorted(zone_root.rglob("*")):
-                if item.is_symlink() or not item.is_file():
-                    continue
-                try:
-                    rel_str = item.relative_to(zone_root).as_posix()
-                    entries.append({
-                        "zone": zone_name,
-                        "path": rel_str,
-                        "size_bytes": item.stat().st_size,
-                    })
-                except OSError:
-                    continue
+            for root_dir, dirnames, filenames in os.walk(zone_root, followlinks=False):
+                dirnames[:] = sorted(d for d in dirnames if not (Path(root_dir) / d).is_symlink())
+                for filename in sorted(filenames):
+                    if len(entries) >= max_items:
+                        return entries
+                    item = Path(root_dir) / filename
+                    if item.is_symlink() or not item.is_file():
+                        continue
+                    try:
+                        rel_str = item.relative_to(zone_root).as_posix()
+                        entries.append({
+                            "zone": zone_name,
+                            "path": rel_str,
+                            "size_bytes": item.stat().st_size,
+                        })
+                    except OSError:
+                        continue
         return entries
 
 
@@ -572,11 +604,12 @@ class SandboxToolingSystem(BaseToolingSystem):
         if self.guard.total_used_bytes() + len(encoded) > self.guard.max_total_bytes:
             raise SandboxGuardError("Sandbox aggregate quota exceeded.")
         target = self.guard.resolve_zone_path(zone, rel_path, "write")
+        self.guard.record_audit("sandbox_write", zone, rel_path, "WRITE", "pending", f"{len(encoded)} bytes", fail_closed=True)
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = target.with_name(target.name + ".tmp")
         core_write_text_file(tmp_path, content)
         os.replace(tmp_path, target)
-        self.guard.record_audit("sandbox_write", zone, rel_path, "WRITE", "ok", f"{len(encoded)} bytes")
+        self.guard.record_audit("sandbox_write", zone, rel_path, "WRITE", "ok", f"{len(encoded)} bytes", fail_closed=True)
         return {"ok": True, "zone": zone, "path": rel_path, "bytes_written": len(encoded)}
 
     def _handle_delete(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -584,8 +617,9 @@ class SandboxToolingSystem(BaseToolingSystem):
         target = self.guard.resolve_zone_path("workspace", rel_path, "delete")
         if not target.is_file():
             return {"ok": False, "error": f"File not found: workspace/{rel_path}"}
+        self.guard.record_audit("sandbox_delete", "workspace", rel_path, "DELETE", "pending", "deleting", fail_closed=True)
         target.unlink()
-        self.guard.record_audit("sandbox_delete", "workspace", rel_path, "DELETE", "ok", "deleted")
+        self.guard.record_audit("sandbox_delete", "workspace", rel_path, "DELETE", "ok", "deleted", fail_closed=True)
         return {"ok": True, "deleted": f"workspace/{rel_path}"}
 
     def _handle_search(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -640,6 +674,7 @@ class SandboxToolingSystem(BaseToolingSystem):
         target = self.guard.resolve_zone_path("workspace", rel_path, "read")
         if not target.is_file():
             return {"ok": False, "error": f"Script not found: workspace/{rel_path}"}
+        self.guard.record_audit("sandbox_run_python", "workspace", rel_path, "EXEC", "start", "", fail_closed=True)
         workspace_root = self.guard.resolve_zone_root("workspace")
         sandbox_tmp = Path(tempfile.gettempdir()) / "chat105_sandbox_tmp"
         sandbox_tmp.mkdir(parents=True, exist_ok=True)
@@ -648,26 +683,97 @@ class SandboxToolingSystem(BaseToolingSystem):
             "TMPDIR": str(sandbox_tmp),
             "PYTHONUTF8": "1",
         }
+        max_stdout_bytes = 256 * 1024
+        max_stderr_bytes = 128 * 1024
+        preexec = self._build_posix_limits()
+        proc = subprocess.Popen(
+            [sys.executable, "-I", str(target)],
+            cwd=str(workspace_root),
+            env=isolated_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            preexec_fn=preexec,
+        )
+        overflow_flag = threading.Event()
+        stdout_buf = bytearray()
+        stderr_buf = bytearray()
+
+        def _drain(stream, buf: bytearray, limit: int) -> None:
+            try:
+                while True:
+                    chunk = stream.read(4096)
+                    if not chunk:
+                        break
+                    if len(buf) + len(chunk) > limit:
+                        remaining = max(0, limit - len(buf))
+                        if remaining:
+                            buf.extend(chunk[:remaining])
+                        overflow_flag.set()
+                        try:
+                            proc.kill()
+                        except OSError:
+                            pass
+                        break
+                    buf.extend(chunk)
+            finally:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+        t_out = threading.Thread(target=_drain, args=(proc.stdout, stdout_buf, max_stdout_bytes), daemon=True)
+        t_err = threading.Thread(target=_drain, args=(proc.stderr, stderr_buf, max_stderr_bytes), daemon=True)
+        t_out.start()
+        t_err.start()
         try:
-            completed = subprocess.run(
-                [sys.executable, "-I", str(target)],
-                cwd=str(workspace_root),
-                env=isolated_env,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            self.guard.record_audit("sandbox_run_python", "workspace", rel_path, "EXEC", f"rc={completed.returncode}", "")
-            return {
-                "ok": completed.returncode == 0,
-                "returncode": completed.returncode,
-                "stdout": redact_secrets(completed.stdout, 8000),
-                "stderr": redact_secrets(completed.stderr, 4000),
-            }
+            proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+            t_out.join(timeout=2)
+            t_err.join(timeout=2)
             self.guard.record_audit("sandbox_run_python", "workspace", rel_path, "EXEC", "timeout", "10s ceiling")
             return {"ok": False, "error": "Execution timed out after 10 seconds."}
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        stdout_text = stdout_buf.decode("utf-8", errors="replace")
+        stderr_text = stderr_buf.decode("utf-8", errors="replace")
+        if overflow_flag.is_set():
+            self.guard.record_audit("sandbox_run_python", "workspace", rel_path, "EXEC", "output_cap", "exceeded output cap")
+            return {
+                "ok": False,
+                "error": "Execution terminated: output exceeded sandbox capture limit.",
+                "stdout": redact_secrets(stdout_text, 8000),
+                "stderr": redact_secrets(stderr_text, 4000),
+            }
+        self.guard.record_audit("sandbox_run_python", "workspace", rel_path, "EXEC", f"rc={proc.returncode}", "")
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": redact_secrets(stdout_text, 8000),
+            "stderr": redact_secrets(stderr_text, 4000),
+        }
+
+    @staticmethod
+    def _build_posix_limits():
+        """Build optional POSIX preexec_fn applying CPU and file-size limits."""
+        try:
+            import resource as _res
+        except ImportError:
+            return None
+
+        def _apply_limits() -> None:
+            for lim, val in (
+                (getattr(_res, "RLIMIT_FSIZE", None), 16 * 1024 * 1024),
+                (getattr(_res, "RLIMIT_CPU", None), 12),
+            ):
+                if lim is not None:
+                    try:
+                        _res.setrlimit(lim, (val, val))
+                    except (ValueError, OSError):
+                        pass
+
+        return _apply_limits
 
 
 # ─── ContextAndMetaToolingSystem (BaseToolingSystem) ──────────────────────────

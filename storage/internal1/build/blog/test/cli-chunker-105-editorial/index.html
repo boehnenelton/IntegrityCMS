@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Inside CLI_Chunker_105 | IntegrityCMS</title>
-  <meta name="description" content="Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Loaded Chamber TUI, and loopback Flask workstation.">
+  <meta name="description" content="Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Interactive Session TUI, and loopback Flask workstation.">
   <link rel="stylesheet" href="../../../style.css">
   <script defer src="../../../becss-site.js"></script>
   <link rel="alternate" type="application/rss+xml" title="IntegrityCMS RSS" href="../../../feed.xml">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Inside CLI_Chunker_105">
-  <meta property="og:description" content="Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Loaded Chamber TUI, and loopback Flask workstation.">
+  <meta property="og:description" content="Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Interactive Session TUI, and loopback Flask workstation.">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -70,7 +70,7 @@
 <h2 id="plain-language-summary">Plain-Language Summary</h2>
 <p><code>CLI_Chunker_105</code> packs entire project directories into single, verifiable BEJSON 105a text archives and rebuilds them cleanly on disk or as ZIP bundles.
 Instead of opaque binary tarballs, every file is stored as a typed row with a SHA-256 checksum, a UUIDv4 <code>record_uuid</code>, optional Base64 binary encoding, and path-traversal protection during extraction.
-The repository ships three complementary entrypoints: a core CLI (<code>CLI_Chunker.py</code>), a batch-oriented Loaded Chamber TUI (<code>Chunk_Helper.py</code>), and a loopback-only Flask workstation (<code>CLI_Chunker_Flask.py</code>).</p>
+The repository ships three complementary entrypoints: a core CLI (<code>CLI_Chunker.py</code>), a batch-oriented Interactive Session TUI (<code>Chunk_Helper.py</code>), and a loopback-only Flask workstation (<code>CLI_Chunker_Flask.py</code>).</p>
 <hr>
 <h2 id="table-of-contents">Table of Contents</h2>
 <ul>
@@ -78,7 +78,7 @@ The repository ships three complementary entrypoints: a core CLI (<code>CLI_Chun
 <li><a href="#2-bundled-libraries_105-core-stack-lib">2. Bundled <code>libraries_105</code> Core Stack (<code>lib/</code>)</a></li>
 <li><a href="#3-bejson-105a-archive-format--integrity-controls">3. BEJSON 105a Archive Format &amp; Integrity Controls</a></li>
 <li><a href="#4-core-cli-operations-cli_chunkerpy">4. Core CLI Operations (<code>CLI_Chunker.py</code>)</a></li>
-<li><a href="#5-loaded-chamber-tui--queue-workflows-chunk_helperpy">5. Loaded Chamber TUI &amp; Queue Workflows (<code>Chunk_Helper.py</code>)</a></li>
+<li><a href="#5-loaded-chamber-tui--queue-workflows-chunk_helperpy">5. Interactive Session TUI &amp; Queue Workflows (<code>Chunk_Helper.py</code>)</a></li>
 <li><a href="#6-loopback-flask-workstation-cli_chunker_flaskpy">6. Loopback Flask Workstation (<code>CLI_Chunker_Flask.py</code>)</a></li>
 <li><a href="#7-persistent-data-stores-data">7. Persistent Data Stores (<code>data/</code>)</a></li>
 <li><a href="#8-environment-discovery--terminal-ergonomics">8. Environment Discovery &amp; Terminal Ergonomics</a></li>
@@ -90,7 +90,7 @@ The repository ships three complementary entrypoints: a core CLI (<code>CLI_Chun
 <ul>
 <li><strong><code>CLI_Chunker.py</code> (1,754 non-empty lines):</strong> Primary chunking, unchunking, registry, history, and self-test engine.
   It embeds canonical BEJSON 105 Core, Validator, Chunking, Env, Path Guard, and Upgrade logic directly in a standalone build while also shipping full <code>lib/</code> Core modules.</li>
-<li><strong><code>Chunk_Helper.py</code> (871 non-empty lines):</strong> A 57-column Loaded Chamber TUI and batch CLI wrapper that delegates every archive operation to <code>CLI_Chunker.py</code> via <code>invoke_actual_chunker</code>.
+<li><strong><code>Chunk_Helper.py</code> (871 non-empty lines):</strong> A 57-column Interactive Session TUI and batch CLI wrapper that delegates every archive operation to <code>CLI_Chunker.py</code> via <code>invoke_actual_chunker</code>.
   It adds <code>./dropzone/</code> intake, <code>./staged/</code> multi-folder staging, and a persistent BEJSON 105a chunk queue.</li>
 <li><strong><code>CLI_Chunker_Flask.py</code> (1,122 non-empty lines):</strong> A single-file local web server bound to <code>127.0.0.1:5051</code> that wraps <code>CLI_Chunker.py</code> with a five-tab responsive Tri-Color interface and zero external frontend build toolchain.</li>
 </ul>
@@ -179,10 +179,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 CLI_Chunker.py --list-projects
 PYTHONDONTWRITEBYTECODE=1 python3 CLI_Chunker.py --self-test
 </code></pre>
 <hr>
-<h2 id="5-loaded-chamber-tui--queue-workflows-chunk_helperpy">5. Loaded Chamber TUI &amp; Queue Workflows (<code>Chunk_Helper.py</code>)</h2>
+<h2 id="5-loaded-chamber-tui--queue-workflows-chunk_helperpy">5. Interactive Session TUI &amp; Queue Workflows (<code>Chunk_Helper.py</code>)</h2>
 <p>Introduced in <code>PKG102</code> and expanded through <code>PKG104</code>, <code>Chunk_Helper.py</code> adds a repeatable batch workstation formatted for narrow mobile terminals (57-column clamped output via <code>clamp_text</code>, <code>emit_line</code>, and <code>render_chamber_header</code>, with clean terminal restoration via <code>restore_terminal_state</code>).</p>
 <ul>
-<li><strong>Loaded Chamber State (<code>run_loaded_chamber_loop</code>):</strong> <code>ensure_helper_directories</code>, <code>build_default_chamber_doc</code>, <code>load_chamber_state</code>, <code>save_chamber_state_doc</code>, and <code>update_chamber_state</code> persist the active target directory or archive in <code>data/chunk_helper_state.105a.bejson</code>.
+<li><strong>Interactive Session State (<code>run_loaded_chamber_loop</code>):</strong> <code>ensure_helper_directories</code>, <code>build_default_chamber_doc</code>, <code>load_chamber_state</code>, <code>save_chamber_state_doc</code>, and <code>update_chamber_state</code> persist the active target directory or archive in <code>data/chunk_helper_state.105a.bejson</code>.
   Operators can load and execute targets from the CLI via <code>--chamber</code>, <code>--target</code>, and <code>--chunk-loaded</code>, or interactively through <code>submenu_select_target</code> and <code>submenu_actions</code>.</li>
 <li><strong>Dropzone Intake (<code>PKG102</code>):</strong> Dropping folders or <code>.bejson.txt</code> archives into <code>./dropzone/</code> lets <code>scan_dropzone_entries</code> and <code>process_all_dropzone_items</code> (<code>--dropzone</code>, <code>--process-dropzone</code>, <code>submenu_dropzone</code>) classify each item with <code>classify_target_path</code> and run <code>run_chunk_for_chamber</code> or <code>run_unchunk_for_chamber</code>.</li>
 <li><strong>Multi-Folder Stage-Chunk-Clean (<code>PKG103</code>):</strong> <code>run_multi_folder_stage_chunk</code> (<code>--stage-chunk</code>, <code>--stage-name</code>, <code>--clean-staged</code>, <code>submenu_multi_stage</code>) copies multiple directories into <code>./staged/</code>, chunks the unified bundle in one pass, and cleans up temporary copies via <code>cleanup_staged_directory</code>.</li>
@@ -266,7 +266,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <ul>
 <li><strong><code>data/project_registry.105a.bejson</code>:</strong> Tracks registered project roots, timestamps (<code>get_timestamp</code> / <code>bejson_utility_get_timestamp</code>), and archive metadata for indexed re-chunking.</li>
 <li><strong><code>data/chunk_history.105a.bejson</code>:</strong> Logs every chunk and unchunk execution so operators can re-run or audit prior archives by numeric index.</li>
-<li><strong><code>data/chunk_helper_state.105a.bejson</code>:</strong> Persists the Loaded Chamber's active target path and classification across TUI restarts.</li>
+<li><strong><code>data/chunk_helper_state.105a.bejson</code>:</strong> Persists the Interactive Session's active target path and classification across TUI restarts.</li>
 <li><strong><code>data/chunk_helper_list.105a.bejson</code>:</strong> Stores the ordered persistent directory queue for repeatable one-by-one batch archiving.</li>
 </ul>
 <hr>
@@ -275,9 +275,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <ul>
 <li><strong>Dynamic Environment &amp; Root Discovery:</strong> <code>source_env</code> loads optional runtime environment definitions, while <code>get_storage_roots</code> resolves accessible repository roots dynamically across <code>/storage/emulated/0/</code> and standard <code>$HOME</code> directories.</li>
 <li><strong>Structured CLI Output:</strong> <code>cli_emit_line</code> in <code>CLI_Chunker.py</code> and <code>emit_line</code> + <code>clamp_text</code> in <code>Chunk_Helper.py</code> constrain terminal output cleanly so tables, prompts, and menus never wrap awkwardly on narrow mobile viewports.</li>
-<li><strong>Color &amp; Terminal Safety:</strong> <code>resolve_red_accent</code> respects terminal capabilities for Tri-Color CLI accents, <code>pause_after_chunker</code> holds command results for operator inspection inside the Loaded Chamber TUI, and <code>restore_terminal_state</code> resets ANSI/terminal state cleanly on exit.</li>
+<li><strong>Color &amp; Terminal Safety:</strong> <code>resolve_red_accent</code> respects terminal capabilities for Tri-Color CLI accents, <code>pause_after_chunker</code> holds command results for operator inspection inside the Interactive Session TUI, and <code>restore_terminal_state</code> resets ANSI/terminal state cleanly on exit.</li>
 <li><strong>Document Minting &amp; Registry Sync:</strong> <code>create_empty_105a_document</code> initializes valid BEJSON 105a envelopes with freshly minted <code>field_uuid</code> entries whenever a state or registry file does not yet exist, and <code>fetch_registered_projects</code> synchronizes tracked repositories between <code>CLI_Chunker.py</code> and <code>Chunk_Helper.py</code>.</li>
-<li><strong>Argument Parsing &amp; Entrypoint Parity:</strong> <code>parse_cli_args</code> in <code>Chunk_Helper.py</code> exposes stateless CLI flags for every TUI action so operators can prototype interactively in the Loaded Chamber and then automate the exact same workflow in cron jobs or shell scripts.</li>
+<li><strong>Argument Parsing &amp; Entrypoint Parity:</strong> <code>parse_cli_args</code> in <code>Chunk_Helper.py</code> exposes stateless CLI flags for every TUI action so operators can prototype interactively in the Interactive Session and then automate the exact same workflow in cron jobs or shell scripts.</li>
 </ul>
 <h3 id="quick-troubleshooting-matrix">Quick Troubleshooting Matrix</h3>
 <table>
@@ -325,7 +325,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <li><strong>Loopback-Only Security Boundary:</strong> Binding <code>CLI_Chunker_Flask.py</code> to <code>127.0.0.1:5051</code> and scoping <code>/api/browse</code> to <code>load_browse_roots</code> prevents LAN exposure while keeping local directory selection fast.</li>
 <li><strong>Verified Release Timeline (<code>bejson_project.json</code>):</strong></li>
 <li><code>2026-11-28</code> <code>v3.0.0</code> (<code>PKG101</code>) - Reconstructed <code>CLI_Chunker.py</code> on BEJSON 105 Integrity Era (<code>105a</code>/<code>105db</code>, <code>Records_Type: ["105_Chunk"]</code>, UUIDv4 <code>field_uuid</code>/<code>record_uuid</code>, SHA-256 hashes, loopback Flask UI).</li>
-<li><code>2026-12-15</code> <code>v3.0.0</code> (<code>PKG102</code>) - Added <code>Chunk_Helper.py</code> with 57-column Loaded Chamber TUI, <code>./dropzone/</code> intake, and BEJSON 105a chamber state persistence.</li>
+<li><code>2026-12-15</code> <code>v3.0.0</code> (<code>PKG102</code>) - Added <code>Chunk_Helper.py</code> with 57-column Interactive Session TUI, <code>./dropzone/</code> intake, and BEJSON 105a chamber state persistence.</li>
 <li><code>2026-12-15</code> <code>v3.0.0</code> (<code>PKG103</code>) - Added multi-folder <code>stage -&gt; chunk -&gt; clean</code> workflow (<code>./staged/</code>) to <code>Chunk_Helper.py</code>.</li>
 <li><code>2026-12-15</code> <code>v3.0.0</code> (<code>PKG104</code>) - Added BEJSON 105a persistent chunk queue (<code>data/chunk_helper_list.105a.bejson</code>) with add/remove/list/run-1-by-1 CLI and TUI support.</li>
 </ul>

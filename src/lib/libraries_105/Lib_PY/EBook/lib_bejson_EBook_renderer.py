@@ -4,11 +4,11 @@ Family:          EBook
 Module Purpose:  Modern semantic HTML5 and BECSS Tri-Color layout renderer for EBook library family (strictly no html3).
 Architecture:    BEJSON 104 Presentation Layer enforcing WCAG AAA Tri-Color contrast, responsive typography, and subpage routing.
 Version:         2.1.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-06
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
-RELATIONAL_ID:   6b81b2d3-4e7a-4c1b-c80f-5a2b3c4d5e79
+RELATIONAL_ID:   c057cba5-159b-4917-b57d-771231b5c853
 License:         PolyForm-Noncommercial-1.0.0
 """
 

@@ -9,7 +9,15 @@ RELATIONAL_ID : 7de0ef3b-4bff-4754-a448-dc53ad59780a
 json (a JSON array) and ndjson stream row by row; markdown and html hold the (filtered) rows in memory
 because they print a count and may sort. Every value is escaped for the target format; the html file is
 self-contained, has no script, and carries a Content-Security-Policy meta that forbids everything but inline CSS.
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Standards_export.py
+Family:         Standards
+Module Purpose: lib_bejson_Standards_export module in Standards family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  6f125167-494c-439c-a6e5-ca5887c44767
 """
 from __future__ import annotations
 

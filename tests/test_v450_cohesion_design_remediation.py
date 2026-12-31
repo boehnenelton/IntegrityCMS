@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 from src.domain.dom_theme_engine import compose_theme_css
@@ -101,9 +102,7 @@ class TestV450CohesionDesignRemediation(unittest.TestCase):
     def test_master_index_renders_semantic_h1_heading(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_root = Path(tmpdir)
-            shutil.copytree(self.project_root / "resources", tmp_root / "resources")
-            paths = CMSPaths.from_root(tmp_root)
-            bootstrap_cms(paths)
+            paths = stage_bootstrapped_cms_slot(self.project_root, tmp_root)
             result = StaticSiteBuilder(paths).build(clean=True)
             self.assertTrue(result["ok"], msg=str(result.get("log")))
             index_html = (paths.builds_dir / "index.html").read_text(encoding="utf-8")

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests._test_helpers import stage_resources
 from pathlib import Path
 from PIL import Image
 
@@ -39,7 +40,7 @@ PNG_1X1 = _valid_png_bytes()
 
 def _make_isolated_root() -> Path:
     tmp_root = Path(tempfile.mkdtemp(prefix="icms_v524_"))
-    shutil.copytree(REPO_ROOT / "resources", tmp_root / "resources")
+    stage_resources(REPO_ROOT, tmp_root)
     return tmp_root
 
 

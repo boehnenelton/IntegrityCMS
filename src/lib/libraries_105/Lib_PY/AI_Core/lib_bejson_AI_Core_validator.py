@@ -14,7 +14,7 @@ Pragma:          A line (or the line above it) containing "# ai-core: allow <rul
                  rule for that line. A reason is mandatory; a bare pragma is ignored.
 Architecture:    CLI: --family-dir DIR [--family AI_Core|AI_Extensions] [--write-freeze FILE | --verify-freeze FILE]
 Version:         2.1.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-17
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
@@ -249,39 +249,40 @@ def validate_or_raise(directory: Path | str | None = None, family: str = "AI_Cor
 
 # -- freeze manifest ----------------------------------------------------------
 
-def _frozen_files(directory: Path) -> List[Path]:
-    return [p for p in _family_files(directory, "AI_Core") if p.name.startswith("lib_bejson_AI_Core_") or p.name == "__init__.py"]
+def _frozen_files(directory: Path, family: str = "AI_Core") -> List[Path]:
+    prefix = f"lib_bejson_{family}_"
+    return [p for p in _family_files(directory, family) if p.name.startswith(prefix) or p.name == "__init__.py"]
 
 
-def freeze_manifest_build(directory: Path | str | None = None) -> Dict[str, object]:
-    """105a manifest of SHA-256 digests for every AI_Core module (tests, docs and config are not pinned)."""
+def freeze_manifest_build(directory: Path | str | None = None, family: str = "AI_Core") -> Dict[str, object]:
+    """105a manifest of SHA-256 digests for every module in `family` (tests, docs and config are not pinned)."""
     base = Path(directory) if directory else Path(__file__).resolve().parent
     doc = core_new_document("105a", FREEZE_RECORDS_TYPE,
                             [("file", "string"), ("sha256", "string"), ("bytes", "integer")],
                             Freeze_Id=str(uuid.uuid4()))
-    for path in _frozen_files(base):
+    for path in _frozen_files(base, family=family):
         data = path.read_bytes()
         core_add_record(doc, {"file": path.relative_to(base).as_posix(), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
     return doc
 
 
-def freeze_manifest_write(manifest_path: Path | str, directory: Path | str | None = None) -> None:
-    core_save(manifest_path, freeze_manifest_build(directory))
+def freeze_manifest_write(manifest_path: Path | str, directory: Path | str | None = None, family: str = "AI_Core") -> None:
+    core_save(manifest_path, freeze_manifest_build(directory, family=family))
 
 
-def freeze_manifest_verify(manifest_path: Path | str, directory: Path | str | None = None) -> List[str]:
+def freeze_manifest_verify(manifest_path: Path | str, directory: Path | str | None = None, family: str = "AI_Core") -> List[str]:
     """Differences between the pinned manifest and the files on disk ([] = identical)."""
     base = Path(directory) if directory else Path(__file__).resolve().parent
     pinned = {row["file"]: row["sha256"] for row in core_rows_as_dicts(core_load(manifest_path))}
-    actual = {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in _frozen_files(base)}
+    actual = {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in _frozen_files(base, family=family)}
     problems = [f"changed: {n}" for n in sorted(pinned) if n in actual and actual[n] != pinned[n]]
     problems += [f"missing: {n}" for n in sorted(set(pinned) - set(actual))]
     problems += [f"unpinned: {n}" for n in sorted(set(actual) - set(pinned))]
     return problems
 
 
-def freeze_manifest_verify_or_raise(manifest_path: Path | str, directory: Path | str | None = None) -> None:
-    problems = freeze_manifest_verify(manifest_path, directory)
+def freeze_manifest_verify_or_raise(manifest_path: Path | str, directory: Path | str | None = None, family: str = "AI_Core") -> None:
+    problems = freeze_manifest_verify(manifest_path, directory, family=family)
     if problems:
         raise AIException(ERR_AI_FREEZE_MANIFEST_MISMATCH, "; ".join(problems))
 

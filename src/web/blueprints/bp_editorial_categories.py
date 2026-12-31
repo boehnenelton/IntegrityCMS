@@ -18,10 +18,10 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from flask import Blueprint, current_app, jsonify, request
 
 from src.domain.dom_security import safe_int, sanitize_slug
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import DEFAULT_EDITORIAL_CATEGORY_SLUG, EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
-from src.web.ui_components import redirect_with_flash, render_inline_post_button
+from src.web.ui_components import redirect_with_flash, render_section_subnav, render_inline_post_button
 from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
@@ -247,6 +247,21 @@ def _is_editorial_category(record: Optional[Dict[str, Any]]) -> bool:
     return arch_id == "editorial"
 
 
+
+def _render_editorial_cat_subnav() -> str:
+    """Render the shared Editorial top sub-tab switcher with Categories active."""
+    return render_section_subnav(
+        [
+            ("posts", "/editorial", "Posts & Pages"),
+            ("new", "/editorial/new", "New Post"),
+            ("categories", "/editorial/categories", "Categories"),
+            ("import", "/editorial/import-html", "Batch HTML Import"),
+        ],
+        active_key="categories",
+        aria_label="Editorial Sections",
+    )
+
+
 @bp_editorial_categories.route("/editorial/categories", methods=["GET", "POST"])
 def editorial_categories() -> Any:
     """Handle GET/POST /editorial/categories (editorial categories)."""
@@ -297,7 +312,7 @@ def editorial_categories() -> Any:
     )
     return render_admin_shell(
         "Categories",
-        create_form_html + list_card_html,
+        _render_editorial_cat_subnav() + create_form_html + list_card_html,
         get_dashboard_summary(paths),
         breadcrumb="Dashboard / Editorial / Categories",
         flash_msg=request.args.get("msg", ""),
@@ -377,7 +392,7 @@ def editorial_categories_edit(record_uuid: str) -> Any:
     )
     return render_admin_shell(
         "Edit Category",
-        form_html,
+        _render_editorial_cat_subnav() + form_html,
         get_dashboard_summary(paths),
         breadcrumb="Dashboard / Editorial / Categories / Edit",
         flash_msg=request.args.get("msg", ""),

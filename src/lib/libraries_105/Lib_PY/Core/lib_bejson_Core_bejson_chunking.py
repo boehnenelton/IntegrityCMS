@@ -19,12 +19,12 @@ Description:     Standardized BEJSON project chunking engine. Ported 1:1 from
                  132 packages, mirroring MFDBArchive (131) with unchunk/
                  rechunk replacing unzip/rezip. Session_Is_Mounted and
                  Mount_Path document headers are now live mount-state markers.
-Version:         1.9.1
-Release_Version: 320
-Library_Version: 228
-Date:            2026-10-06
-RELATIONAL_ID:   737857f8-b84a-4e67-85db-8ecf3e5f7643
-Release_Version: 320
+Version:         1.9.2
+Release_Version: 350
+Library_Version: 229
+Date:            2026-12-31
+RELATIONAL_ID:   561541be-eb77-4432-bc3d-d3f5b846cca1
+Release_Version: 350
 
 CHANGE (2026-10-06): Consolidation re-merge -- the V6-PKG101 silent-exception
 logging fix (3 sites: scan skip, sticky-manifest fast path, lock-release
@@ -102,6 +102,10 @@ and base64-decoded back to real bytes on unchunk. Is_Binary is unchanged as
 a schema field — it now doubles as the per-row decode-path label (base64
 vs. plain UTF-8 text) rather than a "was dropped" marker. See
 /docs/FEATURE_base64_binary_preservation.md.
+Module Purpose: Standardized BEJSON project chunking engine. Ported 1:1 from
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
 """
 
 import base64
@@ -309,16 +313,25 @@ def bejson_core_chunking_unchunk_chunked_105a(doc: Dict[str, Any], output_dir: s
     files actually written.
     """
     off = 1 if doc.get("Format_Version") in ("105", "105a") else 0
-    fm = {f["name"]: i + off for i, f in enumerate(doc.get("Fields", CHUNKED_105A_FIELDS))}
+    fields = doc.get("Fields", CHUNKED_105A_FIELDS)
+    expected_width = len(fields) + off
+    fm = {f["name"]: i + off for i, f in enumerate(fields)}
     out_root = Path(output_dir).resolve()
     count = 0
 
     for row in doc.get("Values", []):
+        if not isinstance(row, list) or len(row) != expected_width:
+            raise ValueError(
+                f"Chunk row width mismatch: expected {expected_width}, "
+                f"got {len(row) if isinstance(row, list) else type(row).__name__}"
+            )
         rel_path = row[fm["Relative_Path"]]
         is_binary = row[fm["Is_Binary"]]
         content = row[fm["File_Content"]]
         if not rel_path or content is None:
             continue
+        if not isinstance(rel_path, str) or os.path.isabs(rel_path):
+            raise ValueError(f"Path traversal detected: invalid Relative_Path {rel_path!r}")
         target_file = Path(bejson_safe_join(str(out_root), rel_path))
         target_file.parent.mkdir(parents=True, exist_ok=True)
         if is_binary:
@@ -567,11 +580,18 @@ class MFDB140Archive:
                 doc = json.load(f)
 
             off = 1 if doc.get("Format_Version") in ("105", "105a") else 0
+            fields = doc.get("Fields", CHUNKED_105A_FIELDS)
+            expected_width = len(fields) + off
             fm = {field["name"]: i + off
-                  for i, field in enumerate(doc.get("Fields", CHUNKED_105A_FIELDS))}
+                  for i, field in enumerate(fields)}
             target_rel = Path(relative_path)
 
             for row in doc.get("Values", []):
+                if not isinstance(row, list) or len(row) != expected_width:
+                    raise ValueError(
+                        f"Chunk row width mismatch: expected {expected_width}, "
+                        f"got {len(row) if isinstance(row, list) else type(row).__name__}"
+                    )
                 row_rel = Path(row[fm["Relative_Path"]])
                 if row_rel == target_rel:
                     target_file = Path(bejson_safe_join(str(mount_p), str(row_rel)))
@@ -708,6 +728,8 @@ def bejson_core_chunking_unchunk_mfdb140_package(doc: Dict[str, Any], output_dir
     binary assets left inside the MFDB directory -- which now round-trip too.)
     """
     validation = bejson_core_chunking_validate_mfdb140_package(doc)
+    if not validation.get("valid"):
+        return 0, validation
     count = bejson_core_chunking_unchunk_chunked_105a(doc, output_dir)
 
     out_root = Path(output_dir).resolve()
@@ -782,11 +804,12 @@ _mfdb_field_map_cache: Dict[Tuple[str, ...], Dict[str, int]] = {}
 def bejson_core_chunking_mfdb_get_field_map(doc: Dict[str, Any]) -> Dict[str, int]:
     """Field Map Indexing, cached per distinct Fields signature -- authoritative
     over positional hard-coding, per standing convention."""
+    off = 1 if doc.get("Format_Version") in ("105", "105a") else 0
     fields = doc.get("Fields", [])
-    key = tuple(f["name"] for f in fields)
+    key = (str(off),) + tuple(f["name"] for f in fields)
     fmap = _mfdb_field_map_cache.get(key)
     if fmap is None:
-        fmap = {f["name"]: i for i, f in enumerate(fields)}
+        fmap = {f["name"]: i + off for i, f in enumerate(fields)}
         _mfdb_field_map_cache[key] = fmap
     return fmap
 
@@ -866,7 +889,7 @@ def bejson_core_chunking_mfdb_unchunk(doc: Dict[str, Any], output_dir: str,
         if row is None:
             return {"ok": False, "message": f"Version '{version}' not found in manifest.",
                     "schema": schema, "warning": warning}
-        entity_path = manifest_dir / row[fm["file_path"]]
+        entity_path = Path(bejson_safe_join(str(manifest_dir), row[fm["file_path"]]))
         if not entity_path.exists():
             return {"ok": False, "message": f"Entity file missing: {entity_path}",
                     "schema": schema, "warning": warning}

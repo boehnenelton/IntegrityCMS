@@ -113,6 +113,7 @@
     initDocSourceToggle();
     initServerFilePicker();
     initQuickTaxonomyModals();
+    initDebugAgentsModal();
   }
 
   function initDocSourceToggle() {
@@ -970,6 +971,118 @@
         modalEl.hidden = false;
         fetchRecords();
       });
+    });
+  }
+
+
+  function initDebugAgentsModal() {
+    var openBtn = document.getElementById("icms-agents-open-btn");
+    var modalEl = document.getElementById("icms-agents-modal");
+    var formEl = document.getElementById("icms-agents-form");
+    var textareaEl = document.getElementById("icms-agents-textarea");
+    var statusEl = document.getElementById("icms-agents-status");
+    var metaEl = document.getElementById("icms-agents-meta");
+    var saveBtn = document.getElementById("icms-agents-save-btn");
+    if (!openBtn || !modalEl || !formEl || !textareaEl) {
+      return;
+    }
+
+    function setStatus(message, isError) {
+      if (!statusEl) {
+        return;
+      }
+      statusEl.textContent = message || "";
+      statusEl.hidden = !message;
+      statusEl.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function closeModal() {
+      modalEl.hidden = true;
+      openBtn.focus();
+    }
+
+    function loadAgentsFile() {
+      setStatus("Loading AGENTS.md...", false);
+      if (saveBtn) {
+        saveBtn.disabled = true;
+      }
+      window.fetch("/build-config/debug/agents-md", {
+        headers: { Accept: "application/json" }
+      })
+        .then(function (resp) { return resp.json(); })
+        .then(function (payload) {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+          }
+          if (!payload || !payload.ok) {
+            setStatus((payload && payload.error) || "Failed to load AGENTS.md.", true);
+            return;
+          }
+          textareaEl.value = payload.content || "";
+          if (metaEl) {
+            metaEl.textContent = "AGENTS.md (" + (payload.bytes || 0) + " bytes)";
+          }
+          setStatus("", false);
+          textareaEl.focus();
+        })
+        .catch(function () {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+          }
+          setStatus("Network error while loading AGENTS.md.", true);
+        });
+    }
+
+    openBtn.addEventListener("click", function () {
+      modalEl.hidden = false;
+      loadAgentsFile();
+    });
+
+    var closeBtns = modalEl.querySelectorAll('[data-icms-agents-close="1"]');
+    for (var idx = 0; idx < closeBtns.length; idx += 1) {
+      closeBtns[idx].addEventListener("click", closeModal);
+    }
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !modalEl.hidden) {
+        closeModal();
+      }
+    });
+
+    formEl.addEventListener("submit", function (submitEvent) {
+      submitEvent.preventDefault();
+      var csrfInput = formEl.querySelector('input[name="_csrf_token"]');
+      var csrfToken = csrfInput ? csrfInput.value : "";
+      var formData = new window.FormData(formEl);
+      if (saveBtn) {
+        saveBtn.disabled = true;
+      }
+      setStatus("Saving AGENTS.md...", false);
+      window.fetch("/build-config/debug/agents-md", {
+        method: "POST",
+        headers: csrfToken ? { "X-CSRF-Token": csrfToken, Accept: "application/json" } : { Accept: "application/json" },
+        body: formData
+      })
+        .then(function (resp) { return resp.json(); })
+        .then(function (payload) {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+          }
+          if (!payload || !payload.ok) {
+            setStatus((payload && payload.error) || "Save failed.", true);
+            return;
+          }
+          if (metaEl) {
+            metaEl.textContent = "AGENTS.md (" + (payload.bytes || 0) + " bytes)";
+          }
+          setStatus("Saved root AGENTS.md (" + (payload.bytes || 0) + " bytes).", false);
+        })
+        .catch(function () {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+          }
+          setStatus("Network error while saving AGENTS.md.", true);
+        });
     });
   }
 

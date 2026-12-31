@@ -11,7 +11,7 @@ import json
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.domain.dom_card_renderer import render_feed_card
-from src.infra.inf_time import effective_page_timestamp, pacific_sort_key
+from src.infra.inf_time import effective_page_timestamp, format_pacific_date, pacific_sort_key
 from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_url
 from src.domain.dom_gallery import (
     GALLERY_GRID_PAGE_SIZE,
@@ -70,7 +70,7 @@ def build_category_page_cards(
                 featured_asset_filename=build_ctx.asset_filename(page_record.get(FIELDS.PAGE_FEATURED_ASSET_FK)),
                 theme_name=active_theme,
                 rel_prefix=rel_prefix,
-                author_name=build_ctx.author_name(page_record.get(FIELDS.PAGE_AUTHOR_UUID_FK)),
+                author_name=build_ctx.author_name(build_ctx.effective_author_uuid(page_record)),
                 timestamp_iso=effective_page_timestamp(page_record),
             )
         )
@@ -355,15 +355,59 @@ def render_author_links(links_json: str) -> str:
     return "".join(pills)
 
 
+def _render_author_bulletin_entry(
+    page_record: Dict[str, Any],
+    build_ctx: BuildContext,
+) -> str:
+    """Render one linked post row for an author profile bulletin feed."""
+    page_type = (page_record.get(FIELDS.PAGE_TYPE) or "blog").strip().lower()
+    prefix_dir = "page" if page_type == "page" else "blog"
+    cat_slug = build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+    cat_name = build_ctx.category_name(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+    post_slug = sanitize_slug(
+        page_record.get(FIELDS.PAGE_SLUG),
+        fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID]),
+    )
+    href = f"../../{prefix_dir}/{cat_slug}/{post_slug}/index.html"
+    title_text = escape_user_text(page_record.get(FIELDS.PAGE_TITLE) or "Untitled Post")
+    excerpt_raw = str(page_record.get(FIELDS.PAGE_EXCERPT) or "").strip()
+    excerpt_html = (
+        f'<p class="becss-author-entry__excerpt">{escape_user_text(excerpt_raw)}</p>'
+        if excerpt_raw
+        else ""
+    )
+    ts_raw = effective_page_timestamp(page_record)
+    display_date = format_pacific_date(ts_raw)[0] if ts_raw else ""
+    date_attr = escape_user_text(display_date, quote=True)
+    date_html = (
+        f'<time class="becss-author-entry__date" datetime="{date_attr}">{date_attr}</time>'
+        if display_date
+        else ""
+    )
+    badge_label = "Page" if page_type == "page" else "Editorial"
+    return (
+        f'<article class="becss-author-entry" data-timestamp="{escape_user_text(str(ts_raw or ""), quote=True)}" '
+        f'data-title="{escape_user_text(str(page_record.get(FIELDS.PAGE_TITLE) or "").lower(), quote=True)}">'
+        '<div class="becss-author-entry__meta">'
+        f'{date_html}'
+        f'<span class="becss-pill">{escape_user_text(badge_label)}</span>'
+        f'<span class="becss-pill">{escape_user_text(cat_name)}</span>'
+        '</div>'
+        f'<h2 class="becss-author-entry__title"><a href="{escape_user_text(href, quote=True)}">{title_text}</a></h2>'
+        f'{excerpt_html}'
+        '</article>'
+    )
+
+
 def _render_single_author_profile(
     author: Dict[str, Any],
     published_pages: List[Dict[str, Any]],
     build_ctx: BuildContext,
-    active_theme: str,
-) -> Tuple[str, str]:
-    """Render single author profile."""
+) -> Tuple[str, str, int]:
+    """Render single author profile page with a bulletin-style linked post feed."""
+    author_uuid = author[FIELDS.RECORD_UUID]
     author_name = author.get(FIELDS.AUTHOR_DISPLAY_NAME) or "Author"
-    author_slug = build_ctx.author_slug(author[FIELDS.RECORD_UUID])
+    author_slug = build_ctx.author_slug(author_uuid)
     avatar_fname = build_ctx.asset_filename(author.get(FIELDS.AUTHOR_AVATAR_ASSET_FK))
     avatar_src = resolve_asset_public_src(avatar_fname, "../../") if avatar_fname else ""
     avatar_html = (
@@ -375,46 +419,24 @@ def _render_single_author_profile(
     authored_pages = [
         page_record
         for page_record in published_pages
-        if page_record.get(FIELDS.PAGE_AUTHOR_UUID_FK) == author[FIELDS.RECORD_UUID]
+        if build_ctx.effective_author_uuid(page_record) == author_uuid
     ]
     authored_pages.sort(
         key=lambda row: pacific_sort_key(effective_page_timestamp(row)),
         reverse=True,
     )
-    author_cards = []
-    for page_record in authored_pages:
-        prefix_dir = "page" if (page_record.get(FIELDS.PAGE_TYPE) or "blog") == "page" else "blog"
-        author_cards.append(
-            render_feed_card(
-                title=page_record.get(FIELDS.PAGE_TITLE) or "",
-                href=(
-                    f"../../{prefix_dir}/"
-                    f"{build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))}/"
-                    + sanitize_slug(
-                        page_record.get(FIELDS.PAGE_SLUG),
-                        fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID]),
-                    )
-                    + "/index.html"
-                ),
-                category_label=build_ctx.category_name(page_record.get(FIELDS.PAGE_CAT_UUID_FK)),
-                excerpt=page_record.get(FIELDS.PAGE_EXCERPT) or "",
-                featured_asset_filename=build_ctx.asset_filename(page_record.get(FIELDS.PAGE_FEATURED_ASSET_FK)),
-                theme_name=active_theme,
-                rel_prefix="../../",
-                author_name=author_name,
-                timestamp_iso=effective_page_timestamp(page_record),
-            )
-        )
+    entry_rows = [_render_author_bulletin_entry(page_record, build_ctx) for page_record in authored_pages]
     cards_html = (
-        "\n".join(author_cards)
-        if author_cards
+        "\n".join(entry_rows)
+        if entry_rows
         else '<p class="becss-empty-state">No published posts by this author yet.</p>'
     )
     tokens = build_ctx.base_tokens("../../", author.get(FIELDS.AUTHOR_BIO) or author_name)
     tokens.update(
         {
-            "BREADCRUMBS": '<a href="../../index.html">Home</a> / <span>Author</span> / <span>'
-            f'{escape_user_text(author_name)}</span>',
+            "BREADCRUMBS": '<a href="../../index.html">Home</a> / '
+            '<a href="../index.html">Authors</a> / '
+            f'<span>{escape_user_text(author_name)}</span>',
             "AUTHOR_NAME": escape_user_text(author_name),
             "AUTHOR_AVATAR": avatar_html,
             "AUTHOR_BIO": f'<p>{escape_user_text(author.get(FIELDS.AUTHOR_BIO) or "")}</p>',
@@ -423,24 +445,79 @@ def _render_single_author_profile(
         }
     )
     rendered = render_template(build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True)
-    return f"author/{author_slug}/index.html", rendered
+    return f"author/{author_slug}/index.html", rendered, len(authored_pages)
+
+
+def _render_author_directory(
+    authors_with_counts: List[Tuple[Dict[str, Any], int]],
+    build_ctx: BuildContext,
+) -> str:
+    """Render static /author/index.html directory linking to each author profile feed."""
+    cards: List[str] = []
+    for author, post_count in authors_with_counts:
+        author_uuid = author[FIELDS.RECORD_UUID]
+        author_name = author.get(FIELDS.AUTHOR_DISPLAY_NAME) or "Author"
+        author_slug = build_ctx.author_slug(author_uuid)
+        avatar_fname = build_ctx.asset_filename(author.get(FIELDS.AUTHOR_AVATAR_ASSET_FK))
+        avatar_src = resolve_asset_public_src(avatar_fname, "../") if avatar_fname else ""
+        avatar_html = (
+            f'<img class="becss-author-avatar" src="{escape_user_text(avatar_src, quote=True)}" '
+            f'alt="{escape_user_text(author_name, quote=True)}">'
+            if avatar_src
+            else ""
+        )
+        bio_text = str(author.get(FIELDS.AUTHOR_BIO) or "").strip()
+        bio_snippet = bio_text[:180] + ("..." if len(bio_text) > 180 else "")
+        count_label = "1 linked post" if post_count == 1 else f"{post_count} linked posts"
+        cards.append(
+            '<article class="becss-author-entry">'
+            '<div class="becss-author-head">'
+            f'{avatar_html}'
+            '<div>'
+            f'<h2 class="becss-author-entry__title"><a href="{escape_user_text(author_slug, quote=True)}/'
+            f'index.html">{escape_user_text(author_name)}</a></h2>'
+            f'<span class="becss-pill">{escape_user_text(count_label)}</span>'
+            '</div></div>'
+            + (f'<p class="becss-author-entry__excerpt">{escape_user_text(bio_snippet)}</p>' if bio_snippet else "")
+            + '</article>'
+        )
+    directory_html = (
+        "\n".join(cards)
+        if cards
+        else '<p class="becss-empty-state">No author profiles created yet.</p>'
+    )
+    tokens = build_ctx.base_tokens("../", "Author profiles and linked post feeds.")
+    tokens.update(
+        {
+            "BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Authors</span>',
+            "AUTHOR_NAME": "Authors",
+            "AUTHOR_AVATAR": "",
+            "AUTHOR_BIO": "<p>Browse author profiles and their linked bulletin-style post feeds.</p>",
+            "AUTHOR_LINKS": "",
+            "AUTHOR_CARDS": directory_html,
+        }
+    )
+    return render_template(build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True)
 
 
 def render_author_profiles(snapshot: Dict[str, Any]) -> Dict[str, str]:
-    """Render static author profile pages and their published authored post feeds (H-02 / M-02)."""
+    """Render static author profile pages, directory, and bulletin-style linked post feeds."""
     if not snapshot.get("archetypes", {}).get("editorial", True):
         return {}
     build_ctx: BuildContext = snapshot["build_ctx"]
-    active_theme = snapshot["active_theme"]
     published_pages = [
         page_record
         for page_record in snapshot["pages"]
         if is_published_status(page_record.get(FIELDS.PAGE_STATUS))
     ]
     outputs: Dict[str, str] = {}
+    authors_with_counts: List[Tuple[Dict[str, Any], int]] = []
     for author in snapshot["authors"]:
-        rel_path, rendered = _render_single_author_profile(author, published_pages, build_ctx, active_theme)
+        rel_path, rendered, post_count = _render_single_author_profile(author, published_pages, build_ctx)
         outputs[rel_path] = rendered
+        authors_with_counts.append((author, post_count))
+    if authors_with_counts:
+        outputs["author/index.html"] = _render_author_directory(authors_with_counts, build_ctx)
     return outputs
 
 def _select_gallery_hero(

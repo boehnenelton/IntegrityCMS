@@ -8,13 +8,13 @@ BEJSON:         BEJSON stands for BOEHNEN ELTON JSON. Authoritative definition;
                 (Pronounced Bee-Jay-Son / Bay-nin Elton JSON)
 MFDB:           MFDB stands for Multi File Database. Authoritative definition;
                 do not restate or reinterpret this acronym elsewhere.
-Version:        3.6.0
-Date:           2026-10-26
+Version:        3.6.1
+Date:           2026-12-31
 Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  49d3104a-8bd3-4693-8f7f-c9895e87c946
-Release_Version: 320
+RELATIONAL_ID:  06638268-a071-46be-8b72-dba16aae58ab
+Release_Version: 350
 
 Changelog:
   3.6.0 - 105 writers mirror 104 strictness: add_record_105 checks row length and
@@ -94,6 +94,8 @@ Changelog:
           3.0.0 (E_UPGRADE_VALIDATION_FAILED belongs only to bejson_upgrade.py;
           E_DUPLICATE_FIELD_UUID was reserved but never actually raised --
           add_field's collision loop regenerates silently instead of raising).
+Module Purpose: Low-level atomic operations and data structure management.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 from __future__ import annotations
 
@@ -125,7 +127,7 @@ _105_SERIES = ("105", "105a")
 # Universal library release line (Policy 2026-08-14). Only this file --
 # the Core BEJSON file -- defines Release_Version as a real code variable;
 # all other library files declare it in the header comment only.
-RELEASE_VERSION: int = 320
+RELEASE_VERSION: int = 350
 
 class BEJSONCoreError(Exception):
     """Raised when a BEJSON core operation fails."""
@@ -247,19 +249,27 @@ class ResilientPIDLock:
                     continue
                 time.sleep(0.1)
                 continue
+            try:
+                _dir_st = self.lock_dir.stat()
+                _dir_id = (_dir_st.st_dev, _dir_st.st_ino)
+            except OSError:
+                continue  # removed immediately under us -- retry
             token = _uuid.uuid4().hex
+            _meta_tmp = self.meta_file.with_name(f".{self.meta_file.name}.{os.getpid()}.{token[:8]}.tmp")
             try:
                 _meta_payload = json.dumps({
                     "pid":       os.getpid(),
                     "timestamp": int(time.time()),
                     "token":     token,
                 })
-                _meta_tmp = self.meta_file.with_name(f".{self.meta_file.name}.{os.getpid()}.tmp")
                 with open(_meta_tmp, "w", encoding="utf-8") as _mfh:
                     _mfh.write(_meta_payload)
                     _mfh.flush()
                     os.fsync(_mfh.fileno())
                 os.replace(_meta_tmp, self.meta_file)
+                _post_st = self.lock_dir.stat()
+                if (_post_st.st_dev, _post_st.st_ino) != _dir_id:
+                    continue  # directory was reclaimed and recreated -- lost the race, retry
                 try:
                     import fcntl
                     fd = os.open(str(self.meta_file), os.O_RDONLY)
@@ -271,8 +281,17 @@ class ResilientPIDLock:
                 except ImportError:
                     pass
             except OSError:
-                if not self.lock_dir.exists():
-                    continue  # our directory was removed under us -- lost the race, retry
+                try:
+                    _cur_st = self.lock_dir.stat()
+                    _still_ours = (_cur_st.st_dev, _cur_st.st_ino) == _dir_id
+                except OSError:
+                    _still_ours = False
+                if not _still_ours:
+                    continue  # our directory was reclaimed (and possibly replaced) -- lost the race, retry
+                try:
+                    _meta_tmp.unlink()
+                except OSError:
+                    pass
                 try:
                     self.lock_dir.rmdir()
                 except OSError:
@@ -1241,7 +1260,12 @@ def _sf_build_field_map(doc: dict[str, Any]) -> dict[str, Any]:
 
                 target_ent = f_def.get("fk_target_entity")
                 if target_ent is not None:
-                    action = f_def["fk_on_delete"]
+                    action = f_def.get("fk_on_delete")
+                    if action not in ALLOWED_FK_ACTIONS:
+                        raise SFCoreError(
+                            f"Field '{ent}.{f_name}' declares fk_target_entity with missing or invalid fk_on_delete {action!r}.",
+                            code=E_MFDB_FK_INVALID_ON_DELETE,
+                        )
                     fk_fields[row_col] = (target_ent, action)
                     reverse_fks.setdefault(target_ent, []).append((ent, row_col, action, f_name))
 
@@ -1652,6 +1676,11 @@ def sf_core_delete_record(
                     cascade_children.append((child_ent, child_uuid))
                 elif action == "null":
                     to_nullify.append((child_ent, child_uuid, col_idx, f_name))
+                else:
+                    raise SFCoreError(
+                        f"Field '{child_ent}.{f_name}' has invalid fk_on_delete {action!r}.",
+                        code=E_MFDB_FK_INVALID_ON_DELETE,
+                    )
 
         for c_ent, c_uuid in reversed(cascade_children):
             stack.append((0, c_ent, c_uuid))

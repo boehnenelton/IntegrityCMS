@@ -181,7 +181,7 @@ class TestV470SlotSnapshots(unittest.TestCase):
         app = create_app(self.paths)
         app.config["TESTING"] = True
         client = app.test_client()
-        sys_html = client.get("/system").get_data(as_text=True)
+        sys_html = client.get("/system?tab=snapshots").get_data(as_text=True)
         self.assertIn("/system/snapshot/download", sys_html)
         self.assertIn("/system/snapshot/restore", sys_html)
 

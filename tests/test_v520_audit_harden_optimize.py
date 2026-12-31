@@ -16,6 +16,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,9 +36,7 @@ class TestV520AuditHardenOptimize(unittest.TestCase):
         self.project_root = Path(__file__).resolve().parents[1]
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.tmp_root)
         self.app = create_app(self.paths)
         self.client = self.app.test_client()
 

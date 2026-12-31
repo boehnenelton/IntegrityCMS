@@ -5,7 +5,15 @@ Purpose   : Tax_Scaffolds CORE: the only code that edits other registries' entit
 VERSION   : 3.0.0
 Author    : Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID : cd4ef23e-fca3-40c1-bdc9-f4f6dd00cdc1
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Tax_Scaffolds_core.py
+Family:         Tax_Scaffolds
+Module Purpose: lib_bejson_Tax_Scaffolds_core module in Tax_Scaffolds family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  d23e54b8-9e78-41c7-af90-b33a722f028c
 """
 from __future__ import annotations
 
@@ -34,7 +42,16 @@ from lib_bejson_Core_bejson_core import (  # noqa: E402
 logger = logging.getLogger(__name__)
 VERSION = "3.0.0"
 
-_IGNORE = shutil.ignore_patterns("*.lock", "*.tmp", "__pycache__")
+_IGNORE_PATTERNS = shutil.ignore_patterns("*.lock", "*.tmp", "__pycache__")
+
+
+def _IGNORE(directory: str, names: list) -> set:
+    ignored = set(_IGNORE_PATTERNS(directory, names))
+    for name in names:
+        if os.path.islink(os.path.join(directory, name)):
+            logger.warning("Skipping symlink during Tax_Scaffolds copy: %s", os.path.join(directory, name))
+            ignored.add(name)
+    return ignored
 def bejson_tax_scaffolds_core_invalidate_cache(doc: dict) -> None:
     """Rebuild Core's by_name / by_uuid / by_name_row cache after an in-memory rename or reorder."""
     _bejson_core_invalidate_cache(doc)
@@ -48,7 +65,7 @@ def _restore_from_backup(root: str, backup: str) -> None:
             continue
         full = os.path.join(root, name)
         shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.remove(full)
-    shutil.copytree(backup, root, dirs_exist_ok=True)
+    shutil.copytree(backup, root, ignore=_IGNORE, dirs_exist_ok=True)
 @contextmanager
 def bejson_tax_scaffolds_core_all_or_nothing(manifest_path: str) -> Iterator[None]:
     """Run a multi-file change as one unit. Takes a per-registry transaction lock (so two processes cannot

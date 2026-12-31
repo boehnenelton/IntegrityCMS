@@ -8,13 +8,13 @@ Description:    Bidirectional path and manifest-entity relationship validator.
                 lib_bejson_Core_bejson_chunking.py, which should only own
                 packaging/IO, not validation logic. See CHANGELOG note dated
                 2026-07-13.
-Version:        2.4.1
+Version:        2.4.2
 Date:           2026-10-30
 Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
-RELATIONAL_ID:  1925424b-f5fe-47ce-b8ce-5dc018fec7e1
-Release_Version: 320
+RELATIONAL_ID:  9800b7ad-11bd-4810-a0e5-46572341512b
+Release_Version: 350
 
 Changelog:
   2.4.1 - 2026-10-30: Optional Network_Role manifest header validated (Master|Slave|Standalone, code 30); dict validator accepts 105 entities; missing-manifest error carries [37] (third-party, reviewed).  Path-escape error now carries [33] (parity with JS/TS/SH).
@@ -49,6 +49,8 @@ Changelog:
                Widened to accept 105/105a/105db too. Deliberately did NOT
                touch the existing 104a/104db exclusion -- that's unrelated,
                pre-existing behavior outside Phase 6's scope.
+Module Purpose: Bidirectional path and manifest-entity relationship validator.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 import json
@@ -65,7 +67,7 @@ from lib_bejson_Core_bejson_validator import (
 )
 
 try:
-    from lib_bejson_Core_bejson_path_guard import _bejson_mfdb_escapes_root
+    from lib_bejson_Core_bejson_path_guard import _bejson_mfdb_escapes_root, bejson_path_guard_is_within_root
 except ImportError as e:
     import logging
     logging.critical(f"[MFDB_VALIDATOR] FATAL: Path guard unreachable: {e}")
@@ -185,8 +187,8 @@ def validate_mfdb_manifest(manifest_path: str) -> MFDBValidationResult:
         return res
 
     doc = _load_json(manifest_path)
-    if doc.get("Format_Version") != "105a" or doc.get("Records_Type") != ["mfdb"]:
-        res.add_error(f"[{E_MFDB_MANIFEST_RECORDS_TYPE}] Invalid manifest format or records type (must be 105a with Records_Type [\"mfdb\"])", "Manifest")
+    if doc.get("Format_Version") not in ("104a", "105a") or doc.get("Records_Type") != ["mfdb"]:
+        res.add_error(f"[{E_MFDB_MANIFEST_RECORDS_TYPE}] Invalid manifest format or records type (must be 104a or 105a with Records_Type [\"mfdb\"])", "Manifest")
         return res
 
     if "Network_Role" in doc and doc["Network_Role"] is not None:
@@ -214,6 +216,10 @@ def validate_mfdb_manifest(manifest_path: str) -> MFDBValidationResult:
             continue
 
         resolved = _resolve_entity_path(manifest_path, fp)
+        if not manifest_path.lower().endswith(".zip") and not bejson_path_guard_is_within_root(
+                fp, os.path.dirname(os.path.abspath(manifest_path))):
+            res.add_error(f"[{E_MFDB_ENTITY_NOT_FOUND}] file_path resolves outside the DB root: '{fp}'", "Values")
+            continue
         if not os.path.exists(resolved): res.add_error(f"[{E_MFDB_ENTITY_NOT_FOUND}] Entity file not found: {fp}", "File System")
     
     return res
@@ -247,7 +253,7 @@ def validate_mfdb_entity_file(entity_path: str, check_bidirectional: bool = True
         return res
 
     doc = _load_json(entity_path)
-    if doc.get("Format_Version") != "105":
+    if doc.get("Format_Version") not in ("104", "105"):
         res.add_error(f"[{E_MFDB_NOT_ENTITY_FILE}] Entity file must be Format_Version 104 or 105", "Format_Version")
         return res
 
@@ -277,7 +283,7 @@ def validate_mfdb_entity_file(entity_path: str, check_bidirectional: bool = True
     if check_bidirectional:
         try:
             mdoc = _load_json(manifest_path)
-            if mdoc.get("Format_Version") != "105a" or mdoc.get("Records_Type") != ["mfdb"]:
+            if mdoc.get("Format_Version") not in ("104a", "105a") or mdoc.get("Records_Type") != ["mfdb"]:
                 res.add_error(f"[{E_MFDB_NOT_MANIFEST}] Parent_Hierarchy target is not an MFDB manifest", "Parent_Hierarchy")
                 return res
             rows = _rows_as_dicts(mdoc)
@@ -320,7 +326,7 @@ def validate_mfdb_database(manifest_path: str, strict_fk: bool = False) -> MFDBV
                 except Exception as e:
                     res.add_warning(f"could not compare record_count: {e}", f"Entity:{entry['entity_name']}")
 
-    if strict_fk:
+    if strict_fk or str(doc.get("Ref_Integrity", "")).lower() == "true":
         for err in mfdb_validator_check_referential_integrity(manifest_path):
             res.add_error(f"[{err['code']}] {err['detail']}", f"FK:{err.get('entity', '?')}")
 
@@ -429,14 +435,22 @@ def mfdb_validator_check_referential_integrity(manifest_path: str) -> list:
 
 
 # Compatibility wrappers
+def _extract_mfdb_error_code(msg: str, default: int = E_MFDB_NOT_MANIFEST) -> int:
+    import re as _re
+    m = _re.search(r"\[(E_[A-Z0-9_]+|\d+)\]", msg or "")
+    if not m:
+        return default
+    tok = m.group(1)
+    return int(tok) if tok.isdigit() else int(globals().get(tok, default))
+
 def mfdb_validator_validate_manifest(p):
     res = validate_mfdb_manifest(p)
-    if not res.valid: raise MFDBValidationError(res.errors[0], E_MFDB_NOT_MANIFEST)
+    if not res.valid: raise MFDBValidationError(res.errors[0], _extract_mfdb_error_code(res.errors[0]))
     return True
 
 def mfdb_validator_validate_database(p, strict_fk=False):
     res = validate_mfdb_database(p, strict_fk=strict_fk)
-    if not res.valid: raise MFDBValidationError(res.errors[0], E_MFDB_NOT_MANIFEST)
+    if not res.valid: raise MFDBValidationError(res.errors[0], _extract_mfdb_error_code(res.errors[0]))
     return True
 
 # ── MFDB 1.32 chunked-package validation ───────────────────────────────────────
@@ -489,10 +503,26 @@ def mfdb_validator_validate_mfdb140_package(doc: Dict[str, Any]) -> Dict[str, An
     off = 1 if doc.get("Format_Version") in ("105", "105a") else 0
     fm = {f["name"]: i + off for i, f in enumerate(fields)}
     manifest_found = False
-    for row in doc.get("Values", []):
-        if row[fm.get("Relative_Path", -1)] == MFDB_MANIFEST_FILENAME:
+    rel_i = fm.get("Relative_Path", -1)
+    cnt_i = fm.get("File_Content", -1)
+    hsh_i = fm.get("File_Hash", -1)
+    bin_i = fm.get("Is_Binary", -1)
+    for idx, row in enumerate(doc.get("Values", [])):
+        rel_p = row[rel_i] if 0 <= rel_i < len(row) else None
+        if rel_p == MFDB_MANIFEST_FILENAME:
             manifest_found = True
-            break
+        if hsh_i < 0 or hsh_i >= len(row) or not isinstance(row[hsh_i], str) or not row[hsh_i].strip():
+            errors.append(f"Missing or empty File_Hash for row {idx} ({rel_p!r}).")
+        elif 0 <= cnt_i < len(row):
+            import base64 as _b64, hashlib as _hl
+            is_bin = bool(row[bin_i]) if 0 <= bin_i < len(row) else False
+            try:
+                raw = _b64.b64decode(row[cnt_i]) if is_bin else str(row[cnt_i]).encode("utf-8")
+                actual_h = _hl.sha256(raw).hexdigest()
+                if actual_h != str(row[hsh_i]).lower():
+                    errors.append(f"File_Hash mismatch for row {idx} ({rel_p!r}): expected {row[hsh_i]}, got {actual_h}.")
+            except Exception as _exc:
+                errors.append(f"File_Hash verification failed for row {idx} ({rel_p!r}): {_exc}")
 
     if not manifest_found:
         errors.append(f"Chunked package does not contain the MFDB manifest "

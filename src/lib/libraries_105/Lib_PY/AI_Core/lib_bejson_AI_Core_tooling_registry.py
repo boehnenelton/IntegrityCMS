@@ -4,7 +4,7 @@ Family:          AI_Core
 Module Purpose:  Tier 2 Configuration Gate & Persistent Registry for AI Tooling Systems
 Architecture:    BEJSON 105 Multi-AI Gateway (Tier 2: Model Features & Gates)
 Version:         2.0.1
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-19
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

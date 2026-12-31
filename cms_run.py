@@ -24,7 +24,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver
-from src.infra.inf_web_shell import resolve_admin_token
+from src.web.web_admin_shell_renderer import resolve_admin_token
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 LOGGER = logging.getLogger("src.cms_run")

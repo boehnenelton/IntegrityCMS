@@ -25,7 +25,7 @@ from src.domain.dom_widgets import (
     widget_config_key,
     widgets_for_page_slot,
 )
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_builder import StaticSiteBuilder

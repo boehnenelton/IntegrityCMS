@@ -88,6 +88,16 @@ class BuildContext:
             used_slugs.add(candidate)
             self._author_slug_map[author_uuid] = candidate
 
+    def effective_author_uuid(self, record: Dict[str, Any]) -> Optional[str]:
+        """Return explicit author UUID or configured SiteConfig default_author_uuid."""
+        explicit = str(record.get(FIELDS.PAGE_AUTHOR_UUID_FK) or "").strip()
+        if explicit:
+            return explicit
+        default_uuid = str(self.site_config.get("default_author_uuid") or "").strip()
+        if default_uuid and default_uuid in self.authors_by_uuid:
+            return default_uuid
+        return None
+
     def author_slug(self, author_uuid: Optional[str]) -> str:
         """Perform author slug on BuildContext."""
         if not author_uuid:

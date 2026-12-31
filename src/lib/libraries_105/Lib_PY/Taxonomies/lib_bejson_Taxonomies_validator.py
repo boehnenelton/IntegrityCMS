@@ -5,7 +5,15 @@ Purpose   : Taxonomies VALIDATOR: every check (set keys, members, definition fil
 VERSION   : 3.0.0
 Author    : Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID : 2725a1a9-951e-4fbb-b676-6d60b7932d16
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Taxonomies_validator.py
+Family:         Taxonomies
+Module Purpose: lib_bejson_Taxonomies_validator module in Taxonomies family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  586f721b-280e-4a07-a3f6-17197afb7348
 """
 from __future__ import annotations
 
@@ -147,8 +155,8 @@ def bejson_taxonomies_validator_audit_database(manifest_path: str) -> Dict[str, 
     try:
         _audit_body(manifest_path, problems, stats)
     except Exception as exc:  # damaged registry entity (missing field, unreadable file, ...) is a finding
-        logger.debug("audit aborted", exc_info=True)
-        problems.append(f"audit aborted, registry structure damaged: {type(exc).__name__}: {exc}")
+        logger.warning("audit aborted", exc_info=True)
+        problems.append(f"audit aborted, registry structure damaged [E_REGISTRY_DAMAGED:{type(exc).__name__}]")
     return {
         "verified_utc": txc.now_utc(),
         "entities": stats["entities"],
@@ -192,10 +200,17 @@ def _audit_body(manifest_path: str, problems: List[str], stats: Dict[str, int]) 
     seen = set()
     entity_names = txc.manifest_entity_names(manifest_path)
     stats["entities"] = len(entity_names)
+    entity_doc_cache: Dict[str, dict] = {}
+
+    def _get_entity_doc(entity_name: str) -> dict:
+        if entity_name not in entity_doc_cache:
+            entity_doc_cache[entity_name] = mfdb_core_get_entity_doc(manifest_path, entity_name)
+        return entity_doc_cache[entity_name]
+
     for ent in entity_names:
         if _is_exempt(ent):
             continue
-        doc = mfdb_core_get_entity_doc(manifest_path, ent)
+        doc = _get_entity_doc(ent)
         fmap = bejson_core_get_field_map(doc)
         names = [f["name"] for f in doc["Fields"]]
         for f in doc["Fields"]:
@@ -244,8 +259,8 @@ def _audit_body(manifest_path: str, problems: List[str], stats: Dict[str, int]) 
         if ent not in entity_names:
             problems.append(f"zspace: entity {ent} not in manifest")
             continue
-        fdef = next((f for f in mfdb_core_get_entity_doc(manifest_path, ent)["Fields"]
-                     if f["field_uuid"] == z[txc.ZS_FIELD_UUID]), None)
+        fdef = next((f for f in _get_entity_doc(ent).get("Fields", [])
+                     if f.get("field_uuid") == z[txc.ZS_FIELD_UUID]), None)
         if fdef is None:
             problems.append(f"zspace: {ent} slot {z[txc.ZS_FIELD_UUID]} missing from entity")
         elif z[txc.ZS_STATE] == txc.ZSTATE_RESERVED:
@@ -355,7 +370,7 @@ def _audit_field_sets(manifest_path: str, taxa: Dict[str, Dict[str, Any]], ledge
         if not txc.FIELD_NAME_RE.match(g[txc.GR_SUBJECT] or ""):
             problems.append(f"graft {label}: subject {g[txc.GR_SUBJECT]!r} is not snake_case")
         edoc = mfdb_core_get_entity_doc(manifest_path, ent)
-        by_uuid = {f["field_uuid"]: f for f in edoc["Fields"]}
+        by_uuid = {f.get("field_uuid"): f for f in edoc.get("Fields", []) if f.get("field_uuid")}
         descriptors = set()
         for row in by_graft.get(guid, []):
             m = member_rows.get(row[txc.FE_SETMEMBER])

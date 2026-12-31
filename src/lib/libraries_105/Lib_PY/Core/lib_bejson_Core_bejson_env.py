@@ -9,7 +9,7 @@ Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
 RELATIONAL_ID:  150c64f5-f7f8-40bb-aaef-67a257081af7
-Release_Version: 320
+Release_Version: 350
 
 Changelog:
   2.1.4 - Adversarial-review remediation: source_env no longer exec()s the
@@ -19,6 +19,8 @@ Changelog:
           (source_env search-path loop) had been reverted/lost on the
           forward V10-PKG102 branch, including the `import logging` line;
           re-applied here, no behavior change.
+Module Purpose: Environment and path resolution utility for the BEJSON ecosystem.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 import ast

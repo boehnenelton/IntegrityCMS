@@ -8,7 +8,7 @@ Architecture:    BEJSON 105 Multi-AI Gateway (Tier 2 support). Pure stdlib, no F
                  validator rules): install_flask_guard() receives Flask's `request`/`jsonify` from the caller, and path
                  confinement mirrors lib_bejson_Core_bejson_path_guard.bejson_safe_join semantics locally.
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-27
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

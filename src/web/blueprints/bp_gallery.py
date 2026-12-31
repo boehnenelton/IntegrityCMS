@@ -13,7 +13,7 @@ from flask import Blueprint, current_app, request
 
 from src.domain.dom_gallery import GALLERY_HERO_MODES, GALLERY_SOURCE_LABELS, GALLERY_VISIBILITIES
 from src.domain.dom_security import safe_int
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.web.ui_components import redirect_with_flash, render_server_file_picker
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_gallery import ImageGalleryService

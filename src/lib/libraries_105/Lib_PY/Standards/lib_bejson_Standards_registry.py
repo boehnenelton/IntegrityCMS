@@ -1,5 +1,5 @@
 """
-Release_Version: 320
+Release_Version: 350
 File Name : lib_bejson_Standards_registry.py
 Rel. Path : Lib_PY/Standards/lib_bejson_Standards_registry.py
 Purpose   : Standards REGISTRY: public logging API (log / configure_sink / flush / read_logs / export_logs / archive_now / audit) with batched writes, secure-log routing, time-period archiving and a logging.Handler bridge. log() never raises.
@@ -21,6 +21,14 @@ Secure routing: log(..., secure=True) goes ONLY to the sink's secure_path. With 
 is refused (E256); it is never written to the main log. The main log receives a redacted placeholder
 row (event timestamp/level/priority/key, sender subsystem, flag "redacted") unless secure_placeholder=False.
 Release_Version: 320
+Library:        lib_bejson_Standards_registry.py
+Family:         Standards
+Module Purpose: lib_bejson_Standards_registry module in Standards family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  b7cec32c-dd4f-43b8-82fc-d20213358d38
 """
 from __future__ import annotations
 

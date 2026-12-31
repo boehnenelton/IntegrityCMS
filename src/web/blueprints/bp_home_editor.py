@@ -22,7 +22,7 @@ from src.domain.dom_home_widgets import (
     widgets_for_slot_size,
 )
 from src.domain.dom_security import safe_int, sanitize_slug
-from src.infra.inf_web_shell import csrf_input, render_admin_shell
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_builder import StaticSiteBuilder

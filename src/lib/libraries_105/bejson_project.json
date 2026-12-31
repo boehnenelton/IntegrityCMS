@@ -1,0 +1,195 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Session_Id": "5fbbd997-46a7-410d-b500-b3929dbcfcc3",
+  "Project_Name": "libraries_105",
+  "Project_Modified_Date": "2026-12-31",
+  "Project_Description": "BEJSON 105 Integrity Era multi-language library ecosystem (105, 105a, 105SF Official Core; Legacy 104, 104a & MFDB 1.31 supported; isolated Legacy 104db DEPRECATED & Nested_Core; MFDB 1.40, mfdb140; Release_Version 350) across Lib_PY, Lib_JS, Lib_TS, and Lib_SH.",
+  "Schema_Version": "1.7.0",
+  "Project_Version": "5.9.26",
+  "Package_Version": "177",
+  "Project_GUID": "GUID_PLACEHOLDER",
+  "Versioned_UUID": "251b7bff-bfe1-4239-bc23-9f793530e27d",
+  "Is_Registered": false,
+  "Project_Type": "Library_Ecosystem",
+  "Records_Type": [
+    "RootPackage"
+  ],
+  "Fields": [
+    {
+      "name": "Project_Name",
+      "type": "string",
+      "field_uuid": "96fc1a56-fb20-4f6d-9d19-a17184dcd271"
+    },
+    {
+      "name": "Project_Version",
+      "type": "string",
+      "field_uuid": "d4e4910b-7eb5-4a4e-962e-e6fa8d7cd8e9"
+    },
+    {
+      "name": "Package_Version",
+      "type": "string",
+      "field_uuid": "5eb88a30-12d0-415e-8b5c-f2a9b4ee6e69"
+    },
+    {
+      "name": "Project_Root_Path",
+      "type": "string",
+      "field_uuid": "a84ef85f-06eb-47c9-99c8-8607e4c8c011"
+    },
+    {
+      "name": "Project_GUID",
+      "type": "string",
+      "field_uuid": "2d7d5abe-cdf7-4e45-b840-2d2ec947efa3"
+    },
+    {
+      "name": "Versioned_UUID",
+      "type": "string",
+      "field_uuid": "7fc4a9cf-4b1e-458a-832c-49f2576de891"
+    },
+    {
+      "name": "Session_Id",
+      "type": "string",
+      "field_uuid": "8b2cfad9-fe89-46d4-9518-b36a148bada8"
+    },
+    {
+      "name": "Author",
+      "type": "string",
+      "field_uuid": "13987343-051e-4581-bc71-765bd1d5c894"
+    },
+    {
+      "name": "Description",
+      "type": "string",
+      "field_uuid": "56068b14-6f7f-4add-80d3-340cc3abf28a"
+    },
+    {
+      "name": "Project_Modified_Date",
+      "type": "string",
+      "field_uuid": "7938c869-a786-4b00-b8aa-56761b3fda9b"
+    },
+    {
+      "name": "Package_Date",
+      "type": "string",
+      "field_uuid": "805a6da4-1b39-41d1-9a22-cd43eec2e5af"
+    },
+    {
+      "name": "Remote_Repo_URL",
+      "type": "string",
+      "field_uuid": "55e9de2f-273f-493a-8013-56169dd459c9"
+    },
+    {
+      "name": "Git_Branch",
+      "type": "string",
+      "field_uuid": "aae4f887-37f2-494d-81fa-50f316f68842"
+    },
+    {
+      "name": "Git_Commit_Hash",
+      "type": "string",
+      "field_uuid": "cb0801b0-42b6-4ac2-ac63-78071eca091f"
+    },
+    {
+      "name": "Main_Executable",
+      "type": "string",
+      "field_uuid": "5a1a4b91-f2e0-4d8f-957b-ef2742bf9858"
+    },
+    {
+      "name": "Runtime_Type",
+      "type": "string",
+      "field_uuid": "8744dc25-ac6d-4deb-9ebe-e5ea981b93a1"
+    },
+    {
+      "name": "BEJSON_Lib_Version",
+      "type": "string",
+      "field_uuid": "ff778218-b9b1-47ba-b31e-40b80c1ba4b3"
+    },
+    {
+      "name": "Archive_Filename",
+      "type": "string",
+      "field_uuid": "e65cf061-7be9-486a-a937-d8500d08821b"
+    },
+    {
+      "name": "Package_Checksum_SHA256",
+      "type": "string",
+      "field_uuid": "704dd3a5-2923-4089-9b57-284b9abcb6a6"
+    },
+    {
+      "name": "Marker_File_Path",
+      "type": "string",
+      "field_uuid": "c5909ee9-d550-40f8-a9ef-5956f63195c9"
+    },
+    {
+      "name": "Drive_Path",
+      "type": "string",
+      "field_uuid": "31081956-14e9-4f86-a54b-acda7947047e"
+    },
+    {
+      "name": "First_Detected_Date",
+      "type": "string",
+      "field_uuid": "752cfa7e-263a-4eac-ae34-a54051ab50a1"
+    },
+    {
+      "name": "Last_Seen_Date",
+      "type": "string",
+      "field_uuid": "c742b8b8-74ff-47b9-9329-80225b495848"
+    },
+    {
+      "name": "Detected_By_Index_Type",
+      "type": "string",
+      "field_uuid": "99a3bff1-4bf6-4918-8a2e-a2f1c9251795"
+    },
+    {
+      "name": "Raw_JSON",
+      "type": "string",
+      "field_uuid": "d7535e61-2293-4d0f-9feb-983efc6af277"
+    },
+    {
+      "name": "Change_Log",
+      "type": "string",
+      "field_uuid": "bb2c67f0-1943-48cd-a713-4069e482dfe5"
+    },
+    {
+      "name": "Known_Issues",
+      "type": "string",
+      "field_uuid": "1b496a69-17c1-4f1b-9b41-55a585d69239"
+    },
+    {
+      "name": "User_Feedback",
+      "type": "string",
+      "field_uuid": "9831f6a0-d84a-49cb-91e7-4ec53f1a54c6"
+    }
+  ],
+  "Values": [
+    [
+      "c22c7201-f19e-4c9c-9276-f94b2e4f635e",
+      "libraries_105",
+      "5.9.26",
+      "177",
+      "",
+      "GUID_PLACEHOLDER",
+      "251b7bff-bfe1-4239-bc23-9f793530e27d",
+      "5fbbd997-46a7-410d-b500-b3929dbcfcc3",
+      "Elton Boehnen",
+      "Pure BEJSON 105 Integrity Era multi-language library ecosystem (105, 105a, 105SF, Nested 105, MFDB 1.40, mfdb140) across Lib_PY, Lib_JS, Lib_TS, and Lib_SH.",
+      "2026-12-31",
+      "2026-12-31",
+      "",
+      "main",
+      "",
+      "run_tests.sh",
+      "bash",
+      "350",
+      "libraries_105-V5_9_26-PKG177.zip",
+      "",
+      "",
+      "/storage/emulated/0",
+      "2026-12-02",
+      "2026-12-10",
+      "Template_Initialization",
+      "{}",
+      "5.9.26 | 2026-12-31 | PKG177-patch: Remediated nightly9 audit findings F1-F9 across PY/JS/TS/SH Core (chunking 105a UUIDs, col-1 offset, row-width checks, path_guard traversal confinement; Bash mfdb_validator Fields[0] FK col fix + parity cases; Python MFDB relative/relocatable journal + clean-journal gate on all writers; compile_core.py RELEASE_VERSION=350 + recompiled/re-pinned dist bundles; 105SF unvalidated fk_on_delete rejection; bejson_project.json Package_Version string header).\n5.9.26 | 2026-12-31 | PKG177: Fixed audit findings: self-referencing FK deletes, journal recovery, fail-closed reads, symlink confinement, invalid fk_on_delete handling and Values validation.\n5.9.25 | 2026-12-27 | PKG173 (v320): Deep audit of cohesion, bottlenecks, and silent bugs in Lib_PY/Browser and Lib_PY/Playwright: extracted shared validate_playbook_rows() and delegated playwright_validator.py to close silent bypass on export/import/dry_run; added TTL-bounded SSRF DNS cache (60s/512 entries) and asyncio.to_thread() route-guard offload; eliminated triple-read double-validation via preloaded_document pass-through; replaced all 5 silent except Exception: pass blocks with debug logging; synced Browser/__init__.py and Playwright/__init__.py exports; tests passing (Browser 17, Playwright 42). || 5.9.25 | 2026-12-27 | PKG172 (v320): Hostile red-team audit & remediation of Lib_PY/Browser and Lib_PY/Playwright PKG171 changes: closed resume-navigation SSRF bypass, attached page.route() SSRF guard when allow_private_ips=False, blocked IPv4-mapped IPv6/RFC-6598 CGNAT/0.0.0.0/8/198.18.0.0/15/*.localhost/trailing-dot/control-chars, added monotonic timeout deadline and non-locator error propagation in _execute_with_locator_fallback(), pre-validated scroll/save_storage_state/assert_text/nulls in browser_validator.py, unified spaced {{ var }} interpolation and None-var rejection, logged malformed fallback_locators JSON, and forwarded safety kwargs in PlaywrightActionList.run/run_async; tests passing (Browser 17, Playwright 40). || 5.9.25 | 2026-12-27 | PKG171 (v320): Hardened Lib_PY/Browser and Lib_PY/Playwright recipe system (all 6 gaps closed): fallback_locators & is_optional optional schema fields + runtime fallback execution, SELECTOR_PRIORITY_ORDER aligned (testid->label->role->placeholder->text->css->xpath) with native get_by_label/get_by_placeholder support, parse_role_locator accessible name parsing (role:name, role|name, JSON), new verbs (aria_snapshot, assert_visible, assert_text, scroll, save_storage_state), extract_required_recipe_vars/validate_recipe_vars/dry_run_playwright_recipe pre-flight tools, and SSRF post-DNS guard + auto_attach_monitor=False + allow_eval_js=False defaults on recipe runners; offline unit tests passing (Browser 17, Playwright 35). || 5.9.25 | 2026-12-18 | PKG167 (v320): BEHTML 1.1.1 red-team round 2 (Python + JS): collision work budget (max_collision_work, hard limits finding; 37k-element attack tree 4 s in Python, <1 s in JS), JSON 2 == 2.0, exact whitespace set, Fields validation (duplicate/hidden columns, __proto__ names), shared authoring checks, policy shape check; 1,256 parity fixtures; rulebook proposal v0.3.0. Core untouched. || 5.9.25 | 2026-12-17 | PKG166 (v320): BEHTML 1.1.0 red-team fixes (Python + JS) merged onto PKG165: validator DoS (sweep collision, O(n) cycles, row/element/depth limits), iterative render, field-type enforcement, backslash and // URL rejection, strict policy validation, prototype-safe JS tables, absolute-collision and containment rules, untrusted preset, E_BEHTML_LIMIT_EXCEEDED (329); 723 parity fixtures; rulebook proposal v0.2.0. Only BEHTML files, ledger rows, docs and dev logs touched; Core untouched. || 5.9.25 | 2026-12-14 | PKG161 (v320): Verified and remediated all 16 findings in audit.md (H1-H6, M1-M8, L1-L2) across PY/JS/TS/SH Core: fail-closed tools/preflight.sh (exit 78) + zero-dep Lib_TS/Core tsconfig.json/node.d.ts + 4-language run_tests.sh (--all/--families/--ts) + Node 18 crypto import fix in bejson_core_105.ts; dev/conformance/parity_contract.105a.bejson (relabeled prior PKG144 81/81 claim as P1 parity); strict P4 coercion/undefined/Infinity parity across PY/JS/TS/SH; public bejson_core_abs_col/absCol + removed all 7 dead 'false ?' ternaries and fallback in JS; 4-way mfdb_core_register_entity/unregister_entity (dup=57), canonical getFieldIndex (-1) + getFieldIndexOrThrow, TS checkReferentialIntegrity unloaded-entity code 33 + checkReferentialIntegrityAt; 4-way bejson_secure_zip + TS test_path_guard.ts + tools/module_matrix.py; symlinked-parent and broken-symlink path_guard hardening + I/O-layer confinement in mfdb_core; fixed TS knownVersions ['1.40'] + added missing TS E_SF_* 86-89 constants + tools/gen_parity_constants.py; spec-authored 55-case 4-language parity corpus (tools/run_parity_corpus.py -> dev/metrics/parity_report.105a.bejson) + test_dist_bundle_parity.py; normalized 24 Core header emails (L1), removed 'POSIX Bash' contradiction in README.md + Bash>=4 guard in be_core.sh (M8), documented VERSION_ANCHOR_SEMANTIC in metadata.bejson (M6), and recompiled all dist bundles. || 5.9.25 | 2026-12-12 | PKG160 (v320): Core updated with atomic multi-field batch update API mfdb_core_update_entity_record_batch_105 (single lock, pre-validated fields/FKs, single flush, zero torn writes) and recompiled dist/bejson_core_bundle.py; renamed Lib_PY/CMS -> Lib_PY/IntegrityCMS (modules, BEJSON ledger, tests) and merged reusable IntegrityCMS primitives (bejson_cms_promote_staging_dir, bejson_cms_sanitize_html, bejson_cms_safe_next_url, atomic staging build_site.py); verified zero regressions across Core (235), IntegrityCMS (22), EBook (5), Taxonomies (39), Tax_Scaffolds (53), Graphics (13), Standards (115). || 5.9.25 | 2026-12-12 | PKG159 (v320): BEHTML 1.0.1 Python hardening rebased onto PKG158 (render href/src allow-list + hard URL-scheme rule, flat z-index stacking, parent-cycle rule E328, safe update_element rename); Lib_JS/BEHTML parity re-verified (87/87 vs Python fixtures); ledger synced (BEHTML JS errors 300-328, version anchors); docs/BEHTML_RULEBOOK_PROPOSAL.md added (PROPOSED, not enacted). Core untouched. || 5.9.25 | 2026-12-11 | PKG158 (v320): Hardened Lib_PY/Metrics/tests/test_metrics_v2.py (v2.2.1) Tier 1/2/3 invalid_rows assertions to tolerate Android DVFS GATE_3_CPU_THROTTLE_DROP during tiny smoke runs while enforcing Gates 1/2/4/5; aligned root LICENSE/package.json/pyproject.toml to PolyForm-Noncommercial-1.0.0. || 5.9.25 | 2026-12-10 | PKG157 (v320): Verified & remediated all 4 BEJSON 105 Audit Roadmap findings (AUD-01 TS getFieldIndexOrMinusOne + Ref_Integrity CRUD wrappers; AUD-02 JS/SH knownVersions '1.40' parity & JS BEJSON_Switch create105/create105a; AUD-03 Automation FSM Architecture Report raw exec() deprecation; AUD-04 standalone tools/migrate_legacy.py CLI + test_legacy_migration_bridge.py); recompiled dist bundles and synced MFDB ledger. || 5.9.25 | 2026-12-10 | PKG156 (v320): Fixed all 8 compiled TypeScript Core runtime test failures \u2014 auto-stamped field_uuid/record_uuid in createEmpty105/createEmpty105a/sfCoreCreateDocument, made upgradeTo105 idempotent across 104/104a/105/105a, migrated mfdb_core.ts and mfdb_validators.ts to 105a col-0 record_uuid indexing (and rejected 105a entity files), fixed _queryWalk 105 offset in legacy_core.ts, updated all TS Core test fixtures to pure 105, and recompiled dist bundles. || 5.9.25 | 2026-12-10 | PKG155 (v320): Resolved all 20 strict tsc errors across Lib_TS/Core (eliminated Node vs WebCrypto crypto shadowing via nodeCrypto across bejson_core/bejson_chunking/legacy_core, typed sfFieldsFingerprint parts: string[], renamed createEmpty104a->createEmpty105a & dropped dead createEmpty104db, removed duplicate UUID_V4_RE & stale __REMOVED_DB__ checks in bejson_validators.ts, fixed test_phase_105_parity.ts, updated compile_core.py exports, and recompiled dist bundles). || 5.9.25 | 2026-12-10 | PKG154 (v320): Fixed tsc TS1130/TS1128 syntax errors in Lib_TS/Core/lib_bejson_Core_bejson_validators.ts (restored switch case labels + validate105SF/validVersions), updated docs/FORMAT_VS_ARCHITECTURE.md to Edition 25 / v320, and recompiled dist bundles. || 5.9.25 | 2026-12-10 | PKG153: Bumped library Release_Version / RELEASE_VERSION / BEJSON_Lib_Version to 320 (3.20) across all PY/JS/SH/TS libraries, compile_core.py, and compiled dist bundles; re-pinned AI_Core & AI_Extensions SHA-256 manifests. || 5.9.25 | 2026-12-10 | PKG152: Converged 105SF into official BEJSON Core (105, 105a, 105SF) and removed standalone sf_core/sf_validator; created lib_bejson_Core_legacy_validator and lib_bejson_Core_legacy_core across PY/JS/SH/TS containing all moved Nested_Core (bejson_core_nesting removed) and debugged/maintained DEPRECATED 104db support; enforced direct import updates without a legacy_compatibility shim; recompiled dist bundles and synced MFDB ledger. || 5.9.25 | 2026-12-10 | PKG151: Completed pure BEJSON 105 Integrity Era migration across PY/JS/SH/TS (zero live 104/104a/104db/105db/104SF/MFDB-132 code), published CRASH_COURSE_25_OFFICIAL, synced BEJSON/ MFDB ledger (0 errors, 0 warnings), deduplicated RELATIONAL_IDs, refined Format_Scope & metadata governance. || 5.9.25 | 2026-12-08 | PKG147: Synced Termux ARM64 termux_playwright support (launch_sync/sync_playwright_termux), ERR_PLAYWRIGHT_LAUNCH_FAILED wrapping, and PlaywrightLibraryError 607-610 description resolution into Lib_PY/Playwright. || 5.9.25 | 2026-12-08 | PKG146: Added reusable BEJSON 105SF Playwright Site Recon modules to Lib_PY/Playwright (recon_schemas, recon_validator, recon_core, errors 607-610, tests) on top of latest EBook/Metrics updates. || 5.9.25 | 2026-12-06 | PKG145: Test Coverage & Quality Audit remediation - fixed hidden Lib_JS/Canvas test_canvas_core.js v1.2.0 assertion failure, added dedicated path_guard & upgrade test suites across PY/JS/SH, sealed /tmp leaks via EXIT traps in 3 Bash Core test suites, upgraded run_tests.sh to surface JS/SH failure output and run JS families, and archived dev/Test_Coverage_and_Quality_Audit_Report.md. || 5.9.25 | 2026-12-06 | PKG144: Full Core parity, error registration, and cohesion remediation - achieved 81/81 4-way E_* error constant parity in Lib_TS/Core/lib_bejson_Core_bejson_errors.ts (fixing TS SF/legacy compile imports), fixed 104db->105db col-1 record_uuid bug and added bejson_upgrade_to_105sf across JS/TS/SH, aligned @bejson:mod sf_validator dependency graphs across PY/JS/TS/SH, and exported bejson_upgrade in Lib_TS/Core/index.ts. || 5.9.25 | 2026-12-06 | PKG143: Red-team security audit & hardening across PY/JS/TS/SH - eliminated JS/TS prototype-key confusion via Object.create(null) maps, blocked NaN/Infinity and corrupt UTF-8 in PY SF, converted recursive FK cascade DFS to O(V+E) iterative stack with two-pass diamond-safe restrict enforcement, replaced predictable temp filenames with crypto-random/mktemp, isolated field-def aliasing, added 1500-deep cascade & adversarial tests. || 5.9.25 | 2026-12-06 | PKG142: Hardened 104SF/105SF across PY/JS/TS/SH - added write-time cell type and UUIDv4 checks, O(1) row-count-stamped UUID index for bulk inserts, 104SF forbidden-metadata enforcement, validate_bejson 104SF/105SF dispatch in JS/TS/SH, Bash SF validator 6-point parity remediation, TS sf_core CRUD parity, replaced V3 with authoritative Crash Course 105-V4, removed stray nested 2.2MB zip. || 5.9.25 | 2026-12-02 | PKG139: re-pinned all 5 AI_Extensions plugin SHA-256 manifests after the PKG138 Release_Version header re-stamp, regenerated ai_core_freeze_manifest (35 stale entries), restored .gitignore/.github/tools/compile_core.py, converted bejson_project.json to the standard v1.7.0 root-package schema. || 5.9.25 | 2026-11-30 | Restored authentic libraries_105 manifest (reset borrowed BEJSON_Core GUID to GUID_PLACEHOLDER); completed Rev 4.1 Phase 0/1 (recursive POSIX freeze keys in AI_Core_validator, crash-safe per-series run_tests.sh logging with 4 language logs and --families flag). || 5.9.24 | 2026-11-29 | Registered Playwright family in BEJSON/data/families.bejson, added AI_Core 2.2.0 (interfaces, config_manager, router, BUBBLE_MAX_ALLOTMENTS=12, errors 245/249), re-pinned AI_Extensions SHA-256 manifests, and synced Release 310 @bejson:mod Core tags. || 5.9.21 | 2026-11-23 | Canvas_Flow 1.1.0 sync (PKG133).",
+      "None reported.",
+      "None recorded."
+    ]
+  ],
+  "Date_Modified": "2026-12-31"
+}

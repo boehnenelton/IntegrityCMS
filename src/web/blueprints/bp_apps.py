@@ -11,7 +11,7 @@ from typing import Any
 import html
 from flask import Blueprint, current_app, request
 
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.web.ui_components import extract_single_upload, redirect_with_flash, render_server_file_picker

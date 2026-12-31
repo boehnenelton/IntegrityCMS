@@ -69,7 +69,7 @@ class _SecretRedactionFilter(logging.Filter):
         """Redact sensitive values from log record message and formatted exception text."""
         try:
             rendered = record.getMessage()
-        except Exception:
+        except (TypeError, ValueError, KeyError, IndexError):
             rendered = str(record.msg)
         redacted = redact_sensitive_text(rendered)
         if redacted != rendered:

@@ -145,7 +145,7 @@ class EditorialRenderer:
                     featured_asset_filename=build_ctx.asset_filename(sibling.get(FIELDS.PAGE_FEATURED_ASSET_FK)),
                     theme_name=build_ctx.theme_name,
                     rel_prefix=rel_prefix,
-                    author_name=build_ctx.author_name(sibling.get(FIELDS.PAGE_AUTHOR_UUID_FK)),
+                    author_name=build_ctx.author_name(build_ctx.effective_author_uuid(sibling)),
                     timestamp_iso=effective_page_timestamp(sibling),
                 )
             )
@@ -167,7 +167,7 @@ class EditorialRenderer:
     @staticmethod
     def _build_author_byline(build_ctx: BuildContext, page_record: Dict[str, Any], rel_prefix: str) -> str:
         """Build author byline."""
-        author = build_ctx.authors_by_uuid.get(page_record.get(FIELDS.PAGE_AUTHOR_UUID_FK) or "")
+        author = build_ctx.authors_by_uuid.get(build_ctx.effective_author_uuid(page_record) or "")
         parts: List[str] = []
         if author and author.get(FIELDS.AUTHOR_DISPLAY_NAME):
             author_slug = build_ctx.author_slug(author[FIELDS.RECORD_UUID])

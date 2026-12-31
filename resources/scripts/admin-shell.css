@@ -969,3 +969,19 @@ summary:focus-visible {
   font-family: var(--font-mono);
   font-size: 0.88rem;
 }
+
+/* Debug AGENTS.md Modal Editor */
+.icms-agents-modal__textarea {
+  width: 100%;
+  min-height: 360px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  resize: vertical;
+  border-radius: var(--radius-none);
+}
+.icms-agents-modal__foot {
+  padding-left: 0;
+  padding-right: 0;
+  margin-top: var(--space-3);
+}

@@ -14,6 +14,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_resources
 from pathlib import Path
 
 from src.domain.dom_security import validate_external_build_root
@@ -34,7 +35,7 @@ class TestStep2MultisiteRegistry(unittest.TestCase):
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
         self.ext_root = Path(self._ext_tmp.name) / "external_sites"
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
+        stage_resources(self.project_root, self.tmp_root)
         self.base_paths = CMSPaths.from_root(self.tmp_root)
 
     def tearDown(self) -> None:

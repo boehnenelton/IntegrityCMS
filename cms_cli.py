@@ -67,9 +67,19 @@ from src.services.svc_themes import clone_theme_pack, list_theme_packs_info
 LOGGER = logging.getLogger("src.cms_cli")
 
 
+def _write_stdout(text: str) -> None:
+    """Write a line to stdout without using bare print()."""
+    sys.stdout.write(text + "\n")
+
+
+def _write_stderr(text: str) -> None:
+    """Write a line to stderr without using bare print()."""
+    sys.stderr.write(text + "\n")
+
+
 def _emit_tuple(code: int, payload: dict) -> int:
     """Emit tuple."""
-    print(json.dumps(payload, indent=2))
+    _write_stdout(json.dumps(payload, indent=2))
     return code
 
 
@@ -79,14 +89,14 @@ def cmd_build(paths: CMSPaths, args: argparse.Namespace, registry: SiteRegistryS
     if args.site and not slot_exists and not getattr(args, "init", False):
         msg = f"Refusing to build uninitialized slot '{paths.site_key}'. Activate it in /sites or pass --init."
         LOGGER.warning(msg)
-        print(msg, file=sys.stderr)
+        _write_stderr(msg)
         return 2
     bootstrap_cms(paths)
     if registry is not None:
         registry.mark_slot_initialized(paths.site_key)
     builder = StaticSiteBuilder(paths)
     res = builder.build(clean=not args.incremental, prune_unused_assets=not args.no_prune)
-    print(json.dumps(res, indent=2))
+    _write_stdout(json.dumps(res, indent=2))
     return 0 if res.get("ok") else 1
 
 
@@ -94,7 +104,7 @@ def cmd_preview(paths: CMSPaths, args: argparse.Namespace) -> int:
     """Perform cmd preview."""
     mgr = PreviewServerManager(paths, host=args.host, port=args.port)
     info = mgr.start()
-    print(f"Preview server running at {info['url']} (serving {info['directory']})")
+    _write_stdout(f"Preview server running at {info['url']} (serving {info['directory']})")
     if args.once:
         mgr.stop()
         return 0
@@ -114,7 +124,7 @@ def cmd_deploy(paths: CMSPaths, args: argparse.Namespace) -> int:
         token_pointer_ref=args.token_ref,
         dry_run=args.dry_run,
     )
-    print(json.dumps(res, indent=2))
+    _write_stdout(json.dumps(res, indent=2))
     return 0 if res.get("ok") else 1
 
 
@@ -122,37 +132,76 @@ def cmd_reset(paths: CMSPaths, args: argparse.Namespace) -> int:
     """Perform cmd reset."""
     if not args.confirm:
         LOGGER.warning("Refusing Factory Reset without --confirm flag.")
-        print("Refusing Factory Reset without --confirm flag.", file=sys.stderr)
+        _write_stderr("Refusing Factory Reset without --confirm flag.")
         return 2
     res = factory_reset(paths)
-    print(json.dumps(res, indent=2))
+    _write_stdout(json.dumps(res, indent=2))
     return 0 if not res.get("verify_errors") else 1
 
 
 def cmd_lint(paths: CMSPaths, args: argparse.Namespace) -> int:
-    """Perform cmd lint."""
+    """Perform cmd lint (fail-closed if target directory is missing or has zero HTML files)."""
     if args.builds:
         target = paths.builds_dir
     else:
         site_config = EntityCRUDService(paths).get_site_config_map() if paths.manifest_path.exists() else {}
         active_pack = sanitize_theme_pack(site_config.get("theme_pack", "default"))
         target = paths.theme_templates_dir(active_pack)
+    if not target.is_dir():
+        _write_stdout(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": f"Lint target directory not found: {target}",
+                    "target": str(target),
+                    "files_linted": 0,
+                    "violations": {},
+                },
+                indent=2,
+            )
+        )
+        return 2
+    html_files = sorted(target.rglob("*.html"))
+    if not html_files:
+        _write_stdout(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": f"No HTML files found in lint target: {target}",
+                    "target": str(target),
+                    "files_linted": 0,
+                    "violations": {},
+                },
+                indent=2,
+            )
+        )
+        return 2
     violations = {}
-    for html_file in sorted(target.rglob("*.html")):
+    for html_file in html_files:
         template_violations = audit_template(html_file)
         if template_violations:
             violations[str(html_file.relative_to(target))] = template_violations
-    print(json.dumps({"target": str(target), "violations": violations}, indent=2))
+    _write_stdout(
+        json.dumps(
+            {
+                "ok": not violations,
+                "target": str(target),
+                "files_linted": len(html_files),
+                "violations": violations,
+            },
+            indent=2,
+        )
+    )
     return 0 if not violations else 1
 
 
 def cmd_check_links(paths: CMSPaths, _args: argparse.Namespace) -> int:
     """Perform cmd check links."""
     if not paths.builds_dir.exists():
-        print(json.dumps({"ok": False, "error": f"Build directory not found: {paths.builds_dir}"}, indent=2))
+        _write_stdout(json.dumps({"ok": False, "error": f"Build directory not found: {paths.builds_dir}"}, indent=2))
         return 2
     report = check_build_internal_links(paths.builds_dir)
-    print(json.dumps(report, indent=2))
+    _write_stdout(json.dumps(report, indent=2))
     return 0 if report.get("ok") else 1
 
 

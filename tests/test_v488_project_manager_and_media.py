@@ -122,8 +122,10 @@ class TestV488ProjectManagerAndMedia(unittest.TestCase):
         mgr_html = mgr_resp.get_data(as_text=True)
         self.assertIn('id="project_manager_select"', mgr_html)
         self.assertIn("Edit Project: BEJSON Engine", mgr_html)
-        self.assertIn("projects/bejson-engine/media/", mgr_html)
-        self.assertIn('id="subpage_manager_select"', mgr_html)
+        media_tab_html = self.client.get(f"/projects?project_uuid={proj_uuid}&tab=media").get_data(as_text=True)
+        self.assertIn("projects/bejson-engine/media/", media_tab_html)
+        sub_tab_html = self.client.get(f"/projects?project_uuid={proj_uuid}&tab=subpages").get_data(as_text=True)
+        self.assertIn('id="subpage_manager_select"', sub_tab_html)
 
         # Add sub-page via inline form and load via sub_slug combo-box
         add_sub = self.client.post(

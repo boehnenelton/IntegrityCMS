@@ -6,7 +6,7 @@ Module Purpose:  Tier 2 Physical BEJSON 105a Session Chat Logger & Post-Dispatch
                  or history/<session>/<yy-mm-dd>_.bejson (global) using Core locking & atomic writes.
 Architecture:    BEJSON 105a Integrity Era (ResilientPIDLock + bejson_core_add_record_105 + atomic_write).
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-05
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

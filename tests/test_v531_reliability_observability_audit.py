@@ -133,7 +133,10 @@ class TestV531ReliabilityAndObservability(unittest.TestCase):
             for idx in range(20):
                 builder._log(lines, f"Line {idx} " + ("x" * 40))
             final_text = paths.build_log_path.read_text(encoding="utf-8")
-            self.assertIn("[TRUNCATED]", final_text)
+            self.assertIn("[ROTATED]", final_text)
+            backup_path = paths.build_log_path.with_name(f"{paths.build_log_path.name}.1")
+            self.assertTrue(backup_path.is_file())
+            self.assertIn("Line 19", final_text)
             self.assertLess(len(final_text), 512)
 
     def test_obs03_configure_logging_syncs_handler_levels(self) -> None:

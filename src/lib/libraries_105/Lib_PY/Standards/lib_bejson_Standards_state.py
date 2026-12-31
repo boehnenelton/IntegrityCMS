@@ -7,7 +7,15 @@ Purpose   : Standards STATE: Stateful context manager for BEJSON 105 Standards L
 VERSION   : 3.2.0
 Author    : Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID : 7c89d231-1e42-4f09-9b55-d4a8ef71c991
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Standards_state.py
+Family:         Standards
+Module Purpose: lib_bejson_Standards_state module in Standards family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  7cff2f5b-5a41-4f09-b36d-b336a34ea530
 """
 from __future__ import annotations
 

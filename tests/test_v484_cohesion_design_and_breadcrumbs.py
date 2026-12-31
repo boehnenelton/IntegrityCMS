@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 from src.infra.inf_paths import CMSPaths
@@ -28,9 +29,7 @@ class TestV484CohesionDesignAndBreadcrumbs(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(prefix="icms_v484_cohesion_")
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.tmp_root)
         self.crud = EntityCRUDService(self.paths)
         self.app = create_app(self.paths)
         self.app.config["TESTING"] = True

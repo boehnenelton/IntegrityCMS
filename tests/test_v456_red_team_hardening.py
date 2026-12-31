@@ -7,11 +7,12 @@ import os
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 import zipfile
 from pathlib import Path
 from unittest import mock
 
-from src.infra import inf_web_shell
+from src.web import web_admin_shell_renderer as inf_web_shell
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms
@@ -28,9 +29,7 @@ class TestV456RedTeamHardening(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.tmp_root)
         inf_web_shell.reset_auth_rate_limits()
 
     def tearDown(self) -> None:

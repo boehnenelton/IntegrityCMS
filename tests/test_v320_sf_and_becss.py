@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 import src.lib  # noqa: F401
@@ -27,7 +28,7 @@ from src.domain.dom_schema_105 import get_canonical_entities
 from src.domain.dom_theme_engine import compose_theme_css
 from src.infra.inf_db_105 import DB105Gateway
 from src.infra.inf_paths import CMSPaths
-from src.infra.inf_web_shell import render_admin_shell
+from src.web.web_admin_shell_renderer import render_admin_shell
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import bootstrap_cms, factory_reset
 from src.services.svc_site_builder import StaticSiteBuilder
@@ -41,9 +42,7 @@ class TestV320SFAndBECSS(unittest.TestCase):
         self.temp_dir_handle = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.temp_root = Path(self.temp_dir_handle.name)
-        shutil.copytree(self.project_root / "resources", self.temp_root / "resources")
-        self.cms_paths = CMSPaths.from_root(self.temp_root)
-        bootstrap_cms(self.cms_paths)
+        self.cms_paths = stage_bootstrapped_cms_slot(self.project_root, self.temp_root)
 
     def tearDown(self) -> None:
         self.temp_dir_handle.cleanup()

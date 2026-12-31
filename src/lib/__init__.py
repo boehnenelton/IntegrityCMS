@@ -17,7 +17,6 @@ _FAMILIES = (
     "Taxonomies",
     "Tax_Scaffolds",
     "EBook",
-    "Graphics",
     "AI_Core",
 )
 

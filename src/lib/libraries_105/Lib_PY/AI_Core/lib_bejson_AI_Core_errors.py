@@ -4,7 +4,7 @@ Family:          AI_Core
 Module Purpose:  Centralized Family Error Code Registry for AI Provider Interfaces & Model Dispatch
 Architecture:    BEJSON 105 Error Registry Standard (Allocated Range: 200 - 249)
 Version:         2.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-17
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
@@ -46,7 +46,7 @@ ERR_AI_TOOLING_DISABLED: Final[int] = 217
 ERR_AI_TOOLING_SYSTEM_NOT_FOUND: Final[int] = 218
 ERR_AI_TOOL_EXECUTION_FAILED: Final[int] = 219
 
-# Security, Vault & JIT Key Errors (220 - 226)
+# Security, Vault & JIT Key Errors (220 - 224)
 ERR_AI_VAULT_NOT_FOUND: Final[int] = 220
 ERR_AI_VAULT_PARSE_FAILED: Final[int] = 221
 ERR_AI_KEY_MISSING: Final[int] = 222

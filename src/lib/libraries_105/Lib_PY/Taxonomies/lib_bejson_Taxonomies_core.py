@@ -5,7 +5,15 @@ Purpose   : Taxonomies CORE: everything that reads or writes the registry (const
 VERSION   : 3.1.0
 Author    : Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID : 5a9e2c14-8b73-4f10-9a35-1c4d8e20f115
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Taxonomies_core.py
+Family:         Taxonomies
+Module Purpose: lib_bejson_Taxonomies_core module in Taxonomies family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  5d05c967-b32c-4e07-8d56-36ae59dcb3fa
 """
 from __future__ import annotations
 
@@ -510,15 +518,25 @@ def bejson_taxonomies_sync_ledger(manifest_path: str, entity_name: str) -> Dict[
     return {"renamed": renamed, "retired": retired,
             "unledgered": [f["name"] for f in doc["Fields"] if f["field_uuid"] not in ledgered]}
 def bejson_taxonomies_stamp_audit(manifest_path: str) -> None:
-    """Refresh each taxonomy's tracked-field count and audit timestamp."""
+    """Refresh each taxonomy's tracked-field count and audit timestamp in one atomic write."""
     counts: Dict[str, int] = {}
     for r in _active_ledger(manifest_path):
         counts[r[FE_TAXONOMY]] = counts.get(r[FE_TAXONOMY], 0) + 1
     now = now_utc()
-    for t in bejson_taxonomies_list_taxonomies(manifest_path):
-        uid = t["taxonomy_uuid"]
-        mfdb_core_update_entity_record_105(manifest_path, E_TAXONOMY, uid, TX_COUNT, counts.get(uid, 0))
-        mfdb_core_update_entity_record_105(manifest_path, E_TAXONOMY, uid, TX_AUDIT, now)
+    tax_path = entity_path(manifest_path, E_TAXONOMY)
+    with entity_lock(tax_path):
+        doc = bejson_core_load_file(tax_path)
+        fmap = bejson_core_get_field_map(doc)
+        count_idx = fmap[TX_COUNT]
+        audit_idx = fmap[TX_AUDIT]
+        changed = False
+        for row in doc.get("Values", []):
+            uid = row[0]
+            row[count_idx] = counts.get(uid, 0)
+            row[audit_idx] = now
+            changed = True
+        if changed:
+            write_doc(doc, tax_path)
 def bejson_taxonomies_audit_database(manifest_path: str) -> Dict[str, Any]:
     """Whole-registry audit (delegates to lib_bejson_Taxonomies_validator). Never raises on findings."""
     import lib_bejson_Taxonomies_validator as val  # local import keeps the validator out of the ledger's import chain

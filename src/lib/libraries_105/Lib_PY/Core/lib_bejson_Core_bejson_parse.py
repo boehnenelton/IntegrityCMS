@@ -9,7 +9,7 @@ Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
 RELATIONAL_ID:  ffe7963f-17c5-442e-a978-1ab143d71540
-Release_Version: 320
+Release_Version: 350
 
 Changelog:
   2.1.1 - AUDIT FIX (best-practices sweep): replaced print() with
@@ -17,6 +17,8 @@ Changelog:
           policy 7.3 forbids print() for logging; this one ran inside
           real library logic (not a __main__ guard) so it was a genuine
           violation, not a demo message.
+Module Purpose: Rapid indexing and retrieval engine for dense tabular data.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 import datetime

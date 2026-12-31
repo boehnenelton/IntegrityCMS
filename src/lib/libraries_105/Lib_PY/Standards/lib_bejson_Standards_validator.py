@@ -8,7 +8,15 @@ RELATIONAL_ID : 7879bfe6-7c9c-40ba-8b73-7cd9322b2e6a
 
 Required tier: timestamp, level, subsystem, event key, message, process id. Every other column is
 optional: stored as null when omitted, format-checked when present.
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Standards_validator.py
+Family:         Standards
+Module Purpose: lib_bejson_Standards_validator module in Standards family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  5ee30626-998c-423f-bc8c-ae2f5e6bd527
 """
 from __future__ import annotations
 

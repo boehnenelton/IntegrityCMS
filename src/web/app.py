@@ -19,6 +19,7 @@ VERSION = get_project_version()
 import hmac
 import html
 import logging
+import re
 import os
 import secrets
 import socket
@@ -39,10 +40,15 @@ from web.routes.custom_builder import custom_builder_bp as mtv_custom_builder_bp
 from web.routes.exporter import exporter_bp as mtv_exporter_bp
 
 from src.infra.inf_db_105 import MFDBCoreError
-from src.infra.inf_logging import configure_logging, reset_log_context, set_log_context
+from src.infra.inf_logging import (
+    configure_logging,
+    redact_sensitive_text,
+    reset_log_context,
+    set_log_context,
+)
 from src.infra.inf_paths import CMSPaths
 from src.infra.inf_secrets import SecretVaultResolver, load_or_create_session_secret
-from src.infra.inf_web_shell import (
+from src.web.web_admin_shell_renderer import (
     clear_session_authentication,
     mark_session_authenticated,
     register_auth_guard,
@@ -244,6 +250,21 @@ def _register_auth_routes(app: Flask) -> None:
         return redirect_with_flash("/login", "Signed out.")
 
 
+_CLIENT_ABS_PATH_RE = re.compile(r'''(?:[A-Za-z]:\\[^\s'"<>]+|/(?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]*)''')
+
+
+def _sanitize_client_error_message(raw_message: str, fallback: str) -> str:
+    """Redact absolute filesystem paths and control characters before sending 4xx error text to clients."""
+    cleaned = redact_sensitive_text(str(raw_message or "")).replace("\r", " ").replace("\n", " ").strip()
+    if not cleaned:
+        return fallback
+    cleaned = _CLIENT_ABS_PATH_RE.sub("[path]", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > 240:
+        cleaned = cleaned[:237].rstrip() + "..."
+    return cleaned or fallback
+
+
 def create_app(paths: Optional[CMSPaths] = None, bind_host: Optional[str] = None) -> Flask:
     """Create and configure the unified IntegrityCMS Flask Admin application."""
     base_paths = paths or CMSPaths.from_root()
@@ -346,19 +367,26 @@ def _register_error_handlers(app: Flask) -> None:
     def _handle_mfdb_error(exc: MFDBCoreError) -> Any:
         """Handle mfdb error."""
         _log_error("MFDBCoreError", exc)
-        return _negotiated_error(str(exc), "MFDB_INTEGRITY_CONFLICT", 409)
+        safe_msg = _sanitize_client_error_message(
+            str(exc), "Database integrity conflict. Please retry or check server logs."
+        )
+        return _negotiated_error(safe_msg, "MFDB_INTEGRITY_CONFLICT", 409)
 
     @app.errorhandler(OperationConflictError)
     def _handle_conflict_error(exc: OperationConflictError) -> Any:
         """Handle conflict error."""
         _log_error("OperationConflictError", exc)
-        return _negotiated_error(str(exc), "OPERATION_LOCKED", 409)
+        safe_msg = _sanitize_client_error_message(
+            str(exc), "Another operation is currently active for this slot."
+        )
+        return _negotiated_error(safe_msg, "OPERATION_LOCKED", 409)
 
     @app.errorhandler(ValueError)
     def _handle_value_error(exc: ValueError) -> Any:
         """Handle value error."""
         _log_error("ValueError", exc)
-        return _negotiated_error(str(exc), "BAD_REQUEST", 400)
+        safe_msg = _sanitize_client_error_message(str(exc), "Invalid request parameters.")
+        return _negotiated_error(safe_msg, "BAD_REQUEST", 400)
 
     @app.errorhandler(Exception)
     def _handle_unexpected_error(exc: Exception) -> Any:

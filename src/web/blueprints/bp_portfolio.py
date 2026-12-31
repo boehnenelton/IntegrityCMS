@@ -22,7 +22,7 @@ from src.domain.dom_projects import (
     parse_project_meta,
 )
 from src.domain.dom_security import sanitize_slug
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_github import GitHubPortfolioService
 from src.services.svc_lifecycle import get_dashboard_summary
@@ -31,6 +31,7 @@ from src.services.svc_projects import ProjectService
 from src.web.ui_components import (
     extract_single_upload,
     redirect_with_flash,
+    render_section_subnav,
     render_server_file_picker,
     wants_html_response,
 )
@@ -67,14 +68,36 @@ def _extract_bindings_from_form(form_data: Any) -> Dict[str, str]:
     }
 
 
-def _manager_url(project_uuid: str = "", sub_slug: str = "") -> str:
-    """Perform manager url."""
+def _manager_url(project_uuid: str = "", sub_slug: str = "", tab: str = "") -> str:
+    """Build /projects URL preserving project_uuid, sub_slug, and active sub-tab."""
     params: Dict[str, str] = {}
     if project_uuid:
         params[FIELDS.PROJECT_UUID] = project_uuid
+    effective_tab = tab or ("subpages" if sub_slug else "")
+    if effective_tab:
+        params["tab"] = effective_tab
     if sub_slug:
         params["sub_slug"] = sub_slug
     return f"/projects?{urlencode(params)}" if params else "/projects"
+
+
+def _render_projects_subnav(active_tab: str, selected_uuid: str = "") -> str:
+    """Render top sub-tab switcher for the Projects section."""
+    if selected_uuid:
+        tabs = [
+            ("all", _manager_url(tab="all"), "All Projects"),
+            ("edit", _manager_url(selected_uuid, tab="edit"), "Project Settings"),
+            ("subpages", _manager_url(selected_uuid, tab="subpages"), "Sub-Pages"),
+            ("media", _manager_url(selected_uuid, tab="media"), "Media"),
+            ("posts", _manager_url(selected_uuid, tab="posts"), "Linked Posts"),
+            ("new", _manager_url(tab="new"), "New Project"),
+        ]
+    else:
+        tabs = [
+            ("all", _manager_url(tab="all"), "All Projects"),
+            ("new", _manager_url(tab="new"), "New Project"),
+        ]
+    return render_section_subnav(tabs, active_key=active_tab, aria_label="Projects Sections")
 
 
 def _render_project_selector_card(projects: List[Dict[str, Any]], selected_uuid: str) -> str:
@@ -369,16 +392,27 @@ def _render_projects_overview_table(
     )
 
 
-def _render_loaded_project_workspace(
-    paths: Any,
+def _render_loaded_project_tab(
     crud: EntityCRUDService,
     svc: ProjectService,
     rec: Dict[str, Any],
+    active_tab: str,
     selected_sub_slug: str = "",
 ) -> str:
-    """Render loaded project workspace."""
+    """Render a single sub-tab view for the currently loaded project."""
     record_uuid = rec[FIELDS.RECORD_UUID]
-    meta = parse_project_meta(rec.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
+    if active_tab == "media":
+        return _render_project_media_card(rec, svc.list_project_media(record_uuid))
+    if active_tab == "subpages":
+        meta = parse_project_meta(rec.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
+        return _render_subpages_card(
+            record_uuid,
+            sanitize_slug(rec.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(record_uuid)),
+            meta["sub_pages"],
+            selected_sub_slug=selected_sub_slug,
+        )
+    if active_tab == "posts":
+        return _render_linked_posts_card(svc.list_linked_posts(record_uuid))
     form_html = _render_project_form(
         rec,
         crud.list_records("Category"),
@@ -395,26 +429,28 @@ def _render_loaded_project_workspace(
     )
     delete_html = (
         f'<form class="icms-inline-form--spaced" method="post" action="/projects/delete/{html.escape(record_uuid)}">'
-        f'{csrf_input()}'
+        f"{csrf_input()}"
         '<button class="btn btn-danger" type="submit">Delete Project</button></form>'
     )
     return (
         f'<div class="card"><h2>Edit Project: {html.escape(rec.get(FIELDS.PROJECT_TITLE) or "")}</h2>'
         f"{form_html}{gh_sync_html}{delete_html}</div>"
-        + _render_project_media_card(rec, svc.list_project_media(record_uuid))
-        + _render_subpages_card(
-            record_uuid,
-            sanitize_slug(rec.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(record_uuid)),
-            meta["sub_pages"],
-            selected_sub_slug=selected_sub_slug
-        )
-        + _render_linked_posts_card(svc.list_linked_posts(record_uuid))
     )
+
+
+def _resolve_projects_tab(raw_tab: str, has_selected: bool, has_sub_slug: bool) -> str:
+    """Resolve and validate the active Projects sub-tab key."""
+    if has_selected:
+        allowed = {"all", "edit", "subpages", "media", "posts", "new"}
+        if raw_tab in allowed:
+            return raw_tab
+        return "subpages" if has_sub_slug else "edit"
+    return "new" if raw_tab == "new" else "all"
 
 
 @bp_portfolio.route("/projects")
 def projects_index() -> Any:
-    """Handle GET /projects (projects index)."""
+    """Handle GET /projects with top sub-tab view switching."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
@@ -422,6 +458,8 @@ def projects_index() -> Any:
     selected_uuid = request.args.get(FIELDS.PROJECT_UUID, "").strip()
     selected_sub_slug = request.args.get("sub_slug", "").strip()
     selected_rec = crud.get_record("ProjectShowcase", selected_uuid) if selected_uuid else None
+    raw_tab = request.args.get("tab", "").strip().lower()
+    active_tab = _resolve_projects_tab(raw_tab, selected_rec is not None, bool(selected_sub_slug))
 
     all_categories = crud.list_records("Category")
     cats_by_uuid = {cat[FIELDS.RECORD_UUID]: cat.get(FIELDS.CAT_NAME) or "" for cat in all_categories}
@@ -431,12 +469,9 @@ def projects_index() -> Any:
         if proj_fk:
             posts_count_by_proj[proj_fk] = posts_count_by_proj.get(proj_fk, 0) + 1
 
-    body_parts = [_render_project_selector_card(projects, selected_rec[FIELDS.RECORD_UUID] if selected_rec else "")]
-    if selected_rec:
-        body_parts.append(
-            _render_loaded_project_workspace(paths, crud, svc, selected_rec, selected_sub_slug=selected_sub_slug)
-        )
-    else:
+    loaded_id = selected_rec[FIELDS.RECORD_UUID] if selected_rec else ""
+    body_parts = [_render_projects_subnav(active_tab, loaded_id)]
+    if active_tab == "new":
         create_form = _render_project_form(
             {},
             all_categories,
@@ -445,7 +480,14 @@ def projects_index() -> Any:
             action_url="/projects/new",
         )
         body_parts.append(f'<div class="card"><h2>New Project</h2>{create_form}</div>')
-    body_parts.append(_render_projects_overview_table(projects, cats_by_uuid, posts_count_by_proj))
+    elif active_tab == "all" or not selected_rec:
+        body_parts.append(_render_project_selector_card(projects, loaded_id))
+        body_parts.append(_render_projects_overview_table(projects, cats_by_uuid, posts_count_by_proj))
+    else:
+        body_parts.append(_render_project_selector_card(projects, loaded_id))
+        body_parts.append(
+            _render_loaded_project_tab(crud, svc, selected_rec, active_tab, selected_sub_slug=selected_sub_slug)
+        )
 
     flash_msg = request.args.get("msg", "")
     flash_level = request.args.get("level", "info")
@@ -498,7 +540,7 @@ def projects_new() -> Any:
     body = _render_project_selector_card(
         crud.list_records("ProjectShowcase"),
         ""
-    ) + f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
+    ) + _render_projects_subnav("new") + f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
     return render_admin_shell(
         "New Project",
         body,
@@ -543,9 +585,10 @@ def projects_edit(record_uuid: str) -> Any:
 
     projects = crud.list_records("ProjectShowcase")
     selected_sub = request.args.get("sub_slug", "").strip()
-    body = _render_project_selector_card(projects, record_uuid) + _render_loaded_project_workspace(
-        paths, crud, svc, rec, selected_sub_slug=selected_sub
-    )
+    body = _render_project_selector_card(projects, record_uuid) + (
+            _render_projects_subnav("edit", record_uuid)
+            + _render_loaded_project_tab(crud, svc, rec, "edit")
+        )
     return render_admin_shell(
         "Edit Project",
         body,
@@ -580,7 +623,7 @@ def projects_media_upload(record_uuid: str) -> Any:
     try:
         picked = extract_single_upload(paths, "file", max_bytes=read_limit)
         if not picked:
-            return redirect_with_flash(_manager_url(record_uuid), "Please select a file to upload.", "err")
+            return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Please select a file to upload.", "err")
         picked_name, raw_bytes = picked
         res = svc.upload_project_media(
             project_uuid=record_uuid,
@@ -589,7 +632,7 @@ def projects_media_upload(record_uuid: str) -> Any:
             raw_bytes=raw_bytes,
         )
         return redirect_with_flash(
-            _manager_url(record_uuid),
+            _manager_url(record_uuid, tab="media"),
             f"Uploaded {res['filename']} to {res['slot']}.",
         )
     except ValueError as exc:
@@ -602,8 +645,8 @@ def projects_media_delete(record_uuid: str, filename: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     deleted = ProjectService(paths).delete_project_media(record_uuid, filename)
     if not deleted:
-        return redirect_with_flash(_manager_url(record_uuid), "Project media file not found.", "err")
-    return redirect_with_flash(_manager_url(record_uuid), "Project media deleted.")
+        return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Project media file not found.", "err")
+    return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Project media deleted.")
 
 
 @bp_portfolio.route("/projects/media/<project_slug>/<filename>")
@@ -731,7 +774,7 @@ def projects_subpage_delete(record_uuid: str, sub_slug: str) -> Any:
     deleted = ProjectService(paths).delete_sub_page(record_uuid, sub_slug)
     if not deleted:
         return redirect_with_flash(_manager_url(record_uuid), "Sub-page not found.", "err")
-    return redirect_with_flash(_manager_url(record_uuid), "Sub-page deleted.")
+    return redirect_with_flash(_manager_url(record_uuid, tab="subpages"), "Sub-page deleted.")
 
 
 @bp_portfolio.route("/projects/github/sync", methods=["POST"])

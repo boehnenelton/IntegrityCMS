@@ -1,7 +1,7 @@
 """
 Phase 6 Exit Gate Verification Suite: Hardening & AST Tier-Isolation Audit.
 Verifies:
-- Zero Flask imports in src/lib/, src/domain/, src/services/, cms_cli.py, and src/infra/ (except inf_web_shell.py)
+- Zero Flask imports in src/lib/, src/domain/, src/services/, cms_cli.py, and src/infra/ (zero exceptions)
 - Active build lock blocks Factory Reset with OperationConflictError (409)
 - MFDB v1.40 deep_verify == [] on live workspace
 """
@@ -43,8 +43,6 @@ class TestPhase6Hardening(unittest.TestCase):
         forbidden_files: list[Path] = [root / "cms_cli.py"]
         for sub in ("src/domain", "src/services", "src/infra"):
             for py in (root / sub).rglob("*.py"):
-                if py.name == "inf_web_shell.py":
-                    continue
                 forbidden_files.append(py)
         # Also check src/lib/__init__.py
         forbidden_files.append(root / "src" / "lib" / "__init__.py")

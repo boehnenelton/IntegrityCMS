@@ -25,7 +25,7 @@ from src.domain.dom_videos import (
     normalize_video_source_type,
     normalize_video_visibility,
 )
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_videos import VideoHubService
@@ -281,20 +281,6 @@ def _render_video_editor_form(
         f'<button class="btn btn-red" type="submit">{html.escape(submit_label)}</button> '
         '<a class="btn" href="/videos">Back to Video Hub</a>'
         "</div></form></div>"
-    )
-
-
-def _render_video_filter_bar() -> str:
-    """Render the Video Hub source filter toolbar."""
-    return (
-        '<div class="card">'
-        '<a class="btn" href="/videos">All Sources</a> '
-        '<a class="btn" href="/videos?source=youtube">YouTube</a> '
-        '<a class="btn" href="/videos?source=direct">Direct Video</a> '
-        '<a class="btn" href="/videos?source=twitter">X / Twitter</a> '
-        '<a class="btn btn-red" href="/videos/new">New Video Page</a> '
-        '<a class="btn" href="/videos/playlists">Manage Playlists</a>'
-        "</div>"
     )
 
 

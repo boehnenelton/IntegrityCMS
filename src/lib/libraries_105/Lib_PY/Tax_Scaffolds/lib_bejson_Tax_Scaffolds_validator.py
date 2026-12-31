@@ -5,7 +5,15 @@ Purpose   : Tax_Scaffolds VALIDATOR: plans and checks a graft before anything is
 VERSION   : 3.0.0
 Author    : Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID : e1ec4fbe-9d8c-43d8-9b0f-40a3a2deeecf
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Tax_Scaffolds_validator.py
+Family:         Tax_Scaffolds
+Module Purpose: lib_bejson_Tax_Scaffolds_validator module in Tax_Scaffolds family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  239ce598-de2c-43e2-a38d-6a67a1bf51c5
 """
 from __future__ import annotations
 

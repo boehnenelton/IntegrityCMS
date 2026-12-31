@@ -9,7 +9,7 @@ Glossary:        BEJSON 105, 105a, and 105SF are the Integrity Era formats (Form
                  (Record_Type_Parent discriminator, null-padding). MFDB is NOT a format and NOT 104db: it is a layer made of one 104a manifest
                  (105a.mfdb.bejson) plus dense 104 entity files linked by Parent_Hierarchy. mfdb140 = an MFDB packed into one Chunked-105a document.
 Version:         2.1.4
-Release_Version: 320
+Release_Version: 350
 Date:            2026-10-06
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

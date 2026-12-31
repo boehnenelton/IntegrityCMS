@@ -4,7 +4,7 @@ Family:          AI_Core
 Module Purpose:  BEJSON 105 Persistent Context Imports & Active Turn Attachment Imports Manager
 Architecture:    BEJSON 105 Multi-AI Gateway (Tier 2: Context Bubble Storage & Section Builders)
 Version:         2.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-20
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 try:
@@ -69,9 +70,7 @@ class TestPlaywrightE2E(unittest.TestCase):
         self.temp_dir_handle = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.temp_root = Path(self.temp_dir_handle.name)
-        shutil.copytree(self.project_root / "resources", self.temp_root / "resources")
-        self.cms_paths = CMSPaths.from_root(self.temp_root)
-        bootstrap_cms(self.cms_paths)
+        self.cms_paths = stage_bootstrapped_cms_slot(self.project_root, self.temp_root)
         StaticSiteBuilder(self.cms_paths).build()
 
         self.flask_app = create_app(self.cms_paths)

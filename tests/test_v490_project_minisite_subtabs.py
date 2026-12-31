@@ -66,7 +66,7 @@ class TestV490ProjectMinisiteSubtabs(unittest.TestCase):
         self.svc.upsert_sub_page(proj_uuid, title="Roadmap", body_md="Next milestone.", sub_slug="roadmap", order=2)
 
         # Admin manager shows exact /projects/nova-engine/quickstart.html path
-        mgr_resp = self.client.get(f"/projects?project_uuid={proj_uuid}")
+        mgr_resp = self.client.get(f"/projects?project_uuid={proj_uuid}&tab=subpages")
         self.assertEqual(mgr_resp.status_code, 200)
         self.assertIn("/projects/nova-engine/quickstart.html", mgr_resp.get_data(as_text=True))
 

@@ -20,6 +20,10 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from src.domain.dom_security import sanitize_filename_stem, sanitize_slug, sanitize_url
+from src.domain.dom_service_payload_contracts import (
+    Cms_Media_Asset_External_Url_Registration_Contract,
+    Cms_Media_Asset_Upload_Registration_Contract,
+)
 from src.domain.dom_videos import extract_youtube_video_id
 from src.infra.inf_time import utc_now_iso
 
@@ -378,45 +382,77 @@ class MediaService:
                     aspect_ratio = f"{width}:{height}"
                     generate_thumbnail(opened_image, self.paths.thumbs_dir, rel_filename)
 
+            upload_registration_contract = Cms_Media_Asset_Upload_Registration_Contract(
+                media_asset_relative_filename=rel_filename,
+                media_asset_original_filename=original_name,
+                media_asset_sha256_digest=sha256_hex,
+                media_asset_raw_payload_bytes=raw_bytes,
+                media_asset_mime_type=mime_type,
+                media_asset_aspect_ratio=aspect_ratio,
+                media_asset_caption_text=caption,
+                media_asset_storage_domain=clean_domain,
+                media_asset_media_type=media_type,
+                media_asset_usage_role=clean_role,
+                media_asset_retain_unused_flag=retain_flag,
+                media_asset_associated_entity_name=assoc_entity,
+                media_asset_associated_record_uuid=assoc_uuid,
+            )
             try:
-                asset_record = self._register_upload(
-                    rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
-                    caption, clean_domain, media_type, clean_role, retain_flag,
-                    assoc_entity, assoc_uuid,
-                )
+                asset_record = self._register_upload(upload_registration_contract)
             except Exception:
                 dest_path.unlink(missing_ok=True)
                 (self.paths.thumbs_dir / thumbnail_filename(rel_filename)).unlink(missing_ok=True)
                 raise
         return {"deduplicated": False, "asset": asset_record}
 
-    def _register_upload(self, rel_filename, original_name, sha256_hex, raw_bytes, mime_type, aspect_ratio,
-                         caption, clean_domain, media_type, clean_role,
-                         retain_flag, assoc_entity, assoc_uuid) -> Dict[str, Any]:
-        """Register upload."""
+    def _register_upload(
+        self,
+        upload_registration_contract: Cms_Media_Asset_Upload_Registration_Contract,
+    ) -> Dict[str, Any]:
+        """Register an uploaded MediaAsset record from a frozen taxonomy contract."""
+        storage_domain = upload_registration_contract.media_asset_storage_domain
+        usage_role = upload_registration_contract.media_asset_usage_role
         return self.crud.create_record(
             "MediaAsset",
             {
-                "asset_filename": rel_filename,
-                "asset_original_name": original_name,
-                "asset_file_hash": sha256_hex,
-                "asset_file_size": len(raw_bytes),
-                "asset_mime_type": mime_type or "application/octet-stream",
-                "asset_aspect_ratio": aspect_ratio,
-                "asset_caption": caption,
-                "asset_is_brand_default": clean_domain == "branding" and clean_role in (
+                "asset_filename": upload_registration_contract.media_asset_relative_filename,
+                "asset_original_name": upload_registration_contract.media_asset_original_filename,
+                "asset_file_hash": upload_registration_contract.media_asset_sha256_digest,
+                "asset_file_size": len(upload_registration_contract.media_asset_raw_payload_bytes),
+                "asset_mime_type": upload_registration_contract.media_asset_mime_type or "application/octet-stream",
+                "asset_aspect_ratio": upload_registration_contract.media_asset_aspect_ratio,
+                "asset_caption": upload_registration_contract.media_asset_caption_text,
+                "asset_is_brand_default": storage_domain == "branding" and usage_role in (
                     "backdrop_light",
                     "backdrop_dark",
-                    "logo"
+                    "logo",
                 ),
-                "asset_domain": clean_domain,
-                "asset_media_type": media_type,
-                "asset_role": clean_role,
-                "asset_keep_unused": retain_flag,
-                "asset_assoc_entity": (assoc_entity or "").strip(),
-                "asset_assoc_uuid": (assoc_uuid or "").strip(),
+                "asset_domain": storage_domain,
+                "asset_media_type": upload_registration_contract.media_asset_media_type,
+                "asset_role": usage_role,
+                "asset_keep_unused": upload_registration_contract.media_asset_retain_unused_flag,
+                "asset_assoc_entity": (upload_registration_contract.media_asset_associated_entity_name or "").strip(),
+                "asset_assoc_uuid": (upload_registration_contract.media_asset_associated_record_uuid or "").strip(),
                 "asset_uploaded_at": utc_now_iso(),
             },
+        )
+
+    def register_external_url_from_contract(
+        self,
+        external_url_registration_contract: Cms_Media_Asset_External_Url_Registration_Contract,
+    ) -> Dict[str, Any]:
+        """Register an external media URL using a frozen taxonomy contract."""
+        return self.register_external_url(
+            raw_url=external_url_registration_contract.media_asset_external_url,
+            title=external_url_registration_contract.media_asset_title_text,
+            caption=external_url_registration_contract.media_asset_caption_text,
+            domain=external_url_registration_contract.media_asset_storage_domain,
+            role=external_url_registration_contract.media_asset_usage_role,
+            media_type=external_url_registration_contract.media_asset_media_type,
+            keep_unused=external_url_registration_contract.media_asset_retain_unused_flag,
+            assoc_entity=external_url_registration_contract.media_asset_associated_entity_name,
+            assoc_uuid=external_url_registration_contract.media_asset_associated_record_uuid,
+            also_add_to_video_hub=external_url_registration_contract.media_asset_also_add_to_video_hub_flag,
         )
 
     def register_external_url(

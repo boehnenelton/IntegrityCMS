@@ -57,7 +57,7 @@ class TestV460WaveDStep1(unittest.TestCase):
         app.config["TESTING"] = True
         client = app.test_client()
 
-        sys_html = client.get("/system").get_data(as_text=True)
+        sys_html = client.get("/system?tab=reset").get_data(as_text=True)
         self.assertIn('name="confirm_slot_key"', sys_html)
         self.assertIn('name="confirm_reset"', sys_html)
 

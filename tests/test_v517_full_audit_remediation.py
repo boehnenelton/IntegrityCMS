@@ -18,6 +18,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -39,9 +40,7 @@ class TestV517FullAuditRemediation(unittest.TestCase):
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmpdir = tempfile.TemporaryDirectory()
         self.work_root = Path(self.tmpdir.name)
-        shutil.copytree(self.project_root / "resources", self.work_root / "resources")
-        self.paths = CMSPaths.from_root(self.work_root)
-        bootstrap_cms(self.paths, force_recreate=True)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.work_root)
         self.crud = EntityCRUDService(self.paths)
         self.gallery = ImageGalleryService(self.paths)
         self.videos = VideoHubService(self.paths)

@@ -18,8 +18,8 @@ from src.domain.dom_link_checker import check_build_internal_links
 from src.domain.dom_security import ALLOWED_SKELETON_SLOT_KEYS, validate_template_name
 from src.domain.dom_theme_engine import normalize_theme
 from src.infra.inf_paths import ZIP_SPOOL_MAX_BYTES
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
-from src.web.ui_components import redirect_with_flash
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
+from src.web.ui_components import redirect_with_flash, render_section_subnav
 from src.services.svc_build_assets import read_build_manifest
 from src.services.svc_cloudflare import deploy_to_cloudflare_pages
 from src.services.svc_entity_crud import EntityCRUDService
@@ -103,16 +103,34 @@ def _render_build_diff_and_links_card(builds_dir) -> str:
 
 
 
-@bp_publisher.route("/publish")
-def publish_index() -> Any:
-    """Handle GET /publish (publish index)."""
-    paths = current_app.config["CMS_PATHS"]
-    preview_manager = current_app.config["PREVIEW_MANAGER"]
-    crud = EntityCRUDService(paths)
-    site_config = crud.get_site_config_map()
-    preview_status = preview_manager.status()
-    log_text = _read_bounded_build_log(paths.build_log_path)
+_PUBLISH_TABS = (
+    ("build", "/publish", "Build & Theme"),
+    ("deploy", "/publish?tab=deploy", "Preview & Deploy"),
+    ("audit", "/publish?tab=audit", "Diff & Link Audit"),
+    ("log", "/publish?tab=log", "Build Log"),
+)
+_PUBLISH_TAB_LABELS = {key: label for key, _, label in _PUBLISH_TABS}
 
+
+def _render_publish_build_card(site_config: dict) -> str:
+    """Render the Build & Theme Controls card."""
+    return (
+        '<div class="card"><h2>1. Build &amp; Theme Controls</h2>'
+        '<form method="post" action="/publish/theme">' + csrf_input()
+        + f'<label>Active Theme (current: {html.escape(site_config.get("active_theme", "dark"))})</label>'
+        '<select name="active_theme"><option value="dark">dark.css</option><option value="light">light.css</option>'
+        "</select>"
+        '<button class="btn" type="submit">Save Theme</button></form>'
+        '<div class="row-actions icms-mt-12">'
+        '<form class="icms-inline-form" method="post" action="/publish/build">' + csrf_input()
+        + '<button class="btn btn-red" type="submit">RUN STATIC BUILD</button></form>'
+        '<a class="btn" href="/publish/download-zip">Download Site ZIP</a>'
+        "</div></div>"
+    )
+
+
+def _render_publish_deploy_card(site_config: dict, preview_status: dict) -> str:
+    """Render the Local Preview & Cloudflare Pages deployment card."""
     open_btn_html = (
         '<form class="icms-inline-form" method="post" action="/publish/preview/open">'
         + csrf_input()
@@ -122,51 +140,60 @@ def publish_index() -> Any:
         + csrf_input()
         + '<button class="btn" type="submit">Start &amp; Open Browser</button></form>'
     )
-
-    body = (
-        '<div class="card-grid">'
-        '<div class="card"><h2>1. Build &amp; Theme Controls</h2>'
-        '<form method="post" action="/publish/theme">' + csrf_input() + ''
-        f'<label>Active Theme (current: {html.escape(site_config.get("active_theme", "dark"))})</label>'
-        '<select name="active_theme"><option value="dark">dark.css</option><option value="light">light.css</option>'
-        '</select>'
-        '<button class="btn" type="submit">Save Theme</button></form>'
-        '<div class="row-actions icms-mt-12">'
-        '<form class="icms-inline-form" method="post" action="/publish/build">' + csrf_input() + ''
-        '<button class="btn btn-red" type="submit">RUN STATIC BUILD</button></form>'
-        '<a class="btn" href="/publish/download-zip">Download Site ZIP</a>'
-        '</div></div>'
+    status_text = (
+        f'RUNNING ({html.escape(str(preview_status["url"]))})'
+        if preview_status["running"]
+        else "STOPPED"
+    )
+    return (
         '<div class="card"><h2>2. Local Preview (:8000) &amp; Cloudflare</h2>'
-        + "<p>Status: "
-        + (
-            f'RUNNING ({html.escape(str(preview_status["url"]))})'
-            if preview_status["running"]
-            else "STOPPED"
-        )
-        + "</p>"
-        +
+        f"<p>Status: {status_text}</p>"
         '<div class="row-actions icms-mb-12">'
-        + '<form class="icms-inline-form" method="post" action="/publish/preview/start">'
+        '<form class="icms-inline-form" method="post" action="/publish/preview/start">'
         + csrf_input()
         + '<button class="btn" type="submit">Start</button></form>'
-        + '<form class="icms-inline-form" method="post" action="/publish/preview/stop">'
+        '<form class="icms-inline-form" method="post" action="/publish/preview/stop">'
         + csrf_input()
         + '<button class="btn" type="submit">Stop</button></form>'
         + open_btn_html
-        + '</div>'
-        '<form class="icms-mt-12" method="post" action="/publish/cloudflare">' + csrf_input() + ''
-        '<label>Cloudflare Project</label><input type="text" name="cloudflare_project" '
+        + "</div>"
+        '<form class="icms-mt-12" method="post" action="/publish/cloudflare">' + csrf_input()
+        + '<label>Cloudflare Project</label><input type="text" name="cloudflare_project" '
         f'value="{html.escape(site_config.get("cloudflare_project", ""))}">'
         '<button class="btn btn-red" type="submit">DEPLOY TO CLOUDFLARE PAGES</button></form></div>'
-        '</div>'
-        + _render_build_diff_and_links_card(paths.builds_dir)
-        + f'<div class="card"><h2>Live Build Log</h2><pre class="icms-pre">{html.escape(log_text)}</pre></div>'
     )
+
+
+@bp_publisher.route("/publish")
+def publish_index() -> Any:
+    """Handle GET /publish (Publish & Deploy sub-tab workspace)."""
+    paths = current_app.config["CMS_PATHS"]
+    preview_manager = current_app.config["PREVIEW_MANAGER"]
+    crud = EntityCRUDService(paths)
+    site_config = crud.get_site_config_map()
+    active_tab = (request.args.get("tab") or "build").strip().lower()
+    if active_tab not in _PUBLISH_TAB_LABELS:
+        active_tab = "build"
+
+    if active_tab == "deploy":
+        section_html = _render_publish_deploy_card(site_config, preview_manager.status())
+    elif active_tab == "audit":
+        section_html = _render_build_diff_and_links_card(paths.builds_dir)
+    elif active_tab == "log":
+        log_text = _read_bounded_build_log(paths.build_log_path)
+        section_html = (
+            '<div class="card"><h2>Live Build Log</h2>'
+            f'<pre class="icms-pre">{html.escape(log_text)}</pre></div>'
+        )
+    else:
+        section_html = _render_publish_build_card(site_config)
+
+    body = render_section_subnav(list(_PUBLISH_TABS), active_tab, aria_label="Publish Sections") + section_html
     return render_admin_shell(
         "Publish & Deploy",
         body,
         get_dashboard_summary(paths),
-        breadcrumb="Dashboard / Publish",
+        breadcrumb=f"Dashboard / Publish / {_PUBLISH_TAB_LABELS[active_tab]}",
         flash_msg=request.args.get("msg", ""),
         flash_level=request.args.get("level", "info"),
     )
@@ -234,11 +261,11 @@ def publish_preview_start() -> Any:
         return jsonify(info), (200 if ok else 500)
     if not ok:
         return redirect_with_flash(
-            "/publish",
+            "/publish?tab=deploy",
             f"Preview server failed to start: {info.get('error', 'unknown error')}",
             "err"
         )
-    return redirect("/publish")
+    return redirect("/publish?tab=deploy")
 
 
 @bp_publisher.route("/publish/preview/stop", methods=["POST"])
@@ -248,7 +275,7 @@ def publish_preview_stop() -> Any:
     info = preview_manager.stop()
     if request.accept_mimetypes.best == "application/json":
         return jsonify(info)
-    return redirect("/publish")
+    return redirect("/publish?tab=deploy")
 
 
 @bp_publisher.route("/publish/preview/open", methods=["POST"])
@@ -260,8 +287,9 @@ def publish_preview_open() -> Any:
     if request.accept_mimetypes.best == "application/json":
         return jsonify(info), (200 if ok else 500)
     if not ok:
-        return redirect_with_flash("/publish", f"Browser launch failed: {info.get('error', 'unknown error')}", "err")
-    return redirect_with_flash("/publish", f"Launched browser ({info.get('launcher')}) at {info.get('url')}")
+        err_detail = info.get("error", "unknown error")
+        return redirect_with_flash("/publish?tab=deploy", f"Browser launch failed: {err_detail}", "err")
+    return redirect_with_flash("/publish?tab=deploy", f"Launched browser ({info.get('launcher')}) at {info.get('url')}")
 
 
 @bp_publisher.route("/publish/cloudflare", methods=["POST"])
@@ -316,20 +344,25 @@ def publish_check_links() -> Any:
     """Handle POST /publish/check-links (publish check links)."""
     paths = current_app.config["CMS_PATHS"]
     report = check_build_internal_links(paths.builds_dir)
+    safe_error = "Internal link audit failed: build output directory is missing or unreadable."
     if request.accept_mimetypes.best == "application/json":
-        return jsonify(report), (200 if report.get("ok") else 400)
+        safe_report = dict(report)
+        if safe_report.get("error"):
+            safe_report["error"] = safe_error
+        return jsonify(safe_report), (200 if safe_report.get("ok") else 400)
     if report.get("error"):
-        return redirect_with_flash("/publish", str(report["error"]), "err")
+        return redirect_with_flash("/publish?tab=audit", safe_error, "err")
     broken_count = int(report.get("broken_count", 0))
+    files_scanned = int(report.get("files_scanned", 0))
+    links_checked = int(report.get("links_checked", 0))
     if broken_count:
         return redirect_with_flash(
-            "/publish",
-            f"Internal link audit found {broken_count} broken reference(s) across {report['files_scanned']} page(s).",
+            "/publish?tab=audit",
+            f"Internal link audit found {broken_count} broken reference(s) across {files_scanned} page(s).",
             "err",
         )
     return redirect_with_flash(
-        "/publish",
-        f"Internal link audit clean: 0 broken references ({report['links_checked']} "
-        f"checked across {report['files_scanned']} pages).",
+        "/publish?tab=audit",
+        f"Internal link audit clean: 0 broken references ({links_checked} "
+        f"checked across {files_scanned} pages).",
     )
-

@@ -14,20 +14,32 @@ from src.domain.dom_security import sanitize_theme_pack, sanitize_typography_pre
 from src.domain.dom_theme_engine import FONT_CHOICES_MONO, FONT_CHOICES_SANS, normalize_font_choice
 
 import html
+import logging
+import os
 import threading
 from urllib.parse import urlparse
 from src.infra.inf_logging import configure_logging
-from flask import Blueprint, current_app, request
+from src.infra.inf_paths import write_text_atomic
+from flask import Blueprint, current_app, jsonify, request
 
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_themes import clone_theme_pack
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_registry import EXTERNAL_SLOT_KEYS, INTERNAL_SLOT_KEYS, SiteRegistryService
-from src.web.ui_components import redirect_with_flash
+from src.web.ui_components import redirect_with_flash, render_section_subnav
 from src.infra.inf_schema_fields import FIELDS
 
 bp_sites = Blueprint("bp_sites", __name__)
+LOGGER = logging.getLogger(__name__)
+_MAX_AGENTS_MD_BYTES = 512 * 1024
+
+
+def _is_debug_mode() -> bool:
+    """Return True when Flask debug mode or INTEGRITY_CMS_DEBUG env toggle is active."""
+    if bool(current_app.debug):
+        return True
+    return os.environ.get("INTEGRITY_CMS_DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _safe_next_url(raw_next: str, fallback: str = "/sites") -> str:
@@ -420,9 +432,9 @@ def build_config_theme_pack() -> Any:
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         if requested not in paths.list_theme_packs():
-            return redirect_with_flash("/build-config", f"Theme bundle not found: {requested}", "err")
+            return redirect_with_flash("/build-config?tab=theme", f"Theme bundle not found: {requested}", "err")
         EntityCRUDService(paths).set_site_config("theme_pack", requested, group="theme")
-    return redirect_with_flash("/build-config", f"Active theme bundle set to: {requested}")
+    return redirect_with_flash("/build-config?tab=theme", f"Active theme bundle set to: {requested}")
 
 
 @bp_sites.route("/build-config/typography-preset", methods=["POST"])
@@ -432,7 +444,7 @@ def build_config_typography_preset() -> Any:
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         EntityCRUDService(paths).set_site_config("typography_preset", requested, group="theme")
-    return redirect_with_flash("/build-config", f"Typography preset set to: {requested}")
+    return redirect_with_flash("/build-config?tab=theme", f"Typography preset set to: {requested}")
 
 
 @bp_sites.route("/build-config/fonts", methods=["POST"])
@@ -452,7 +464,7 @@ def build_config_fonts() -> Any:
             group="theme",
         )
     return redirect_with_flash(
-        "/build-config",
+        "/build-config?tab=theme",
         f"Fonts saved for this site slot: heading={selected_heading}, body={selected_body}, code={selected_mono}",
     )
 
@@ -468,10 +480,10 @@ def build_config_theme_pack_clone() -> Any:
             paths = current_app.config["CMS_PATHS"]
             cloned = clone_theme_pack(paths, source_pack, new_pack, activate=activate)
     except ValueError as exc:
-        return redirect_with_flash("/build-config", str(exc), "err")
+        return redirect_with_flash("/build-config?tab=theme", str(exc), "err")
     suffix = " and activated" if cloned["activated"] else ""
     return redirect_with_flash(
-        "/build-config",
+        "/build-config?tab=theme",
         f"Cloned theme '{cloned['source_pack']}' to '{cloned['new_pack']}' ({cloned['files_copied']} files){suffix}.",
     )
 
@@ -490,7 +502,10 @@ def build_config_taxonomies() -> Any:
         }
         if arch_updates:
             crud.db.batch_update_records("ArchetypeRegistry", arch_updates)
-    return redirect_with_flash("/build-config", f"Updated taxonomy build gates ({len(enabled_set)} enabled).")
+    return redirect_with_flash(
+        "/build-config?tab=taxonomies",
+        f"Updated taxonomy build gates ({len(enabled_set)} enabled).",
+    )
 
 
 def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
@@ -519,9 +534,42 @@ def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
     )
 
 
+_BUILD_CONFIG_TABS = (
+    ("mode", "/build-config", "Build Target"),
+    ("theme", "/build-config?tab=theme", "Theme & Typography"),
+    ("taxonomies", "/build-config?tab=taxonomies", "Taxonomy Gates"),
+    ("slots", "/build-config?tab=slots", "Slot Paths"),
+)
+_BUILD_CONFIG_TAB_LABELS = {key: label for key, _, label in _BUILD_CONFIG_TABS}
+
+
+def _render_build_mode_card(build_mode: str, external_build_root: str) -> str:
+    """Render the Build Target Mode (Internal vs External) card."""
+    internal_checked = " checked" if build_mode == "internal" else ""
+    external_checked = " checked" if build_mode == "external" else ""
+    return (
+        '<div class="card"><h2>Build Target Mode (Internal vs External)</h2>'
+        '<form method="post" action="/build-config">'
+        + csrf_input()
+        + '<div class="icms-row--lg icms-mb-16">'
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="internal"{internal_checked}> '
+        + "Internal (storage/internal1..5)</label>"
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="external"{external_checked}> '
+        + "External (EXTERNAL_BUILD_ROOT/external1..5)</label>"
+        + "</div>"
+        + '<label for="external_build_root">External Build Root Directory (Required for External mode)</label>'
+        + '<input id="external_build_root" type="text" name="external_build_root" '
+        f'value="{html.escape(external_build_root)}" placeholder="/path/to/external_sites_root">'
+        + '<button class="btn btn-red" type="submit">Save Build Configuration</button>'
+        + "</form></div>"
+    )
+
+
 @bp_sites.route("/build-config", methods=["GET", "POST"])
 def build_config() -> Any:
-    """Handle GET/POST /build-config (build config)."""
+    """Handle GET/POST /build-config (Build Configuration sub-tab workspace)."""
     registry = _get_registry()
     current_paths = current_app.config["CMS_PATHS"]
 
@@ -543,7 +591,7 @@ def build_config() -> Any:
                 current_app.config["MTV_OUTPUT_ROOT"] = str((new_paths.exports_dir / new_paths.site_key).resolve())
             return redirect_with_flash(
                 "/build-config",
-                f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})"
+                f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})",
             )
         except ValueError as exc:
             return redirect_with_flash("/build-config", str(exc), "err")
@@ -551,38 +599,110 @@ def build_config() -> Any:
     registry_config = registry.get_config()
     build_mode = registry_config.get("build_mode", "internal")
     external_build_root = registry_config.get("external_build_root", "")
-    internal_checked = " checked" if build_mode == "internal" else ""
-    external_checked = " checked" if build_mode == "external" else ""
+    active_tab = (request.args.get("tab") or "mode").strip().lower()
+    if active_tab not in _BUILD_CONFIG_TAB_LABELS:
+        active_tab = "mode"
+    if active_tab == "theme":
+        section_html = _render_theme_pack_card(current_paths)
+    elif active_tab == "taxonomies":
+        section_html = _render_taxonomy_gates_card(current_paths)
+    elif active_tab == "slots":
+        section_html = _render_slot_preview_cards(current_paths, external_build_root)
+    else:
+        section_html = _render_build_mode_card(build_mode, external_build_root)
 
-    body = (
-        '<div class="card"><h2>Build Target Mode (Internal vs External)</h2>'
-        '<form method="post" action="/build-config">'
-        + csrf_input()
-        + '<div class="icms-row--lg icms-mb-16">'
-        + '<label class="icms-check-label">'
-        + f'<input class="icms-check-input" type="radio" name="build_mode" value="internal"{internal_checked}> '
-        + "Internal (storage/internal1..5)</label>"
-        + '<label class="icms-check-label">'
-        + f'<input class="icms-check-input" type="radio" name="build_mode" value="external"{external_checked}> '
-        + "External (EXTERNAL_BUILD_ROOT/external1..5)</label>"
-        + "</div>"
-        + '<label for="external_build_root">External Build Root Directory (Required for External mode)</label>'
-        + '<input id="external_build_root" type="text" name="external_build_root" '
-        f'value="{html.escape(external_build_root)}" placeholder="/path/to/external_sites_root">'
-        + '<button class="btn btn-red" type="submit">Save Build Configuration</button>'
-        + "</form></div>"
-        + _render_theme_pack_card(current_paths)
-        + _render_taxonomy_gates_card(current_paths)
-        + _render_slot_preview_cards(current_paths, external_build_root)
+    subnav = render_section_subnav(
+        list(_BUILD_CONFIG_TABS), active_tab, aria_label="Build Configuration Sections"
     )
+    body = subnav + section_html + _render_debug_agents_card()
     return render_admin_shell(
         "Build Configuration",
         body,
         get_dashboard_summary(current_paths),
-        breadcrumb="IntegrityCMS / Build / Configuration",
+        breadcrumb=f"IntegrityCMS / Build / {_BUILD_CONFIG_TAB_LABELS[active_tab]}",
         flash_msg=request.args.get("msg", "") or getattr(registry, "recovery_notice", ""),
         flash_level=request.args.get(
             "level",
-            "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"
+            "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info",
         ),
     )
+
+
+def _render_debug_agents_card() -> str:
+    """Render the hidden debug-only AGENTS.md editor trigger and modal dialog on /build-config."""
+    if not _is_debug_mode():
+        return ""
+    return (
+        '<div class="card"><h2>Debug Tools</h2>'
+        '<p class="icms-help">'
+        'Debug mode is active. Edit and save the root CMS <code>AGENTS.md</code> file directly.</p>'
+        '<button class="btn" type="button" id="icms-agents-open-btn" '
+        'data-icms-agents-modal="open">Edit AGENTS.md (Debug)</button>'
+        '<div class="icms-fs-modal" id="icms-agents-modal" role="dialog" aria-modal="true" '
+        'aria-label="Edit root AGENTS.md" hidden>'
+        '<div class="icms-fs-modal__head">'
+        '<h3 class="icms-fs-modal__title">Edit Root AGENTS.md (Debug Mode)</h3>'
+        '<button class="btn" type="button" data-icms-agents-close="1">Close</button>'
+        "</div>"
+        '<div class="icms-fs-modal__body">'
+        '<p class="icms-quick-modal__status" id="icms-agents-status" hidden></p>'
+        '<form id="icms-agents-form" method="post" action="/build-config/debug/agents-md">'
+        + csrf_input()
+        + '<label for="icms-agents-textarea">Root AGENTS.md Contents</label>'
+        + '<textarea id="icms-agents-textarea" name="content" class="icms-agents-modal__textarea" '
+        'rows="20" spellcheck="false"></textarea>'
+        + '<div class="icms-fs-modal__foot icms-agents-modal__foot">'
+        + '<span class="icms-fs-item__meta" id="icms-agents-meta">AGENTS.md</span>'
+        + '<div class="icms-row--sm">'
+        + '<button class="btn" type="button" data-icms-agents-close="1">Cancel</button>'
+        + '<button class="btn btn-red" type="submit" id="icms-agents-save-btn">Save AGENTS.md</button>'
+        + "</div></div></form></div></div></div>"
+    )
+
+
+def _wants_json_payload() -> bool:
+    """Return True when the caller prefers a JSON response."""
+    accept = request.headers.get("Accept", "")
+    return "application/json" in accept or request.is_json
+
+
+@bp_sites.route("/build-config/debug/agents-md", methods=["GET", "POST"])
+def build_config_debug_agents_md() -> Any:
+    """Handle GET/POST /build-config/debug/agents-md when debug mode is enabled."""
+    if not _is_debug_mode():
+        if request.method == "POST" and not _wants_json_payload():
+            return redirect_with_flash("/build-config", "Debug mode is disabled.", "err")
+        return jsonify({"ok": False, "error": "Debug mode is disabled."}), 403
+
+    current_paths = current_app.config["CMS_PATHS"]
+    agents_path = current_paths.resolve_confined("AGENTS.md", current_paths.root)
+
+    if request.method == "GET":
+        exists = agents_path.is_file()
+        content = agents_path.read_text(encoding="utf-8") if exists else ""
+        return jsonify({
+            "ok": True,
+            "path": "AGENTS.md",
+            "exists": exists,
+            "content": content,
+            "bytes": len(content.encode("utf-8")),
+        })
+
+    if request.is_json:
+        raw_payload = request.get_json(silent=True) or {}
+        content = raw_payload.get("content")
+    else:
+        content = request.form.get("content")
+
+    if not isinstance(content, str):
+        return jsonify({"ok": False, "error": "Missing AGENTS.md content."}), 400
+    encoded_len = len(content.encode("utf-8"))
+    if encoded_len > _MAX_AGENTS_MD_BYTES:
+        return jsonify({"ok": False, "error": "AGENTS.md exceeds 512 KiB size limit."}), 400
+
+    with _get_state_lock():
+        write_text_atomic(agents_path, content)
+    LOGGER.info("Updated root AGENTS.md via debug editor bytes=%d", encoded_len)
+    if _wants_json_payload():
+        return jsonify({"ok": True, "path": "AGENTS.md", "bytes": encoded_len})
+    return redirect_with_flash("/build-config", f"Saved root AGENTS.md ({encoded_len} bytes).")

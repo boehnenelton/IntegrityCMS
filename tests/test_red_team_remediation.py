@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 import zipfile
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from src.domain.dom_security import (
     validate_template_name,
 )
 from src.infra.inf_paths import CMSPaths
-from src.infra.inf_web_shell import render_admin_shell
+from src.web.web_admin_shell_renderer import render_admin_shell
 from src.services.svc_apps import StandaloneAppsService
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_github import GitHubPortfolioService
@@ -46,9 +47,7 @@ class TestRedTeamRemediation(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.tmp_root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.tmp_root)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -111,7 +110,7 @@ class TestRedTeamRemediation(unittest.TestCase):
         self.assertNotIn("cloudflare_token_ref", ALLOWED_SITE_CONFIG_KEYS)
 
     def test_f05_auth_csrf_csp_and_non_loopback_guard(self) -> None:
-        shell_src = (self.project_root / "src" / "infra" / "inf_web_shell.py").read_text(encoding="utf-8")
+        shell_src = (self.project_root / "src" / "web" / "web_admin_shell_renderer.py").read_text(encoding="utf-8")
         self.assertIn("hmac.compare_digest", shell_src)
         self.assertNotIn('request.args.get("token"', shell_src)
         self.assertIn("Content-Security-Policy", shell_src)

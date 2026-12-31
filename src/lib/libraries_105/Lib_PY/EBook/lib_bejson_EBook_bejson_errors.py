@@ -4,7 +4,7 @@ Family:          EBook
 Module Purpose:  Unified numeric error-code registry and exception classes for EBook library family.
 Architecture:    BEJSON 104 Ecosystem Component maintaining strict schema integrity and standardized runtime contracts.
 Version:         1.0.1
-Release_Version: 320
+Release_Version: 350
 Date:            2026-11-22
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

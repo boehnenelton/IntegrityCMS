@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -49,9 +50,7 @@ class TestV459WaveABCRemediation(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(self._tmp.name)
         self.repo_root = Path(__file__).resolve().parents[1]
-        shutil.copytree(self.repo_root / "resources", self.project_root / "resources")
-        self.paths = CMSPaths.from_root(self.project_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.repo_root, self.project_root)
         self.db = DB105Gateway(self.paths)
 
     def tearDown(self) -> None:

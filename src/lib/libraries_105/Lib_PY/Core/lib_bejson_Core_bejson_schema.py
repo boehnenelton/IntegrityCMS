@@ -9,7 +9,7 @@ Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
 RELATIONAL_ID:  fe2dcda0-bce4-4f06-9439-92674618f0e9
-Release_Version: 320
+Release_Version: 350
 
 Changelog:
   2.4.0 - 2026-11-07: Updated SCHEMA_MODEL_REGISTRY_GEMINI default model catalog
@@ -40,6 +40,8 @@ Changelog:
           SCHEMA_MODEL_REGISTRY default seed data, which pointed at a
           now-legacy default model and included a preview model ID that
           Google has since shut down. See docs/BUGFIX_gemini_model_registry.md.
+Module Purpose: Unified registry for authoritative BEJSON schemas.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 import copy

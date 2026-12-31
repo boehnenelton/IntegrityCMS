@@ -4,12 +4,13 @@ Library:         lib_bejson_Core_bejson_secure_zip.py
 Family:          Core
 Module Purpose:  Zip-slip safe archive entry validator and extractor (4-language H5 parity).
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-14
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen
 RELATIONAL_ID:   346c7de7-030b-4717-92d1-581868cf9540
 License:         PolyForm-Noncommercial-1.0.0
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 from lib_bejson_Core_bejson_path_guard import bejson_path_guard_is_within_root, safe_extract_zip

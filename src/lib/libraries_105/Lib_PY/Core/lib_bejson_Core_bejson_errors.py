@@ -9,7 +9,7 @@ Author:         Elton Boehnen
 Contact:        boehnenelton2024@gmail.com | boehnenelton2024.pages.dev | github.com/boehnenelton
 Format_Creator: Elton Boehnen
 RELATIONAL_ID:  fff70746-f5cd-43bf-894b-defeb9e8fd91
-Release_Version: 320
+Release_Version: 350
 
 Changelog:
   2.9.0 - REMOVED 90-114 (105-series Schema Constraints: required/unique/
@@ -44,6 +44,8 @@ Changelog:
           lib_bejson_Cognition_bejson_errors.py respectively. MFDB codes
           (30-42, 50-72) remain here: MFDB is implemented as part of the
           Core family, not a separate family directory.
+Module Purpose: Unified error registry for BEJSON ecosystem.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
 """
 
 # ---------------------------------------------------------------------------

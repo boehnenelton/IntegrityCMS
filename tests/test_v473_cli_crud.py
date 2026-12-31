@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests._test_helpers import stage_resources
 from pathlib import Path
 
 from PIL import Image
@@ -25,7 +26,7 @@ class TestV473CliCrudParity(unittest.TestCase):
         self.cli_script = self.project_root / "cms_cli.py"
         self.tmpdir = tempfile.TemporaryDirectory()
         self.work_root = Path(self.tmpdir.name)
-        shutil.copytree(self.project_root / "resources", self.work_root / "resources")
+        stage_resources(self.project_root, self.work_root)
 
     def tearDown(self) -> None:
         self.tmpdir.cleanup()

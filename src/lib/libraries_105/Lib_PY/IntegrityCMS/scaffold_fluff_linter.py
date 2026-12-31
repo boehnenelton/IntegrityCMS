@@ -43,46 +43,52 @@ BANNED_IMAGE_HOSTS = [
 ]
 
 
-def audit_template(file_path: Path) -> list:
-    findings = []
+CODE_READ_ERROR = "FLUFF_READ_ERROR"
+CODE_BANNED_FILLER = "FLUFF_BANNED_FILLER"
+CODE_FRAMEWORK_COMMENTARY = "FLUFF_FRAMEWORK_COMMENTARY"
+CODE_BANNED_IMAGE_HOST = "FLUFF_BANNED_IMAGE_HOST"
+CODE_VERBOSE_TEXT = "FLUFF_VERBOSE_TEXT"
+
+
+def audit_template_coded(file_path: Path) -> list:
+    """Audit a template file and return (code, message) tuples."""
+    coded = []
     try:
         content = file_path.read_text(encoding="utf-8", errors="ignore")
-    except Exception as e:
-        return [f"Unable to read {file_path}: {e}"]
+    except Exception as exc:
+        return [(CODE_READ_ERROR, f"Unable to read {file_path.name} ({type(exc).__name__})")]
 
-    # 1. Check for lorem ipsum and generic copy filler
     for pattern in BANNED_FILLER_PATTERNS:
         matches = re.findall(pattern, content, re.IGNORECASE)
         if matches:
-            findings.append(f"Found forbidden filler pattern: '{matches[0]}'")
+            coded.append((CODE_BANNED_FILLER, f"Found forbidden filler pattern: '{matches[0]}'"))
 
-    # 2. Check for visible framework commentary
     for pattern in BANNED_FRAMEWORK_PATTERNS:
         matches = re.findall(pattern, content, re.IGNORECASE)
         if matches:
-            findings.append(f"Found visible framework commentary: '{matches[0]}'")
+            coded.append((CODE_FRAMEWORK_COMMENTARY, f"Found visible framework commentary: '{matches[0]}'"))
 
-    # 3. Check for fake placeholder image hosts
     for pattern in BANNED_IMAGE_HOSTS:
         matches = re.findall(pattern, content, re.IGNORECASE)
         if matches:
-            findings.append(f"Found forbidden placeholder image source: '{matches[0]}'")
+            coded.append((CODE_BANNED_IMAGE_HOST, f"Found forbidden placeholder image source: '{matches[0]}'"))
 
-    # 4. Check for over-length paragraph placeholders (HTML content or BEJSON strings)
-    # Strip <style>, <script>, and template about blocks first
     body_content = re.sub(r"<style[^>]*>.*?</style>", "", content, flags=re.DOTALL | re.IGNORECASE)
     body_content = re.sub(r"<script[^>]*>.*?</script>", "", body_content, flags=re.DOTALL | re.IGNORECASE)
     body_content = re.sub(r"<section id=[\"']about[\"'][^>]*>.*?</section>", "", body_content, flags=re.DOTALL | re.IGNORECASE)
-    html_text_blocks = re.findall(r">([^<]+)<", body_content)
-    for block in html_text_blocks:
+    for block in re.findall(r">([^<]+)<", body_content):
         clean = block.strip()
         if not clean or clean.startswith("{") or clean.startswith("/*") or clean.startswith("var "):
             continue
-        # Check if block looks like an instructional paragraph (> 80 chars)
         if len(clean) > 80 and not clean.startswith("data:"):
-            findings.append(f"Overly verbose placeholder text ({len(clean)} chars): '{clean[:40]}...'")
+            coded.append((CODE_VERBOSE_TEXT, f"Overly verbose placeholder text ({len(clean)} chars): '{clean[:40]}...'"))
 
-    return findings
+    return coded
+
+
+def audit_template(file_path: Path) -> list:
+    """Audit a template file and return human-readable finding strings."""
+    return [message for _code, message in audit_template_coded(file_path)]
 
 
 def main():

@@ -5,7 +5,7 @@ Family:          EBook
 Module Purpose:  CMS-Parity Markdown-to-HTML5 Converter Engine (adapted from MD_To_HTML v3.1.0)
 Architecture:    Semantic <article class="bejson-cms-article"> Fragment & Heading Extractor
 Version:         2.1.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-08
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 Format_Creator:  Elton Boehnen

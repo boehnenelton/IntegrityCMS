@@ -253,7 +253,7 @@ class TestCurrentStateContract(unittest.TestCase):
         self.assertIn('<details class="icms-advanced-box">', media_html)
         self.assertIn("Advanced Metadata (Backend Overrides)", media_html)
 
-        sys_html = client.get("/system").get_data(as_text=True)
+        sys_html = client.get("/system?tab=favicon").get_data(as_text=True)
         self.assertIn('action="/system/favicon"', sys_html)
         match = re.search(r'name="_csrf_token" value="([^"]+)"', sys_html)
         self.assertIsNotNone(match)

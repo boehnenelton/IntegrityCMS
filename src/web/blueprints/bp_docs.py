@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from flask import Blueprint, current_app, jsonify, request
 
 from src.domain.dom_security import safe_int
-from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
+from src.web.web_admin_shell_renderer import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_documents import (
     ALLOWED_DOC_FORMATS,
     ALLOWED_DOC_SOURCE_MODES,

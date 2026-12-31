@@ -9,6 +9,7 @@ import ast
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 from src.domain.dom_portfolio_renderer import PortfolioRenderer
@@ -85,9 +86,7 @@ class TestV507CohesionRemediation(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="icms_v507_") as tmp_dir:
             tmp_root = Path(tmp_dir)
-            shutil.copytree(self.root / "resources", tmp_root / "resources")
-            paths = CMSPaths.from_root(tmp_root)
-            bootstrap_cms(paths)
+            paths = stage_bootstrapped_cms_slot(self.root, tmp_root)
             with self.assertRaises(ValueError):
                 compile_ebook_for_slot(paths)
 

@@ -4,11 +4,12 @@ Family:          EBook
 Module Purpose:  Extension adapter converting parsed web/curl payloads into canonical EBook pages with an optional Tri-Color image carousel.
 Architecture:    Extension module layered over lib_bejson_EBook_core and lib_bejson_EBook_renderer without modifying EBook core.
 Version:         1.0.0
-Release_Version: 320
+Release_Version: 350
 Date:            2026-12-15
 Author:          Elton Boehnen · boehnenelton2024@gmail.com · boehnenelton2024.pages.dev · github.com/boehnenelton
 RELATIONAL_ID:   a1c2e3f4-5b6d-4789-9a0b-1c2d3e4f5a6b
 License:         PolyForm-Noncommercial-1.0.0
+Format_Creator: Elton Boehnen
 """
 
 from __future__ import annotations

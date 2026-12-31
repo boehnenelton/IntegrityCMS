@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -41,9 +42,7 @@ class TestV445CoverageRemediation(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp_root = Path(self._tmp.name)
         self.repo_root = Path(__file__).resolve().parents[1]
-        shutil.copytree(self.repo_root / "resources", self.tmp_root / "resources")
-        self.paths = CMSPaths.from_root(self.tmp_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.repo_root, self.tmp_root)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

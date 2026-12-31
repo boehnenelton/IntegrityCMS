@@ -10,7 +10,15 @@ Range claim: 250-269. Checked against libraries_105 + libraries_105: Core 1-99 (
 130-159, Core_Extension 160-189, AI 200-235, Cognition 270-289, BEHTML 300-329, BEHTML_IDE 330-359,
 Terminal_Menus 360-389, Diagrams 420-435, Bookmaker 450-479, Lists 480-499: no overlap. (An earlier
 draft used 180-199, which overlaps Core_Extension's 160-189; re-check this table when claiming new blocks.)
-Release_Version: 320
+Release_Version: 350
+Library:        lib_bejson_Standards_errors.py
+Family:         Standards
+Module Purpose: lib_bejson_Standards_errors module in Standards family.
+Architecture:   BEJSON Integrity Era (105/105a/105SF + Legacy 104/104a, MFDB 1.40/1.31)
+Date:           2026-12-30
+Author:         Elton Boehnen
+Format_Creator: Elton Boehnen
+RELATIONAL_ID:  82fe4a23-ac9a-4f22-b242-edc6a8882326
 """
 from __future__ import annotations
 

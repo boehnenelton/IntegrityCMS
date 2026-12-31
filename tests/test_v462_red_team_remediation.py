@@ -8,6 +8,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 from unittest import mock
 
@@ -30,9 +31,7 @@ class TestV462RedTeamRemediation(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(self._tmp.name)
         repo_root = Path(__file__).resolve().parent.parent
-        shutil.copytree(repo_root / "resources", self.project_root / "resources")
-        self.paths = CMSPaths.from_root(self.project_root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(repo_root, self.project_root)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

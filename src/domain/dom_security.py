@@ -52,6 +52,7 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "site_title",
         "site_description",
         "site_creator",
+        "default_author_uuid",
         "base_url",
         "robots_policy",
         "theme_pack",

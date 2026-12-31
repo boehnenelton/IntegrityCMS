@@ -26,6 +26,10 @@ from src.domain.dom_projects import (
     serialize_project_meta,
 )
 from src.domain.dom_security import safe_int, sanitize_filename_stem, sanitize_slug, sanitize_url
+from src.domain.dom_service_payload_contracts import (
+    Cms_Project_Portfolio_Create_Payload_Contract,
+    Cms_Project_Portfolio_Update_Payload_Contract,
+)
 from src.infra.inf_paths import CMSPaths, write_bytes_atomic
 from src.infra.inf_time import utc_now_iso
 from src.services.svc_entity_crud import EntityCRUDService
@@ -139,6 +143,49 @@ class ProjectService:
                     continue
                 merged[badge_key] = badge_value
         return cls._prepare_bindings(merged, github_url)
+
+    def create_project_from_contract(
+        self,
+        project_create_payload_contract: Cms_Project_Portfolio_Create_Payload_Contract,
+    ) -> Dict[str, Any]:
+        """Create a portfolio Project record from a frozen taxonomy payload contract."""
+        return self.create_project(
+            title=project_create_payload_contract.project_title_text,
+            slug=project_create_payload_contract.project_url_slug,
+            subtitle=project_create_payload_contract.project_subtitle_text,
+            era=project_create_payload_contract.project_bejson_era_label,
+            tech_stack=project_create_payload_contract.project_technology_stack_text,
+            cat_uuid_fk=project_create_payload_contract.project_category_taxonomy_fk_uuid,
+            featured_asset_fk=project_create_payload_contract.project_featured_media_asset_fk_uuid,
+            github_url=project_create_payload_contract.project_github_repository_url,
+            demo_url=project_create_payload_contract.project_live_demo_url,
+            overview_md=project_create_payload_contract.project_overview_markdown_text,
+            external_links=project_create_payload_contract.project_external_link_records,
+            bindings=project_create_payload_contract.project_metadata_bindings_map,
+            project_status=project_create_payload_contract.project_publication_status,
+        )
+
+    def update_project_from_contract(
+        self,
+        project_update_payload_contract: Cms_Project_Portfolio_Update_Payload_Contract,
+    ) -> Dict[str, Any]:
+        """Update a portfolio Project record from a frozen taxonomy payload contract."""
+        return self.update_project(
+            project_uuid=project_update_payload_contract.project_record_uuid,
+            title=project_update_payload_contract.project_title_text,
+            slug=project_update_payload_contract.project_url_slug,
+            subtitle=project_update_payload_contract.project_subtitle_text,
+            era=project_update_payload_contract.project_bejson_era_label,
+            tech_stack=project_update_payload_contract.project_technology_stack_text,
+            cat_uuid_fk=project_update_payload_contract.project_category_taxonomy_fk_uuid,
+            featured_asset_fk=project_update_payload_contract.project_featured_media_asset_fk_uuid,
+            github_url=project_update_payload_contract.project_github_repository_url,
+            demo_url=project_update_payload_contract.project_live_demo_url,
+            overview_md=project_update_payload_contract.project_overview_markdown_text,
+            external_links=project_update_payload_contract.project_external_link_records,
+            bindings=project_update_payload_contract.project_metadata_bindings_map,
+            project_status=project_update_payload_contract.project_publication_status,
+        )
 
     def create_project(
         self,

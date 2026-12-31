@@ -9,6 +9,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from tests._test_helpers import stage_bootstrapped_cms_slot, stage_resources
 from pathlib import Path
 
 from src.infra.inf_paths import CMSPaths
@@ -25,9 +26,7 @@ class TestV491ProjectBulletinsAndGithubWidget(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.project_root = Path(__file__).resolve().parents[1]
         self.root = Path(self._tmp.name)
-        shutil.copytree(self.project_root / "resources", self.root / "resources")
-        self.paths = CMSPaths.from_root(self.root)
-        bootstrap_cms(self.paths)
+        self.paths = stage_bootstrapped_cms_slot(self.project_root, self.root)
         self.crud = EntityCRUDService(self.paths)
         self.svc = ProjectService(self.paths)
         self.app = create_app(self.paths)

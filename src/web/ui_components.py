@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from flask import redirect, request
 
 from src.infra.inf_paths import CMSPaths
-from src.infra.inf_web_shell import csrf_input, set_session_flash
+from src.web.web_admin_shell_renderer import csrf_input, set_session_flash
 from src.services.svc_file_picker import resolve_picker_token, resolve_picker_tokens
 
 
@@ -198,4 +198,35 @@ def render_visibility_options(
         f'<option value="{vis}"{" selected" if vis == selected else ""}>'
         f"{html.escape(labels[vis])}</option>"
         for vis in visibilities
+    )
+
+def render_section_subnav(
+    tabs: List[Tuple[str, str, str]],
+    active_key: str,
+    aria_label: str = "Section Sub-Navigation",
+) -> str:
+    """Render a consistent top sub-tab switcher bar (.icms-subnav)."""
+    items: List[str] = []
+    for tab_key, href, label in tabs:
+        is_active = tab_key == active_key
+        cls = "icms-subnav__tab is-active" if is_active else "icms-subnav__tab"
+        aria_curr = ' aria-current="page"' if is_active else ""
+        items.append(
+            f'<a class="{cls}" href="{html.escape(href, quote=True)}"{aria_curr}>'
+            f"{html.escape(label)}</a>"
+        )
+    return f'<nav class="icms-subnav" aria-label="{html.escape(aria_label, quote=True)}">{"".join(items)}</nav>'
+def render_system_subnav(active_key: str) -> str:
+    """Render top sub-tab switcher for Site Settings, Snapshots, Reset, and Blueprints."""
+    return render_section_subnav(
+        [
+            ("config", "/system", "Site Config"),
+            ("favicon", "/system?tab=favicon", "Site Favicon"),
+            ("snapshots", "/system?tab=snapshots", "Slot Snapshots"),
+            ("reset", "/system?tab=reset", "Factory Reset"),
+            ("blueprints", "/blueprints", "Blueprints (MTV)"),
+            ("custom_blueprint", "/blueprints/custom/new", "Custom Blueprint"),
+        ],
+        active_key,
+        aria_label="Settings Sections",
     )

@@ -6,7 +6,7 @@
     "SchemaBlueprint"
   ],
   "Schema_Version": "1.0.0",
-  "Release_Version": 532,
+  "Release_Version": 541,
   "Fields": [
     {
       "name": "bp_entity_name",
