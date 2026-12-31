@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ THEME_DEFAULT }}">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ PAGE_TITLE }} | {{ SITE_TITLE }}</title>
-  <meta name="description" content="{{ META_DESCRIPTION }}">
-  <link rel="stylesheet" href="{{ REL_PREFIX }}style.css">
-  <script defer src="{{ REL_PREFIX }}becss-site.js"></script>
-  {{ META_HEAD_TAGS }}
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>The 6-Tier Architecture Matrix | IntegrityCMS</title>
+  <meta name="description" content="The 6-Tier Architecture Matrix">
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../becss-site.js"></script>
 </head>
 <body>
   <a class="becss-skip" href="#becss-main">Skip</a>
@@ -21,9 +20,9 @@
             <span class="becss-topbar__menu-bar"></span>
           </span>
         </button>
-        <a class="becss-topbar__brand" href="{{ REL_PREFIX }}index.html"><span class="becss-topbar__brand-mark" aria-hidden="true"></span>{{ SITE_TITLE }}</a>
+        <a class="becss-topbar__brand" href="../../index.html"><span class="becss-topbar__brand-mark" aria-hidden="true"></span>Integrity<span class="becss-brand-accent">CMS</span></a>
       </div>
-      <nav class="becss-topbar__nav" aria-label="Primary">{{ NAV_LINKS }}</nav>
+      <nav class="becss-topbar__nav" aria-label="Primary"><a href="../../index.html">Home</a><a href="../../blog/index.html">Blog</a><a href="../../docs/index.html">Docs</a><a href="../../projects/index.html">Projects</a><a href="../../videos/index.html">Videos</a><a href="../../gallery/index.html">Gallery</a><a href="../../apps/index.html">Apps</a></nav>
       <div class="becss-topbar__actions">
         <button type="button" class="becss-topbar__theme-btn" data-becss-theme-toggle aria-label="Theme">
           <span class="becss-topbar__theme-dot" aria-hidden="true"></span>
@@ -38,7 +37,7 @@
       <span class="becss-drawer__title">Menu</span>
       <button type="button" class="becss-drawer__close" data-becss-drawer-close aria-label="Close">X</button>
     </div>
-    <nav class="becss-drawer__nav" aria-label="Mobile">{{ NAV_LINKS }}</nav>
+    <nav class="becss-drawer__nav" aria-label="Mobile"><a href="../../index.html">Home</a><a href="../../blog/index.html">Blog</a><a href="../../docs/index.html">Docs</a><a href="../../projects/index.html">Projects</a><a href="../../videos/index.html">Videos</a><a href="../../gallery/index.html">Gallery</a><a href="../../apps/index.html">Apps</a></nav>
     <div class="becss-drawer__footer">
       <span class="becss-drawer__label">Palette</span>
       <div class="becss-palette-switch" role="group" aria-label="Theme">
@@ -48,27 +47,24 @@
     </div>
   </aside>
   <div class="becss-shell">
-    {{ AD_HEADER }}
+    
     <main id="becss-main" class="becss-main">
-      <nav class="becss-breadcrumbs" aria-label="Breadcrumb">{{ BREADCRUMBS }}</nav>
-      <article class="becss-prose">
+      <nav class="becss-breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>The 6-Tier Architecture Matrix</span></nav>
+      <article class="becss-main">
         <div class="becss-page-header">
-          <h1 class="becss-page-header__title">{{ PAGE_TITLE }}</h1>
-          <div class="becss-page-header__meta">{{ AUTHOR_BYLINE }}</div>
+          <h1 class="becss-page-header__title">The 6-Tier Architecture Matrix</h1>
+          <div class="becss-video-meta-bar"><span class="becss-video-source-badge">Local File</span><div class="becss-video-tags"></div></div>
         </div>
-        <div class="becss-hero">{{ HERO_MEDIA }}</div>
-        <div class="becss-pills">{{ PROJECT_STRIP }}</div>
-        <div class="becss-prose__body">{{ PAGE_BODY }}</div>
+        <div class="becss-gallery-stage"><img src="../../assets/content/icms_doc_05_six_tier_architecture.webp" alt="The 6-Tier Architecture Matrix"></div>
+        <section class="becss-grid becss-video-grid-2x2"></section>
       </article>
-      {{ POST_BELOW_WIDGET }}
-      <section class="becss-grid">{{ RELATED_CARDS }}</section>
     </main>
-    {{ AD_FOOTER }}
+    
   </div>
   <footer class="becss-footer">
     <div class="becss-footer__inner">
-      <span class="becss-footer__brand">{{ SITE_TITLE }}</span>
-      <div class="becss-footer__links">{{ SOCIAL_LINKS }}</div>
+      <span class="becss-footer__brand">Integrity<span class="becss-brand-accent">CMS</span></span>
+      <div class="becss-footer__links"></div>
     </div>
   </footer>
 </body>

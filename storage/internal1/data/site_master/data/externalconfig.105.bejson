@@ -1,0 +1,37 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "ExternalConfig"
+  ],
+  "Fields": [
+    {
+      "name": "service_name",
+      "type": "string",
+      "field_uuid": "4da8927b-42a6-40f2-9e75-2a5666dbee9d"
+    },
+    {
+      "name": "config_key",
+      "type": "string",
+      "field_uuid": "a00503cf-be5d-40c5-9efe-16840c3dc606"
+    },
+    {
+      "name": "config_val",
+      "type": "string",
+      "field_uuid": "cc2cf6e1-6564-4bd2-981c-8920cc40fd33"
+    },
+    {
+      "name": "pointer_ref",
+      "type": "string",
+      "field_uuid": "f4039eec-9460-471c-8929-0e2e0642cc35"
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "field_uuid": "a161a8aa-14d0-40c4-8f07-ace5ddfe5126"
+    }
+  ],
+  "Values": []
+}

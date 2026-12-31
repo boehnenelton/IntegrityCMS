@@ -1,0 +1,39 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105",
+  "Format_Creator": "Elton Boehnen",
+  "Parent_Hierarchy": "../105a.mfdb.bejson",
+  "Records_Type": [
+    "AuthorProfile"
+  ],
+  "Fields": [
+    {
+      "name": "author_uuid",
+      "type": "string",
+      "field_uuid": "32d12ccc-9409-49b1-b9cb-8e2be15e6f98"
+    },
+    {
+      "name": "author_display_name",
+      "type": "string",
+      "field_uuid": "8e820abd-72e3-4b71-a36a-cba6368ad559"
+    },
+    {
+      "name": "author_bio",
+      "type": "string",
+      "field_uuid": "1ca16f5c-8f83-43f0-bb70-508dc24368df"
+    },
+    {
+      "name": "author_avatar_asset_fk",
+      "type": "string",
+      "field_uuid": "2d76d6b2-ce40-495b-822f-95e7fe148a1b",
+      "fk_target_entity": "MediaAsset",
+      "fk_on_delete": "null"
+    },
+    {
+      "name": "author_links_json",
+      "type": "string",
+      "field_uuid": "e2564d27-9708-41f3-b817-360b6b44f348"
+    }
+  ],
+  "Values": []
+}

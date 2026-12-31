@@ -1,0 +1,46 @@
+{
+  "Format": "BEJSON",
+  "Format_Version": "105a",
+  "Format_Creator": "Elton Boehnen",
+  "Records_Type": [
+    "ContentBody"
+  ],
+  "Schema_Version": "1.0.0",
+  "Fields": [
+    {
+      "name": "body_record_uuid",
+      "type": "string",
+      "field_uuid": "c105a000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "body_markdown",
+      "type": "string",
+      "field_uuid": "c105a000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "body_html",
+      "type": "string",
+      "field_uuid": "c105a000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "body_checksum_sha256",
+      "type": "string",
+      "field_uuid": "c105a000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "body_updated_at",
+      "type": "string",
+      "field_uuid": "c105a000-0000-4000-8000-000000000005"
+    }
+  ],
+  "Values": [
+    [
+      "7d81a19f-e560-4d08-ae54-fa0421632d3b",
+      "ddc922a3-fee9-4616-9c0c-b3364876ae3e",
+      "{\n  \"description\": \"Official walkthrough of IntegrityCMS: local-first multi-site static CMS powered by BEJSON 105 and MFDB v1.40.\",\n  \"transcript\": \"\",\n  \"tags\": [\n    \"integritycms\",\n    \"bejson\",\n    \"mfdb\",\n    \"static-cms\"\n  ],\n  \"show_description\": true,\n  \"auto_generate_description\": true,\n  \"show_transcript\": false,\n  \"show_details\": true,\n  \"source_url\": \"https://www.youtube.com/watch?v=HGthmFIPL8A\",\n  \"author_handle\": \"\",\n  \"status_id\": \"HGthmFIPL8A\",\n  \"local_asset_fk\": \"\",\n  \"visibility\": \"public\",\n  \"is_featured\": false,\n  \"project_uuid\": \"\"\n}",
+      "",
+      "8c0c9da64fe0eb0a882ee4c0a0b21b7980a48e2a0a847b2a77eb055e924e844d",
+      "2026-12-28T15:11:05Z"
+    ]
+  ]
+}
