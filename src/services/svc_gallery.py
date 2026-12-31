@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.domain.dom_gallery import (
     decode_album_metadata,
@@ -33,18 +33,12 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_file_picker import resolve_picker_token, resolve_picker_tokens
 from src.services.svc_imgbb import resolve_imgbb_api_key, upload_bytes_to_imgbb, upload_url_to_imgbb
 from src.services.svc_media import ALLOWED_RASTER_EXTENSIONS, MediaService
+from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
 
 
-def _is_checked(form_data: Dict[str, Any], key: str, default: bool = False) -> bool:
-    """Interpret HTML checkbox values cleanly."""
-    if key not in form_data:
-        return default
-    raw_val = form_data.get(key)
-    if isinstance(raw_val, bool):
-        return raw_val
-    return str(raw_val or "").strip().lower() in ("1", "true", "yes", "on")
+from src.domain.dom_security import is_form_checked as _is_checked
 
 
 def _format_aspect_ratio(width: int, height: int) -> str:
@@ -65,6 +59,7 @@ class ImageGalleryService:
     """Tier 4 service managing tracked ImgBB/gallery images and Image Albums."""
 
     def __init__(self, paths: CMSPaths) -> None:
+        """Initialize ImageGalleryService."""
         self.paths = paths
         self.crud = EntityCRUDService(paths)
         self.media = MediaService(paths)
@@ -77,7 +72,10 @@ class ImageGalleryService:
         cfg = self.crud.get_site_config_map()
         resolved_key = resolve_imgbb_api_key(cfg)
         return {
-            "gallery_feed_public": str(cfg.get("gallery_feed_public", "true")).strip().lower() not in ("false", "0", "no", "off"),
+            "gallery_feed_public": str(cfg.get(
+                "gallery_feed_public",
+                "true"
+            )).strip().lower() not in ("false", "0", "no", "off"),
             "gallery_feed_hero_mode": normalize_gallery_hero_mode(cfg.get("gallery_feed_hero_mode")),
             "gallery_feed_featured_uuid": str(cfg.get("gallery_feed_featured_uuid") or "").strip(),
             "imgbb_api_key_ref": str(cfg.get("imgbb_api_key_ref") or "ENV:IMGBB_API_KEY").strip(),
@@ -92,7 +90,9 @@ class ImageGalleryService:
         featured_uuid = str(form_data.get("gallery_feed_featured_uuid") or "").strip()
         key_ref = str(form_data.get("imgbb_api_key_ref") or "ENV:IMGBB_API_KEY").strip() or "ENV:IMGBB_API_KEY"
         if not re.match(r"^ENV:[A-Z][A-Z0-9_]{1,63}$", key_ref):
-            raise ValueError("ImgBB API key reference must use ENV:<VAR_NAME> pointer format (never store raw API keys).")
+            raise ValueError(
+                "ImgBB API key reference must use ENV:<VAR_NAME> pointer format (never store raw API keys)."
+            )
         default_exp = max(0, safe_int(form_data.get("imgbb_default_expiration"), 0))
         self.crud.set_site_config("gallery_feed_public", "true" if is_public else "false", group="image_gallery")
         self.crud.set_site_config("gallery_feed_hero_mode", hero_mode, group="image_gallery")
@@ -107,8 +107,8 @@ class ImageGalleryService:
     def _hydrate_asset(self, row: Dict[str, Any]) -> Dict[str, Any]:
         """Attach decoded gallery_meta and derived slug to a MediaAsset record."""
         item = dict(row)
-        meta = decode_image_metadata(self.crud.read_body(row["record_uuid"]))
-        raw_fname = str(row.get("asset_filename") or "")
+        meta = decode_image_metadata(self.crud.read_body(row[FIELDS.RECORD_UUID]))
+        raw_fname = str(row.get(FIELDS.ASSET_FILENAME) or "")
         if not meta.get("imgbb_id") and raw_fname.lower().startswith(("https://", "http://")):
             if meta["source_mode"] == "local":
                 meta["source_mode"] = "external"
@@ -129,9 +129,9 @@ class ImageGalleryService:
         norm_tag = str(tag_filter or "").strip().lower()
         results: List[Dict[str, Any]] = []
         for row in rows:
-            if row.get("asset_is_brand_default"):
+            if row.get(FIELDS.ASSET_IS_BRAND_DEFAULT):
                 continue
-            media_type = str(row.get("asset_media_type") or "").strip().lower()
+            media_type = str(row.get(FIELDS.ASSET_MEDIA_TYPE) or "").strip().lower()
             if media_type not in ("image", "gif"):
                 continue
             item = self._hydrate_asset(row)
@@ -143,7 +143,7 @@ class ImageGalleryService:
             if norm_tag and norm_tag not in [tag_val.lower() for tag_val in meta.get("tags") or []]:
                 continue
             results.append(item)
-        results.sort(key=lambda rec: str(rec.get("asset_uploaded_at") or ""), reverse=True)
+        results.sort(key=lambda rec: str(rec.get(FIELDS.ASSET_UPLOADED_AT) or ""), reverse=True)
         return results
 
     def get_image(self, asset_uuid: str) -> Optional[Dict[str, Any]]:
@@ -192,7 +192,7 @@ class ImageGalleryService:
     def _dedupe_asset_uuids(raw_uuids: List[str]) -> List[str]:
         """Return ordered unique non-empty MediaAsset UUID strings."""
         combined: List[str] = []
-        seen: set[str] = set()
+        seen: Set[str] = set()
         for uid in raw_uuids:
             clean_uid = str(uid or "").strip()
             if clean_uid and clean_uid not in seen:
@@ -231,14 +231,14 @@ class ImageGalleryService:
                 assoc_uuid=clean_project,
             )
             asset_row = reg["asset"]
-            asset_uuid = asset_row["record_uuid"]
+            asset_uuid = asset_row[FIELDS.RECORD_UUID]
             updates: Dict[str, Any] = {
                 "asset_aspect_ratio": _format_aspect_ratio(imgbb_data.get("width", 0), imgbb_data.get("height", 0)),
                 "asset_file_size": max(0, safe_int(imgbb_data.get("size"), 0)),
-                "asset_mime_type": imgbb_data.get("mime_type") or asset_row.get("asset_mime_type") or "image/png",
+                "asset_mime_type": imgbb_data.get("mime_type") or asset_row.get(FIELDS.ASSET_MIME_TYPE) or "image/png",
             }
             if caption:
-                updates["asset_caption"] = caption
+                updates[FIELDS.ASSET_CAPTION] = caption
             self.crud.update_record("MediaAsset", asset_uuid, updates)
             meta = self._build_imgbb_meta(asset_row, imgbb_data, visibility, is_featured, tags, clean_project)
             self.crud.db.write_content_body(asset_uuid, encode_image_metadata(meta))
@@ -337,7 +337,7 @@ class ImageGalleryService:
                 assoc_uuid=clean_project,
             )
             asset_row = reg["asset"]
-            asset_uuid = asset_row["record_uuid"]
+            asset_uuid = asset_row[FIELDS.RECORD_UUID]
             meta = decode_image_metadata(self.crud.read_body(asset_uuid))
             meta.update(
                 {
@@ -346,7 +346,7 @@ class ImageGalleryService:
                     "visibility": normalize_gallery_visibility(visibility),
                     "is_featured": bool(is_featured),
                     "tags": normalize_gallery_tags(tags) or meta.get("tags") or [],
-                    "project_uuid": str(clean_project or meta.get("project_uuid") or "").strip(),
+                    "project_uuid": str(clean_project or meta.get(FIELDS.PROJECT_UUID) or "").strip(),
                     "uploaded_at": meta.get("uploaded_at") or utc_now_iso(),
                 }
             )
@@ -388,21 +388,25 @@ class ImageGalleryService:
             existing = self.crud.get_record("MediaAsset", asset_uuid)
             if not existing:
                 raise ValueError("Image asset not found.")
-            clean_project = self._validate_optional_project_uuid(str(form_data.get("project_uuid") or ""))
+            clean_project = self._validate_optional_project_uuid(str(form_data.get(FIELDS.PROJECT_UUID) or ""))
             meta = decode_image_metadata(self.crud.read_body(asset_uuid))
-            caption = str(form_data.get("asset_caption") or "").strip()
+            caption = str(form_data.get(FIELDS.ASSET_CAPTION) or "").strip()
             raw_slug = str(form_data.get("gallery_slug") or "").strip()
-            meta["slug"] = sanitize_slug(raw_slug) if raw_slug else (meta.get("slug") or image_slug_for_asset(existing, meta))
+            meta["slug"] = sanitize_slug(raw_slug) if raw_slug else (meta.get("slug")
+                or image_slug_for_asset(existing, meta))
             meta["visibility"] = normalize_gallery_visibility(form_data.get("gallery_visibility"))
             meta["is_featured"] = _is_checked(form_data, "is_featured", default=False)
             meta["tags"] = normalize_gallery_tags(form_data.get("gallery_tags"))
-            meta["project_uuid"] = clean_project
+            meta[FIELDS.PROJECT_UUID] = clean_project
             self.crud.update_record(
                 "MediaAsset",
                 asset_uuid,
                 {
-                    "asset_caption": caption or existing.get("asset_caption") or "",
-                    "asset_assoc_entity": "ProjectShowcase" if clean_project else (existing.get("asset_assoc_entity") or "ImageGallery"),
+                    "asset_caption": caption or existing.get(FIELDS.ASSET_CAPTION) or "",
+                    "asset_assoc_entity": (
+                        "ProjectShowcase" if clean_project
+                        else (existing.get(FIELDS.ASSET_ASSOC_ENTITY) or "ImageGallery")
+                    ),
                     "asset_assoc_uuid": clean_project,
                 },
             )
@@ -437,7 +441,7 @@ class ImageGalleryService:
             if not project:
                 raise ValueError("Project not found.")
             meta = decode_image_metadata(self.crud.read_body(asset_uuid))
-            meta["project_uuid"] = project_uuid
+            meta[FIELDS.PROJECT_UUID] = project_uuid
             self.crud.db.write_content_body(asset_uuid, encode_image_metadata(meta))
             self.crud.update_record(
                 "MediaAsset",
@@ -456,12 +460,12 @@ class ImageGalleryService:
             if not existing:
                 return False
             for album_row, _ in self._iter_raw_album_rows():
-                uuids = self._parse_uuid_list(str(album_row.get("playlist_extmedia_uuids_json") or "[]"))
+                uuids = self._parse_uuid_list(str(album_row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
                 if asset_uuid in uuids:
                     cleaned = [uid for uid in uuids if uid != asset_uuid]
                     self.crud.update_record(
                         "MediaPlaylist",
-                        album_row["record_uuid"],
+                        album_row[FIELDS.RECORD_UUID],
                         {"playlist_extmedia_uuids_json": json.dumps(cleaned)},
                     )
             return bool(self.media.delete_asset(asset_uuid))
@@ -470,6 +474,7 @@ class ImageGalleryService:
     # Image Albums (MediaPlaylist records marked with kind="image_album")
     # ------------------------------------------------------------------
     def _parse_uuid_list(self, raw_json: str) -> List[str]:
+        """Parse uuid list."""
         try:
             parsed = json.loads(raw_json or "[]")
             if isinstance(parsed, list):
@@ -478,11 +483,11 @@ class ImageGalleryService:
             LOGGER.warning("Malformed album asset UUID list JSON: %s", type(exc).__name__)
         return []
 
-    def _iter_raw_album_rows(self) -> List[tuple[Dict[str, Any], Dict[str, str]]]:
+    def _iter_raw_album_rows(self) -> List[Tuple[Dict[str, Any], Dict[str, str]]]:
         """Return (row, body_dict) pairs for Image Albums, reading each sidecar once without hydrating images."""
-        album_pairs: List[tuple[Dict[str, Any], Dict[str, str]]] = []
+        album_pairs: List[Tuple[Dict[str, Any], Dict[str, str]]] = []
         for row in self.crud.list_records("MediaPlaylist"):
-            body_dict = self.crud.read_body(row["record_uuid"])
+            body_dict = self.crud.read_body(row[FIELDS.RECORD_UUID])
             if is_image_album_body(body_dict):
                 album_pairs.append((row, body_dict))
         return album_pairs
@@ -493,10 +498,11 @@ class ImageGalleryService:
         assets_by_uuid: Dict[str, Dict[str, Any]],
         body_dict: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
+        """Perform hydrate album on ImageGalleryService."""
         item = dict(row)
-        raw_body = body_dict if body_dict is not None else self.crud.read_body(row["record_uuid"])
+        raw_body = body_dict if body_dict is not None else self.crud.read_body(row[FIELDS.RECORD_UUID])
         meta = decode_album_metadata(raw_body)
-        asset_uuids = self._parse_uuid_list(str(row.get("playlist_extmedia_uuids_json") or "[]"))
+        asset_uuids = self._parse_uuid_list(str(row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
         resolved_items = [assets_by_uuid[uid] for uid in asset_uuids if uid in assets_by_uuid]
         item["album_meta"] = meta
         item["asset_uuids"] = asset_uuids
@@ -508,9 +514,9 @@ class ImageGalleryService:
         album_pairs = self._iter_raw_album_rows()
         if not album_pairs:
             return []
-        assets_by_uuid = {img["record_uuid"]: img for img in self.list_images()}
+        assets_by_uuid = {img[FIELDS.RECORD_UUID]: img for img in self.list_images()}
         albums = [self._hydrate_album(row, assets_by_uuid, body_dict=body_dict) for row, body_dict in album_pairs]
-        albums.sort(key=lambda rec: str(rec.get("playlist_created_at") or ""), reverse=True)
+        albums.sort(key=lambda rec: str(rec.get(FIELDS.PLAYLIST_CREATED_AT) or ""), reverse=True)
         return albums
 
     def get_album(self, album_uuid: str) -> Optional[Dict[str, Any]]:
@@ -521,7 +527,7 @@ class ImageGalleryService:
         body_dict = self.crud.read_body(album_uuid)
         if not is_image_album_body(body_dict):
             return None
-        asset_uuids = self._parse_uuid_list(str(row.get("playlist_extmedia_uuids_json") or "[]"))
+        asset_uuids = self._parse_uuid_list(str(row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
         assets_by_uuid: Dict[str, Dict[str, Any]] = {}
         for uid in asset_uuids:
             asset_row = self.crud.get_record("MediaAsset", uid)
@@ -550,7 +556,7 @@ class ImageGalleryService:
                 rec = self.import_external_image_and_track(
                     url, tags=tags, visibility=visibility, project_uuid=project_uuid
                 )
-            collected.append(rec["record_uuid"])
+            collected.append(rec[FIELDS.RECORD_UUID])
 
         if picker_tokens_raw and picker_tokens_raw.strip():
             files = resolve_picker_tokens(
@@ -581,7 +587,7 @@ class ImageGalleryService:
                         visibility=visibility,
                         project_uuid=project_uuid,
                     )
-                collected.append(rec["record_uuid"])
+                collected.append(rec[FIELDS.RECORD_UUID])
         return collected
 
     def _register_local_bytes(
@@ -609,7 +615,7 @@ class ImageGalleryService:
                 assoc_uuid=clean_project,
             )
             asset_row = reg["asset"]
-            asset_uuid = asset_row["record_uuid"]
+            asset_uuid = asset_row[FIELDS.RECORD_UUID]
             meta = decode_image_metadata(self.crud.read_body(asset_uuid))
             meta.update(
                 {
@@ -618,7 +624,7 @@ class ImageGalleryService:
                     "visibility": normalize_gallery_visibility(visibility),
                     "is_featured": bool(is_featured),
                     "tags": normalize_gallery_tags(tags) or meta.get("tags") or [],
-                    "project_uuid": str(clean_project or meta.get("project_uuid") or "").strip(),
+                    "project_uuid": str(clean_project or meta.get(FIELDS.PROJECT_UUID) or "").strip(),
                     "uploaded_at": meta.get("uploaded_at") or utc_now_iso(),
                 }
             )
@@ -631,9 +637,9 @@ class ImageGalleryService:
         """Ensure album slugs never collide with another Image Album."""
         base = sanitize_slug(desired_slug) or "album"
         used = {
-            sanitize_slug(str(alb_row.get("playlist_slug") or ""))
+            sanitize_slug(str(alb_row.get(FIELDS.PLAYLIST_SLUG) or ""))
             for alb_row, _ in self._iter_raw_album_rows()
-            if alb_row.get("record_uuid") != exclude_uuid
+            if alb_row.get(FIELDS.RECORD_UUID) != exclude_uuid
         }
         if base not in used:
             return base
@@ -674,7 +680,7 @@ class ImageGalleryService:
             upload_to_imgbb=parsed["upload_to_imgbb"],
             visibility=parsed["visibility"],
             tags=parsed["tags"],
-            project_uuid=parsed["project_uuid"],
+            project_uuid=parsed[FIELDS.PROJECT_UUID],
         )
         combined = self._dedupe_asset_uuids(list(existing_asset_uuids or []) + ingested_uuids)
         cover_uuid = parsed["cover_raw"] or (combined[0] if combined else "")
@@ -693,11 +699,11 @@ class ImageGalleryService:
                 "visibility": parsed["visibility"],
                 "is_featured": parsed["is_featured"],
                 "cover_asset_uuid": cover_uuid,
-                "project_uuid": parsed["project_uuid"],
+                "project_uuid": parsed[FIELDS.PROJECT_UUID],
                 "tags": parsed["tags"],
             }
-            self.crud.db.write_content_body(created["record_uuid"], encode_album_metadata(album_meta))
-            return self.get_album(created["record_uuid"]) or created
+            self.crud.db.write_content_body(created[FIELDS.RECORD_UUID], encode_album_metadata(album_meta))
+            return self.get_album(created[FIELDS.RECORD_UUID]) or created
 
     def update_album(
         self,
@@ -710,22 +716,25 @@ class ImageGalleryService:
         existing = self.get_album(album_uuid)
         if not existing:
             raise ValueError("Image album not found.")
-        parsed = self._parse_album_form_fields(form_data, fallback_title=str(existing.get("playlist_title") or ""))
+        parsed = self._parse_album_form_fields(form_data, fallback_title=str(existing.get(FIELDS.PLAYLIST_TITLE) or ""))
         ingested = self._ingest_album_sources(
             external_urls_raw=parsed["external_urls_raw"],
             picker_tokens_raw=picker_tokens_raw,
             upload_to_imgbb=parsed["upload_to_imgbb"],
             visibility=parsed["visibility"],
             tags=parsed["tags"],
-            project_uuid=parsed["project_uuid"],
+            project_uuid=parsed[FIELDS.PROJECT_UUID],
         )
         with self.crud.db.write_lock():
             live_existing = self.get_album(album_uuid)
             if not live_existing:
                 raise ValueError("Image album not found.")
-            slug_seed = parsed["raw_slug"] or str(live_existing.get("playlist_slug") or parsed["title"])
+            slug_seed = parsed["raw_slug"] or str(live_existing.get(FIELDS.PLAYLIST_SLUG) or parsed["title"])
             slug = self._unique_album_slug(slug_seed, exclude_uuid=album_uuid)
-            base_uuids = list(selected_asset_uuids) if selected_asset_uuids is not None else list(live_existing.get("asset_uuids") or [])
+            base_uuids = (
+                list(selected_asset_uuids)
+                if selected_asset_uuids is not None else list(live_existing.get("asset_uuids") or [])
+            )
             combined = self._dedupe_asset_uuids(base_uuids + ingested)
             cover_uuid = parsed["cover_raw"] or (combined[0] if combined else "")
             self.crud.update_record(
@@ -742,7 +751,7 @@ class ImageGalleryService:
                 "visibility": parsed["visibility"],
                 "is_featured": parsed["is_featured"],
                 "cover_asset_uuid": cover_uuid,
-                "project_uuid": parsed["project_uuid"],
+                "project_uuid": parsed[FIELDS.PROJECT_UUID],
                 "tags": parsed["tags"],
             }
             self.crud.db.write_content_body(album_uuid, encode_album_metadata(album_meta))
@@ -754,7 +763,7 @@ class ImageGalleryService:
             row = self.crud.get_record("MediaPlaylist", album_uuid)
             if not row or not is_image_album_body(self.crud.read_body(album_uuid)):
                 return False
-            existing_uuids = self._parse_uuid_list(str(row.get("playlist_extmedia_uuids_json") or "[]"))
+            existing_uuids = self._parse_uuid_list(str(row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
             combined = self._dedupe_asset_uuids(existing_uuids + list(asset_uuids))
             self.crud.update_record("MediaPlaylist", album_uuid, {"playlist_extmedia_uuids_json": json.dumps(combined)})
             return True

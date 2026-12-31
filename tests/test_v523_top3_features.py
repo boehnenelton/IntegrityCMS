@@ -81,7 +81,7 @@ class TestV523Top3Features(unittest.TestCase):
         app = create_app(self.paths)
         client = app.test_client()
 
-        page_resp = client.get("/build-config")
+        page_resp = client.get("/build-config?tab=theme")
         self.assertEqual(page_resp.status_code, 200)
         page_html = page_resp.get_data(as_text=True)
         self.assertIn("/build-config/theme-pack/clone", page_html)
@@ -166,7 +166,7 @@ class TestV523Top3Features(unittest.TestCase):
         # Verify .build_manifest.json is excluded from /publish/download-zip and shown on /publish
         app = create_app(self.paths)
         client = app.test_client()
-        pub_resp = client.get("/publish")
+        pub_resp = client.get("/publish?tab=audit")
         self.assertEqual(pub_resp.status_code, 200)
         pub_html = pub_resp.get_data(as_text=True)
         self.assertIn("Build Diff &amp; Internal Link Audit", pub_html)

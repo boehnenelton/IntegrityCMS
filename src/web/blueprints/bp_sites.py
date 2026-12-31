@@ -8,7 +8,7 @@ plus checkbox-gated Taxonomy Build Inclusions (excluding a taxonomy skips it at 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Dict, List
 
 from src.domain.dom_security import sanitize_theme_pack, sanitize_typography_preset
 from src.domain.dom_theme_engine import FONT_CHOICES_MONO, FONT_CHOICES_SANS, normalize_font_choice
@@ -24,12 +24,14 @@ from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_themes import clone_theme_pack
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.services.svc_site_registry import EXTERNAL_SLOT_KEYS, INTERNAL_SLOT_KEYS, SiteRegistryService
-from src.web.ui_components import redirect_with_flash
+from src.web.ui_components import redirect_with_flash, render_section_subnav
+from src.infra.inf_schema_fields import FIELDS
 
 bp_sites = Blueprint("bp_sites", __name__)
 
 
 def _safe_next_url(raw_next: str, fallback: str = "/sites") -> str:
+    """Perform safe next url."""
     cleaned = str(raw_next or "").strip()
     if not cleaned or "\\" in cleaned or any(ord(char) < 32 for char in cleaned):
         return fallback
@@ -42,6 +44,7 @@ def _safe_next_url(raw_next: str, fallback: str = "/sites") -> str:
 
 
 def _get_state_lock() -> threading.RLock:
+    """Return state lock."""
     lock = current_app.config.get("CMS_STATE_LOCK")
     if lock is None:
         lock = threading.RLock()
@@ -50,6 +53,7 @@ def _get_state_lock() -> threading.RLock:
 
 
 def _get_registry() -> SiteRegistryService:
+    """Return registry."""
     registry = current_app.config.get("SITE_REGISTRY")
     if registry is None:
         registry = SiteRegistryService(current_app.config["CMS_PATHS"])
@@ -59,14 +63,15 @@ def _get_registry() -> SiteRegistryService:
 
 
 def _render_slot_rows(slots, active_key: str, mode_ready: bool) -> str:
+    """Render slot rows."""
     rows = []
     for slot in slots:
-        key = str(slot.get("slot_key", ""))
-        label = str(slot.get("slot_label", key))
-        data_dir = str(slot.get("slot_data_dir") or "(configure external root)")
-        build_dir = str(slot.get("slot_build_dir") or "(configure external root)")
+        key = str(slot.get(FIELDS.SLOT_KEY, ""))
+        label = str(slot.get(FIELDS.SLOT_LABEL, key))
+        data_dir = str(slot.get(FIELDS.SLOT_DATA_DIR) or "(configure external root)")
+        build_dir = str(slot.get(FIELDS.SLOT_BUILD_DIR) or "(configure external root)")
         is_active = key == active_key
-        is_init = bool(slot.get("slot_is_initialized"))
+        is_init = bool(slot.get(FIELDS.SLOT_IS_INITIALIZED))
         status_text = "ACTIVE" if is_active else ("READY" if is_init else "EMPTY")
         if is_active:
             action_cell = '<span class="btn btn-red icms-cursor-default">Loaded</span>'
@@ -102,13 +107,14 @@ def _render_slot_rows(slots, active_key: str, mode_ready: bool) -> str:
 
 
 def _render_taxonomy_gates_card(current_paths) -> str:
+    """Render taxonomy gates card."""
     crud = EntityCRUDService(current_paths)
     archetypes = crud.list_records("ArchetypeRegistry")
     checkboxes = []
     for arch in archetypes:
-        arch_id = str(arch.get("arch_id") or "")
-        arch_name = str(arch.get("arch_name") or arch_id)
-        checked_attr = " checked" if bool(arch.get("arch_enabled", True)) else ""
+        arch_id = str(arch.get(FIELDS.ARCH_ID) or "")
+        arch_name = str(arch.get(FIELDS.ARCH_NAME) or arch_id)
+        checked_attr = " checked" if bool(arch.get(FIELDS.ARCH_ENABLED, True)) else ""
         checkboxes.append(
             '<label class="icms-check-chip">'
             f'<input type="checkbox" name="enabled_taxonomies" value="{html.escape(arch_id)}"{checked_attr} '
@@ -119,7 +125,8 @@ def _render_taxonomy_gates_card(current_paths) -> str:
     return (
         '<div class="card"><h2>Taxonomy Build Gates (Include / Exclude in Static Build)</h2>'
         '<p class="icms-help">'
-        'Unchecking a taxonomy excludes its pages, feeds, and navigation links from the static build without removing any database records.</p>'
+        'Unchecking a taxonomy excludes its pages, feeds, and navigation links from the static '
+        'build without removing any database records.</p>'
         '<form method="post" action="/build-config/taxonomies">'
         + csrf_input()
         + f'<div class="icms-row icms-mb-14">{"".join(checkboxes)}</div>'
@@ -130,26 +137,30 @@ def _render_taxonomy_gates_card(current_paths) -> str:
 
 
 
-def _render_clone_slot_card(mode_slots: list[dict[str, Any]], active_key: str) -> str:
+def _render_clone_slot_card(mode_slots: List[Dict[str, Any]], active_key: str) -> str:
+    """Render clone slot card."""
     source_options = "".join(
-        f'<option value="{html.escape(slot_record["slot_key"])}"{" selected" if slot_record["slot_key"] == active_key else ""}>'
-        f'{html.escape(slot_record["slot_label"])} ({html.escape(slot_record["slot_key"])})'
-        f'{" - Initialized" if slot_record.get("slot_is_initialized") else " - Dormant"}</option>'
+        f'<option value="{html.escape(slot_record[FIELDS.SLOT_KEY])}"'
+        f'{" selected" if slot_record[FIELDS.SLOT_KEY] == active_key else ""}>'
+        f'{html.escape(slot_record[FIELDS.SLOT_LABEL])} ({html.escape(slot_record[FIELDS.SLOT_KEY])})'
+        f'{" - Initialized" if slot_record.get(FIELDS.SLOT_IS_INITIALIZED) else " - Dormant"}</option>'
         for slot_record in mode_slots
     )
     default_target = next(
-        (slot_record["slot_key"] for slot_record in mode_slots if slot_record["slot_key"] != active_key),
+        (slot_record[FIELDS.SLOT_KEY] for slot_record in mode_slots if slot_record[FIELDS.SLOT_KEY] != active_key),
         active_key,
     )
     target_options = "".join(
-        f'<option value="{html.escape(slot_record["slot_key"])}"{" selected" if slot_record["slot_key"] == default_target else ""}>'
-        f'{html.escape(slot_record["slot_label"])} ({html.escape(slot_record["slot_key"])})'
-        f'{" - Initialized" if slot_record.get("slot_is_initialized") else " - Dormant"}</option>'
+        f'<option value="{html.escape(slot_record[FIELDS.SLOT_KEY])}"'
+        f'{" selected" if slot_record[FIELDS.SLOT_KEY] == default_target else ""}>'
+        f'{html.escape(slot_record[FIELDS.SLOT_LABEL])} ({html.escape(slot_record[FIELDS.SLOT_KEY])})'
+        f'{" - Initialized" if slot_record.get(FIELDS.SLOT_IS_INITIALIZED) else " - Dormant"}</option>'
         for slot_record in mode_slots
     )
     return (
         '<div class="card"><h2>Clone Site Slot</h2>'
-        '<p class="icms-help">Copy MFDB tables, content bodies, media assets, and standalone apps from one slot into another (for staging, backups, or cross-slot migration).</p>'
+        '<p class="icms-help">Copy MFDB tables, content bodies, media assets, and standalone apps from one slot '
+        'into another (for staging, backups, or cross-slot migration).</p>'
         '<form method="post" action="/sites/clone">'
         + csrf_input()
         + '<div class="icms-row icms-mb-10">'
@@ -157,7 +168,8 @@ def _render_clone_slot_card(mode_slots: list[dict[str, Any]], active_key: str) -
         + f'<div class="icms-col"><label>Target Slot</label><select name="target_slot">{target_options}</select></div>'
         + '</div>'
         + '<label class="icms-row--sm icms-row--center icms-mb-10">'
-        + '<input class="icms-check-input" type="checkbox" name="overwrite" value="1"> Overwrite target slot if already initialized</label>'
+        + '<input class="icms-check-input" type="checkbox" name="overwrite" value="1"> Overwrite target '
+        'slot if already initialized</label>'
         + '<button class="btn" type="submit">Clone Slot Data</button>'
         + '</form></div>'
     )
@@ -165,6 +177,7 @@ def _render_clone_slot_card(mode_slots: list[dict[str, Any]], active_key: str) -
 
 @bp_sites.route("/sites")
 def sites_index() -> Any:
+    """Handle GET /sites (sites index)."""
     paths = current_app.config["CMS_PATHS"]
     registry = _get_registry()
     registry_config = registry.get_config()
@@ -174,8 +187,9 @@ def sites_index() -> Any:
     mode_slots = registry.list_slots(mode=build_mode)
 
     options_html = "".join(
-        f'<option value="{html.escape(slot_record["slot_key"])}"{" selected" if slot_record["slot_key"] == active_key else ""}>'
-        f'{html.escape(slot_record["slot_label"])} ({html.escape(slot_record["slot_key"])})</option>'
+        f'<option value="{html.escape(slot_record[FIELDS.SLOT_KEY])}"'
+        f'{" selected" if slot_record[FIELDS.SLOT_KEY] == active_key else ""}>'
+        f'{html.escape(slot_record[FIELDS.SLOT_LABEL])} ({html.escape(slot_record[FIELDS.SLOT_KEY])})</option>'
         for slot_record in mode_slots
     )
     rows_html = _render_slot_rows(
@@ -220,14 +234,18 @@ def sites_index() -> Any:
         get_dashboard_summary(paths),
         breadcrumb="IntegrityCMS / Site Manager",
         flash_msg=request.args.get("msg", "") or getattr(registry, "recovery_notice", ""),
-        flash_level=request.args.get("level", "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
+        flash_level=request.args.get(
+            "level",
+            "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"
+        ),
     )
 
 
 @bp_sites.route("/sites/switch", methods=["POST"])
 def sites_switch() -> Any:
+    """Handle POST /sites/switch (sites switch)."""
     registry = _get_registry()
-    slot_key = request.form.get("slot_key", "").strip()
+    slot_key = request.form.get(FIELDS.SLOT_KEY, "").strip()
     next_url = _safe_next_url(request.form.get("next", "/sites"), fallback="/sites")
 
     try:
@@ -245,6 +263,7 @@ def sites_switch() -> Any:
 
 @bp_sites.route("/sites/clone", methods=["POST"])
 def sites_clone() -> Any:
+    """Handle POST /sites/clone (sites clone)."""
     registry = _get_registry()
     source_slot = request.form.get("source_slot", "").strip()
     target_slot = request.form.get("target_slot", "").strip()
@@ -254,7 +273,8 @@ def sites_clone() -> Any:
             result = registry.clone_slot(source_slot, target_slot, overwrite=overwrite)
         return redirect_with_flash(
             "/sites",
-            f"Cloned {result['source_slot']} to {result['target_slot']} ({result['files_copied']} file(s), {result['bytes_copied']} B).",
+            f"Cloned {result['source_slot']} to {result['target_slot']} ({result['files_copied']} "
+            f"file(s), {result['bytes_copied']} B).",
         )
     except (OSError, ValueError) as exc:
         return redirect_with_flash("/sites", str(exc), "err")
@@ -262,18 +282,61 @@ def sites_clone() -> Any:
 
 @bp_sites.route("/sites/rename", methods=["POST"])
 def sites_rename() -> Any:
+    """Handle POST /sites/rename (sites rename)."""
     registry = _get_registry()
-    slot_key = request.form.get("slot_key", "").strip()
-    slot_label = request.form.get("slot_label", "").strip()
+    slot_key = request.form.get(FIELDS.SLOT_KEY, "").strip()
+    slot_label = request.form.get(FIELDS.SLOT_LABEL, "").strip()
     try:
         updated_slot = registry.rename_slot(slot_key, slot_label)
-        return redirect_with_flash("/sites", f"Updated label for {updated_slot['slot_key']} to {updated_slot['slot_label']}")
+        return redirect_with_flash(
+            "/sites",
+            f"Updated label for {updated_slot[FIELDS.SLOT_KEY]} to {updated_slot[FIELDS.SLOT_LABEL]}"
+        )
     except ValueError as exc:
         return redirect_with_flash("/sites", str(exc), "err")
 
 
 
+def _render_font_preview_and_clone_html(
+    active_font_heading: str,
+    active_font_body: str,
+    active_font_mono: str,
+    options: str,
+) -> str:
+    """Render the active slot font preview block and theme-pack clone form."""
+    safe_h = html.escape(active_font_heading)
+    safe_b = html.escape(active_font_body)
+    safe_m = html.escape(active_font_mono)
+    return (
+        '<div class="icms-mt-12 icms-font-preview">'
+        f'<div class="icms-font-preview__meta">'
+        f"Active Slot Font Preview &middot; Heading: {safe_h} &middot; "
+        f"Body: {safe_b} &middot; Code: {safe_m}</div>"
+        f'<div class="icms-font-preview__heading">Heading Sample ({safe_h})</div>'
+        f'<div class="icms-font-preview__body">'
+        f"Body prose sample rendered with {safe_b} for the active site slot.</div>"
+        f'<code class="icms-font-preview__code">code_sample({safe_m}) == "saved"</code>'
+        "</div>"
+        '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/theme-pack/clone">'
+        + csrf_input()
+        + '<div class="icms-col--md">'
+        '<label for="clone_source_pack">Clone From Theme</label>'
+        f'<select class="icms-mb-0" id="clone_source_pack" name="source_pack">{options}</select>'
+        "</div>"
+        '<div class="icms-col--md">'
+        '<label for="clone_new_pack">New Theme Name</label>'
+        '<input class="icms-mb-0" id="clone_new_pack" type="text" name="new_theme_pack" '
+        'placeholder="my-custom-theme" required>'
+        "</div>"
+        '<label class="icms-checkbox-inline">'
+        '<input type="checkbox" name="activate_after_clone" value="1"> Activate</label>'
+        '<button class="btn" type="submit">Clone Theme</button>'
+        "</form></div>"
+    )
+
+
 def _render_theme_pack_card(paths) -> str:
+    """Render theme pack card."""
     crud = EntityCRUDService(paths)
     cfg_map = crud.get_site_config_map()
     packs = paths.list_theme_packs()
@@ -299,7 +362,8 @@ def _render_theme_pack_card(paths) -> str:
         for preset_key, preset_label in typography_choices
     )
     heading_font_options = "".join(
-        f'<option value="{html.escape(font_spec["key"])}"{" selected" if font_spec["key"] == active_font_heading else ""}>'
+        f'<option value="{html.escape(font_spec["key"])}"'
+        f'{" selected" if font_spec["key"] == active_font_heading else ""}>'
         f"{html.escape(font_spec['label'])}</option>"
         for font_spec in FONT_CHOICES_SANS
     )
@@ -330,80 +394,50 @@ def _render_theme_pack_card(paths) -> str:
         + csrf_input()
         + '<div class="icms-col--lg">'
         + '<label for="typography_preset_select">Typography Preset (Per Site Build)</label>'
-        + f'<select class="icms-mb-0" id="typography_preset_select" name="typography_preset">{typography_options}</select>'
+        + '<select class="icms-mb-0" id="typography_preset_select" name="typography_preset">'
+        f'{typography_options}</select>'
         + "</div>"
         + '<button class="btn" type="submit">Apply Typography</button>'
         + "</form>"
         + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/fonts">'
         + csrf_input()
-        + '<div class="icms-col--md">'
-        + '<label for="font_heading_select">Heading Font (Saved Per Slot)</label>'
-        + f'<select class="icms-mb-0" id="font_heading_select" name="font_heading">{heading_font_options}</select>'
-        + "</div>"
-        + '<div class="icms-col--md">'
-        + '<label for="font_body_select">Body Font (Saved Per Slot)</label>'
-        + f'<select class="icms-mb-0" id="font_body_select" name="font_body">{body_font_options}</select>'
-        + "</div>"
-        + '<div class="icms-col--md">'
-        + '<label for="font_mono_select">Code Font (Saved Per Slot)</label>'
-        + f'<select class="icms-mb-0" id="font_mono_select" name="font_mono">{mono_font_options}</select>'
-        + "</div>"
+        + '<div class="icms-col--md"><label for="font_heading_select">Heading Font (Saved Per Slot)</label>'
+        + '<select class="icms-mb-0" id="font_heading_select" name="font_heading">'
+        + f"{heading_font_options}</select></div>"
+        + '<div class="icms-col--md"><label for="font_body_select">Body Font (Saved Per Slot)</label>'
+        + f'<select class="icms-mb-0" id="font_body_select" name="font_body">{body_font_options}</select></div>'
+        + '<div class="icms-col--md"><label for="font_mono_select">Code Font (Saved Per Slot)</label>'
+        + f'<select class="icms-mb-0" id="font_mono_select" name="font_mono">{mono_font_options}</select></div>'
         + '<button class="btn btn-red" type="submit">Save Fonts</button>'
         + "</form>"
-        + (
-            '<div class="icms-mt-12" style="padding:10px 12px;border:1px solid var(--border-color,#27272A);border-radius:0;">'
-            + (
-                f'<div style="font-size:0.74rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--fg-muted,#8E8E93);margin-bottom:6px;">'
-                f'Active Slot Font Preview · Heading: {html.escape(active_font_heading)} · '
-                f'Body: {html.escape(active_font_body)} · Code: {html.escape(active_font_mono)}</div>'
-            )
-            + f'<div style="font-family:var(--font-heading,var(--font-sans));font-weight:700;font-size:1.1rem;margin-bottom:4px;">'
-            f'Heading Sample ({html.escape(active_font_heading)})</div>'
-            + f'<div style="font-family:var(--font-sans);font-size:0.95rem;margin-bottom:4px;">'
-            f'Body prose sample rendered with {html.escape(active_font_body)} for the active site slot.</div>'
-            + f'<code style="font-family:var(--font-mono);font-size:0.88rem;">'
-            f'code_sample({html.escape(active_font_mono)}) == "saved"</code>'
-            + "</div>"
-        )
-        + '<form class="icms-row icms-row--end icms-mt-12" method="post" action="/build-config/theme-pack/clone">'
-        + csrf_input()
-        + '<div class="icms-col--md">'
-        + '<label for="clone_source_pack">Clone From Theme</label>'
-        + f'<select class="icms-mb-0" id="clone_source_pack" name="source_pack">{options}</select>'
-        + "</div>"
-        + '<div class="icms-col--md">'
-        + '<label for="clone_new_pack">New Theme Name</label>'
-        + '<input class="icms-mb-0" id="clone_new_pack" type="text" name="new_theme_pack" placeholder="my-custom-theme" required>'
-        + "</div>"
-        + '<label class="icms-checkbox-inline">'
-        + '<input type="checkbox" name="activate_after_clone" value="1"> Activate'
-        + "</label>"
-        + '<button class="btn" type="submit">Clone Theme</button>'
-        + "</form></div>"
+        + _render_font_preview_and_clone_html(active_font_heading, active_font_body, active_font_mono, options)
     )
 
 @bp_sites.route("/build-config/theme-pack", methods=["POST"])
 def build_config_theme_pack() -> Any:
+    """Handle POST /build-config/theme-pack (build config theme pack)."""
     requested = sanitize_theme_pack(request.form.get("theme_pack", "default"))
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         if requested not in paths.list_theme_packs():
-            return redirect_with_flash("/build-config", f"Theme bundle not found: {requested}", "err")
+            return redirect_with_flash("/build-config?tab=theme", f"Theme bundle not found: {requested}", "err")
         EntityCRUDService(paths).set_site_config("theme_pack", requested, group="theme")
-    return redirect_with_flash("/build-config", f"Active theme bundle set to: {requested}")
+    return redirect_with_flash("/build-config?tab=theme", f"Active theme bundle set to: {requested}")
 
 
 @bp_sites.route("/build-config/typography-preset", methods=["POST"])
 def build_config_typography_preset() -> Any:
+    """Handle POST /build-config/typography-preset (build config typography preset)."""
     requested = sanitize_typography_preset(request.form.get("typography_preset", "default"))
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         EntityCRUDService(paths).set_site_config("typography_preset", requested, group="theme")
-    return redirect_with_flash("/build-config", f"Typography preset set to: {requested}")
+    return redirect_with_flash("/build-config?tab=theme", f"Typography preset set to: {requested}")
 
 
 @bp_sites.route("/build-config/fonts", methods=["POST"])
 def build_config_fonts() -> Any:
+    """Handle POST /build-config/fonts (build config fonts)."""
     selected_heading = normalize_font_choice(request.form.get("font_heading", "default"), kind="sans")
     selected_body = normalize_font_choice(request.form.get("font_body", "default"), kind="sans")
     selected_mono = normalize_font_choice(request.form.get("font_mono", "default"), kind="mono")
@@ -418,13 +452,14 @@ def build_config_fonts() -> Any:
             group="theme",
         )
     return redirect_with_flash(
-        "/build-config",
+        "/build-config?tab=theme",
         f"Fonts saved for this site slot: heading={selected_heading}, body={selected_body}, code={selected_mono}",
     )
 
 
 @bp_sites.route("/build-config/theme-pack/clone", methods=["POST"])
 def build_config_theme_pack_clone() -> Any:
+    """Handle POST /build-config/theme-pack/clone (build config theme pack clone)."""
     source_pack = request.form.get("source_pack", "default")
     new_pack = request.form.get("new_theme_pack", "")
     activate = request.form.get("activate_after_clone", "") == "1"
@@ -433,31 +468,36 @@ def build_config_theme_pack_clone() -> Any:
             paths = current_app.config["CMS_PATHS"]
             cloned = clone_theme_pack(paths, source_pack, new_pack, activate=activate)
     except ValueError as exc:
-        return redirect_with_flash("/build-config", str(exc), "err")
+        return redirect_with_flash("/build-config?tab=theme", str(exc), "err")
     suffix = " and activated" if cloned["activated"] else ""
     return redirect_with_flash(
-        "/build-config",
+        "/build-config?tab=theme",
         f"Cloned theme '{cloned['source_pack']}' to '{cloned['new_pack']}' ({cloned['files_copied']} files){suffix}.",
     )
 
 
 @bp_sites.route("/build-config/taxonomies", methods=["POST"])
 def build_config_taxonomies() -> Any:
+    """Handle POST /build-config/taxonomies (build config taxonomies)."""
     enabled_set = set(request.form.getlist("enabled_taxonomies"))
     with _get_state_lock():
         paths = current_app.config["CMS_PATHS"]
         crud = EntityCRUDService(paths)
         arch_updates = {
-            arch["record_uuid"]: {"arch_enabled": str(arch.get("arch_id") or "") in enabled_set}
+            arch[FIELDS.RECORD_UUID]: {"arch_enabled": str(arch.get(FIELDS.ARCH_ID) or "") in enabled_set}
             for arch in crud.list_records("ArchetypeRegistry")
-            if bool(arch.get("arch_enabled", True)) != (str(arch.get("arch_id") or "") in enabled_set)
+            if bool(arch.get(FIELDS.ARCH_ENABLED, True)) != (str(arch.get(FIELDS.ARCH_ID) or "") in enabled_set)
         }
         if arch_updates:
             crud.db.batch_update_records("ArchetypeRegistry", arch_updates)
-    return redirect_with_flash("/build-config", f"Updated taxonomy build gates ({len(enabled_set)} enabled).")
+    return redirect_with_flash(
+        "/build-config?tab=taxonomies",
+        f"Updated taxonomy build gates ({len(enabled_set)} enabled).",
+    )
 
 
 def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
+    """Render slot preview cards."""
     internal_rows_html = "".join(
         f"<tr><td><code>{slot_key}</code></td>"
         f"<td><code>{html.escape(str(current_paths.storage_dir / slot_key / 'data'))}</code></td>"
@@ -482,8 +522,42 @@ def _render_slot_preview_cards(current_paths, external_build_root: str) -> str:
     )
 
 
+_BUILD_CONFIG_TABS = (
+    ("mode", "/build-config", "Build Target"),
+    ("theme", "/build-config?tab=theme", "Theme & Typography"),
+    ("taxonomies", "/build-config?tab=taxonomies", "Taxonomy Gates"),
+    ("slots", "/build-config?tab=slots", "Slot Paths"),
+)
+_BUILD_CONFIG_TAB_LABELS = {key: label for key, _, label in _BUILD_CONFIG_TABS}
+
+
+def _render_build_mode_card(build_mode: str, external_build_root: str) -> str:
+    """Render the Build Target Mode (Internal vs External) card."""
+    internal_checked = " checked" if build_mode == "internal" else ""
+    external_checked = " checked" if build_mode == "external" else ""
+    return (
+        '<div class="card"><h2>Build Target Mode (Internal vs External)</h2>'
+        '<form method="post" action="/build-config">'
+        + csrf_input()
+        + '<div class="icms-row--lg icms-mb-16">'
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="internal"{internal_checked}> '
+        + "Internal (storage/internal1..5)</label>"
+        + '<label class="icms-check-label">'
+        + f'<input class="icms-check-input" type="radio" name="build_mode" value="external"{external_checked}> '
+        + "External (EXTERNAL_BUILD_ROOT/external1..5)</label>"
+        + "</div>"
+        + '<label for="external_build_root">External Build Root Directory (Required for External mode)</label>'
+        + '<input id="external_build_root" type="text" name="external_build_root" '
+        f'value="{html.escape(external_build_root)}" placeholder="/path/to/external_sites_root">'
+        + '<button class="btn btn-red" type="submit">Save Build Configuration</button>'
+        + "</form></div>"
+    )
+
+
 @bp_sites.route("/build-config", methods=["GET", "POST"])
 def build_config() -> Any:
+    """Handle GET/POST /build-config (Build Configuration sub-tab workspace)."""
     registry = _get_registry()
     current_paths = current_app.config["CMS_PATHS"]
 
@@ -503,41 +577,40 @@ def build_config() -> Any:
                 current_app.config["CMS_PATHS"] = new_paths
                 configure_logging(new_paths)
                 current_app.config["MTV_OUTPUT_ROOT"] = str((new_paths.exports_dir / new_paths.site_key).resolve())
-            return redirect_with_flash("/build-config", f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})")
+            return redirect_with_flash(
+                "/build-config",
+                f"Build mode set to {new_paths.build_mode.upper()} (active slot: {new_paths.site_key})",
+            )
         except ValueError as exc:
             return redirect_with_flash("/build-config", str(exc), "err")
 
     registry_config = registry.get_config()
     build_mode = registry_config.get("build_mode", "internal")
     external_build_root = registry_config.get("external_build_root", "")
-    internal_checked = " checked" if build_mode == "internal" else ""
-    external_checked = " checked" if build_mode == "external" else ""
+    active_tab = (request.args.get("tab") or "mode").strip().lower()
+    if active_tab not in _BUILD_CONFIG_TAB_LABELS:
+        active_tab = "mode"
+    if active_tab == "theme":
+        section_html = _render_theme_pack_card(current_paths)
+    elif active_tab == "taxonomies":
+        section_html = _render_taxonomy_gates_card(current_paths)
+    elif active_tab == "slots":
+        section_html = _render_slot_preview_cards(current_paths, external_build_root)
+    else:
+        section_html = _render_build_mode_card(build_mode, external_build_root)
 
-    body = (
-        '<div class="card"><h2>Build Target Mode (Internal vs External)</h2>'
-        '<form method="post" action="/build-config">'
-        + csrf_input()
-        + '<div class="icms-row--lg icms-mb-16">'
-        + '<label class="icms-check-label">'
-        + f'<input class="icms-check-input" type="radio" name="build_mode" value="internal"{internal_checked}> '
-        + "Internal (storage/internal1..5)</label>"
-        + '<label class="icms-check-label">'
-        + f'<input class="icms-check-input" type="radio" name="build_mode" value="external"{external_checked}> '
-        + "External (EXTERNAL_BUILD_ROOT/external1..5)</label>"
-        + "</div>"
-        + '<label for="external_build_root">External Build Root Directory (Required for External mode)</label>'
-        + f'<input id="external_build_root" type="text" name="external_build_root" value="{html.escape(external_build_root)}" placeholder="/path/to/external_sites_root">'
-        + '<button class="btn btn-red" type="submit">Save Build Configuration</button>'
-        + "</form></div>"
-        + _render_theme_pack_card(current_paths)
-        + _render_taxonomy_gates_card(current_paths)
-        + _render_slot_preview_cards(current_paths, external_build_root)
+    subnav = render_section_subnav(
+        list(_BUILD_CONFIG_TABS), active_tab, aria_label="Build Configuration Sections"
     )
+    body = subnav + section_html
     return render_admin_shell(
         "Build Configuration",
         body,
         get_dashboard_summary(current_paths),
-        breadcrumb="IntegrityCMS / Build / Configuration",
+        breadcrumb=f"IntegrityCMS / Build / {_BUILD_CONFIG_TAB_LABELS[active_tab]}",
         flash_msg=request.args.get("msg", "") or getattr(registry, "recovery_notice", ""),
-        flash_level=request.args.get("level", "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info"),
+        flash_level=request.args.get(
+            "level",
+            "err" if getattr(registry, "recovery_notice", "") and not request.args.get("msg") else "info",
+        ),
     )

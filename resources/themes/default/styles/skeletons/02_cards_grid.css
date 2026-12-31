@@ -96,14 +96,14 @@ html[data-theme="light"] .becss-card__media.is-fallback .becss-card__overlay,
 html[data-theme="light"] .becss-card__media.is-default-backdrop .becss-card__overlay-badge,
 html[data-theme="light"] .becss-card__media.is-fallback .becss-card__overlay-badge,
 .card-theme-light .becss-card__overlay-badge {
-  color: #000000;
+  color: var(--overlay-bg);
   font-weight: 600;
   letter-spacing: 0.05em;
 }
 
 html[data-theme="dark"] .becss-card__media.is-default-backdrop .becss-card__overlay-badge,
 html[data-theme="dark"] .becss-card__media.is-fallback .becss-card__overlay-badge {
-  color: #FFFFFF;
+  color: var(--overlay-fg);
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -245,7 +245,7 @@ html[data-theme="dark"] .becss-card {
   }
 }
 
-@media (min-width: 960px) {
+@media (min-width: 1024px) {
   .becss-topbar__nav {
     display: flex;
   }
@@ -260,6 +260,7 @@ html[data-theme="dark"] .becss-card {
     position: sticky;
     top: calc(var(--fw-header-h) + 16px);
     max-height: calc(100vh - var(--fw-header-h) - 32px);
+    max-height: calc(100dvh - var(--fw-header-h) - 32px);
     overflow-y: auto;
   }
 }

@@ -7,7 +7,7 @@ Tier 5 Blueprint: Media Library (/media, /media/list.json, /media/upload, /media
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Dict, List, Tuple
 
 import html
 from urllib.parse import quote, urlencode
@@ -40,6 +40,7 @@ from src.web.ui_components import (
     render_pagination_bar,
     render_server_file_picker,
 )
+from src.infra.inf_schema_fields import FIELDS
 
 bp_media = Blueprint("bp_media", __name__)
 
@@ -55,14 +56,15 @@ EXTERNAL_TYPE_OPTIONS = (
 )
 
 
-def _format_external_row_cells(asset_record: dict, fname: str, media_type: str) -> tuple[str, str, str]:
+def _format_external_row_cells(asset_record: dict, fname: str, media_type: str) -> Tuple[str, str, str]:
+    """Format external row cells."""
     safe_ext_url = sanitize_url(fname, allow_relative=False, default="")
     if media_type in ("image", "gif") and safe_ext_url:
         preview_html = f'<img class="icms-thumb" src="{html.escape(safe_ext_url, quote=True)}" alt="">'
     else:
         badge_text = "YouTube" if media_type == "youtube" else "External"
         preview_html = f'<span class="chip">{badge_text}</span>'
-    display_label = asset_record.get("asset_original_name") or fname
+    display_label = asset_record.get(FIELDS.ASSET_ORIGINAL_NAME) or fname
     if safe_ext_url:
         name_cell = (
             f'<a href="{html.escape(safe_ext_url, quote=True)}" target="_blank" rel="noopener noreferrer">'
@@ -74,25 +76,30 @@ def _format_external_row_cells(asset_record: dict, fname: str, media_type: str) 
     return preview_html, name_cell, "External"
 
 
-def _format_local_row_cells(asset_record: dict, fname: str, media_type: str) -> tuple[str, str, str]:
+def _format_local_row_cells(asset_record: dict, fname: str, media_type: str) -> Tuple[str, str, str]:
+    """Format local row cells."""
     preview_html = "-"
     if media_type in ("image", "gif"):
         thumb_name = html.escape(thumbnail_filename(fname))
         preview_html = f'<img class="icms-thumb" src="/media/thumb/{thumb_name}" alt="">'
-    return preview_html, html.escape(fname), str(asset_record.get("asset_file_size", 0))
+    return preview_html, html.escape(fname), str(asset_record.get(FIELDS.ASSET_FILE_SIZE, 0))
 
 
 def _render_media_row(asset_record: dict) -> str:
-    rec_uuid = html.escape(asset_record["record_uuid"])
-    fname = asset_record.get("asset_filename") or ""
-    domain = asset_record.get("asset_domain") or "content"
-    media_type = asset_record.get("asset_media_type") or "image"
-    role = asset_record.get("asset_role") or "unassigned"
-    keep_unused = bool(asset_record.get("asset_keep_unused"))
-    assoc_entity = asset_record.get("asset_assoc_entity") or ""
-    assoc_uuid = asset_record.get("asset_assoc_uuid") or ""
+    """Render media row."""
+    rec_uuid = html.escape(asset_record[FIELDS.RECORD_UUID])
+    fname = asset_record.get(FIELDS.ASSET_FILENAME) or ""
+    domain = asset_record.get(FIELDS.ASSET_DOMAIN) or "content"
+    media_type = asset_record.get(FIELDS.ASSET_MEDIA_TYPE) or "image"
+    role = asset_record.get(FIELDS.ASSET_ROLE) or "unassigned"
+    keep_unused = bool(asset_record.get(FIELDS.ASSET_KEEP_UNUSED))
+    assoc_entity = asset_record.get(FIELDS.ASSET_ASSOC_ENTITY) or ""
+    assoc_uuid = asset_record.get(FIELDS.ASSET_ASSOC_UUID) or ""
     retained = keep_unused or domain in RETAINED_DOMAINS or bool(assoc_uuid)
-    retain_label = "Pinned" if keep_unused else ("Domain" if domain in RETAINED_DOMAINS else ("Assoc" if assoc_uuid else "Prunable"))
+    retain_label = (
+        "Pinned" if keep_unused
+        else ("Domain" if domain in RETAINED_DOMAINS else ("Assoc" if assoc_uuid else "Prunable"))
+    )
     if assoc_entity and assoc_uuid:
         retain_label = f"{retain_label} ({assoc_entity}:{assoc_uuid[:8]})"
     pin_label = "Unpin" if keep_unused else "Pin"
@@ -104,9 +111,11 @@ def _render_media_row(asset_record: dict) -> str:
 
     return (
         f"<tr><td><div class='row-actions'>"
-        f"<form method='post' action='/media/toggle-keep/{html.escape(str(rec_uuid), quote=True)}' class='icms-inline-form'>{csrf_input()}"
+        f"<form method='post' action='/media/toggle-keep/{html.escape(str(rec_uuid), quote=True)}' "
+        f"class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn' type='submit'>{pin_label}</button></form>"
-        f"<form method='post' action='/media/delete/{html.escape(str(rec_uuid), quote=True)}' class='icms-inline-form'>{csrf_input()}"
+        f"<form method='post' action='/media/delete/{html.escape(str(rec_uuid), quote=True)}' "
+        f"class='icms-inline-form'>{csrf_input()}"
         f"<button class='btn btn-danger' type='submit'>Delete</button></form></div></td>"
         f"<td>{preview_html}</td>"
         f"<td>{name_cell}</td>"
@@ -119,38 +128,75 @@ def _render_media_row(asset_record: dict) -> str:
 
 
 def _build_external_registration_card(domain_options_ext: str, role_options: str) -> str:
+    """Build external registration card."""
     type_opts = "".join(
         f'<option value="{html.escape(val)}">{html.escape(label)}</option>'
         for val, label in EXTERNAL_TYPE_OPTIONS
     )
     return (
         '<div class="card"><h2>Register External Media / YouTube URL</h2>'
-        '<p class="muted">Register external images, videos, PDFs, or YouTube URLs (automatically normalized to privacy-enhanced embeds) alongside local assets.</p>'
+        '<p class="muted">Register external images, videos, PDFs, or YouTube URLs (automatically '
+        'normalized to privacy-enhanced embeds) alongside local assets.</p>'
         '<form method="post" action="/media/register-url">' + csrf_input() + ''
         '<label>Media or YouTube URL</label>'
-        '<input type="url" name="external_url" placeholder="https://www.youtube.com/watch?v=... or https://cdn.example.org/image.webp" required>'
+        '<input type="url" name="external_url" placeholder="https://www.youtube.com/watch?v=... '
+        'or https://cdn.example.org/image.webp" required>'
         '<div class="icms-row">'
-        '<div class="icms-col"><label>Title / Display Name</label><input type="text" name="title" placeholder="Optional title"></div>'
-        '<div class="icms-col"><label>Caption</label><input type="text" name="caption" placeholder="Optional caption"></div>'
+        '<div class="icms-col"><label>Title / Display Name</label><input type="text" '
+        'name="title" placeholder="Optional title"></div>'
+        '<div class="icms-col"><label>Caption</label><input type="text" name="caption" placeholder="Optional '
+        'caption"></div>'
         f'<div class="icms-col--sm"><label>Media Type</label><select name="media_type">{type_opts}</select></div>'
         "</div>"
         '<label class="icms-row--md icms-row--center icms-my-8">'
-        '<input class="icms-check-input" type="checkbox" name="also_add_to_video_hub" value="1"> Also add YouTube / video embed to Video Hub</label>'
+        '<input class="icms-check-input" type="checkbox" name="also_add_to_video_hub" value="1"> Also add YouTube '
+        '/ video embed to Video Hub</label>'
         '<details class="icms-advanced-box"><summary>Advanced Metadata (Backend Overrides)</summary>'
         '<div class="icms-row">'
         f'<div class="icms-col--sm"><label>Domain</label><select name="domain">{domain_options_ext}</select></div>'
         f'<div class="icms-col--sm"><label>Role</label><select name="role">{role_options}</select></div>'
         "</div>"
         '<div class="icms-row">'
-        '<div class="icms-col--sm"><label>Assoc Entity (optional)</label><input type="text" name="assoc_entity" placeholder="PageRecord / ExternalMedia"></div>'
-        '<div class="icms-col"><label>Assoc UUID (optional)</label><input type="text" name="assoc_uuid" placeholder="Record UUID"></div>'
+        '<div class="icms-col--sm"><label>Assoc Entity (optional)</label><input type="text" name="assoc_entity" '
+        'placeholder="PageRecord / ExternalMedia"></div>'
+        '<div class="icms-col"><label>Assoc UUID (optional)</label><input type="text" name="assoc_uuid" '
+        'placeholder="Record UUID"></div>'
         "</div></details>"
         '<button class="btn btn-red" type="submit">Register External URL</button></form></div>'
     )
 
 
+def _build_media_upload_card(domain_options: str, role_options: str) -> str:
+    """Render the Media Library upload form card with advanced metadata overrides."""
+    return (
+        '<div class="card"><h2>Upload Media Asset</h2>'
+        '<p class="muted">Domain and role are assigned automatically from editor context '
+        '(default: content / unassigned). Manage site favicon in <a href="/system">Site Settings</a>.</p>'
+        '<form method="post" action="/media/upload" enctype="multipart/form-data">'
+        + csrf_input()
+        + render_server_file_picker("file", label="Media File", required=True, button_label="Browse Media Files")
+        + '<label>Caption</label><input type="text" name="caption" placeholder="Caption">'
+        '<label class="icms-row--md icms-row--center icms-my-8">'
+        '<input class="icms-check-input" type="checkbox" name="keep_unused" value="1"> '
+        "Keep even if unused in HTML</label>"
+        '<details class="icms-advanced-box"><summary>Advanced Metadata (Backend Overrides)</summary>'
+        '<div class="icms-row">'
+        f'<div class="icms-col--sm"><label>Domain</label><select name="domain">{domain_options}</select></div>'
+        f'<div class="icms-col--sm"><label>Role</label><select name="role">{role_options}</select></div>'
+        "</div>"
+        '<div class="icms-row">'
+        '<div class="icms-col--sm"><label>Assoc Entity (optional)</label>'
+        '<input type="text" name="assoc_entity" placeholder="PageRecord / SiteConfig"></div>'
+        '<div class="icms-col"><label>Assoc UUID (optional)</label>'
+        '<input type="text" name="assoc_uuid" placeholder="Record UUID"></div>'
+        "</div></details>"
+        '<button class="btn btn-red" type="submit">Upload Media Asset</button></form></div>'
+    )
+
+
 @bp_media.route("/media")
 def media_index() -> Any:
+    """Handle GET /media (media index)."""
     paths = current_app.config["CMS_PATHS"]
     svc = MediaService(paths)
     active_domain = request.args.get("domain", "").strip().lower()
@@ -175,7 +221,8 @@ def media_index() -> Any:
         f'<option value="{html.escape(role)}">{html.escape(role)}</option>' for role in MEDIA_ROLES
     )
     type_links = "".join(
-        f'<a class="btn{" btn-red" if active_type == mtype else ""}" href="/media?domain={html.escape(active_domain)}&type={html.escape(mtype)}">{html.escape(mtype)}</a>'
+        f'<a class="btn{" btn-red" if active_type == mtype else ""}" '
+        f'href="/media?domain={html.escape(active_domain)}&type={html.escape(mtype)}">{html.escape(mtype)}</a>'
         for mtype in MEDIA_TYPES
     )
     page_assets, page_num, total_pages, total_items = paginate_items(
@@ -194,34 +241,27 @@ def media_index() -> Any:
     rows_html = "".join(_render_media_row(asset_record) for asset_record in page_assets)
     ext_card = _build_external_registration_card(domain_options_ext, role_options)
     body = (
-        '<div class="card"><h2>Upload Media Asset</h2>'
-        '<p class="muted">Domain and role are assigned automatically from editor context (default: content / unassigned). Manage site favicon in <a href="/system">Site Settings</a>.</p>'
-        '<form method="post" action="/media/upload" enctype="multipart/form-data">' + csrf_input() + ''
-        + render_server_file_picker("file", label="Media File", required=True, button_label="Browse Media Files") +
-        '<label>Caption</label><input type="text" name="caption" placeholder="Caption">'
-        '<label class="icms-row--md icms-row--center icms-my-8">'
-        '<input class="icms-check-input" type="checkbox" name="keep_unused" value="1"> Keep even if unused in HTML</label>'
-        '<details class="icms-advanced-box"><summary>Advanced Metadata (Backend Overrides)</summary>'
-        '<div class="icms-row">'
-        f'<div class="icms-col--sm"><label>Domain</label><select name="domain">{domain_options}</select></div>'
-        f'<div class="icms-col--sm"><label>Role</label><select name="role">{role_options}</select></div>'
-        "</div>"
-        '<div class="icms-row">'
-        '<div class="icms-col--sm"><label>Assoc Entity (optional)</label><input type="text" name="assoc_entity" placeholder="PageRecord / SiteConfig"></div>'
-        '<div class="icms-col"><label>Assoc UUID (optional)</label><input type="text" name="assoc_uuid" placeholder="Record UUID"></div>'
-        "</div></details>"
-        '<button class="btn btn-red" type="submit">Upload Media Asset</button></form></div>'
+        _build_media_upload_card(domain_options, role_options) +
         f"{ext_card}"
         f'<div class="card"><h2>Assets ({len(assets)})</h2>'
         f'<div class="icms-row--sm icms-mb-8">{"".join(domain_tabs)}</div>'
         f'<div class="icms-row--sm icms-mb-10">{type_links}</div>'
-        f'{render_scroll_table(["Actions", "Preview", "Filename / URL", "Domain", "Type", "Role", "Retention", "Bytes"], rows_html, empty_message="No media assets yet.")}'
+        + render_scroll_table(
+            ["Actions", "Preview", "Filename / URL", "Domain", "Type", "Role", "Retention", "Bytes"],
+            rows_html,
+            empty_message="No media assets yet.",
+        )
+        +
         f'{render_pagination_bar(media_base, page_num, total_pages, total_items)}'
-        f'<p class="icms-help--top">Unregistered files: {len(orphans["unregistered_files"])} | Missing files: {len(orphans["missing_files"])} | Prunable content records: {len(orphans["unused_records"])} | Orphaned bodies: {len(orphans["orphaned_bodies"])} | Orphaned thumbs: {len(orphans["orphaned_thumbs"])} | Reclaimable: {orphans["reclaimable_bytes"]} B</p>'
+        f'<p class="icms-help--top">Unregistered files: {len(orphans["unregistered_files"])} | Missing files: '
+        f'{len(orphans["missing_files"])} | Prunable content records: {len(orphans["unused_records"])} '
+        f'| Orphaned bodies: {len(orphans["orphaned_bodies"])} | Orphaned thumbs: {len(orphans["orphaned_thumbs"])} '
+        f'| Reclaimable: {orphans["reclaimable_bytes"]} B</p>'
         '<form class="icms-row icms-row--center icms-mt-10" method="post" action="/media/gc">'
         + csrf_input()
         + '<label class="icms-row--sm icms-row--center">'
-        '<input class="icms-check-input" type="checkbox" name="include_unused_records" value="1"> Also prune unreferenced MediaAsset records</label>'
+        '<input class="icms-check-input" type="checkbox" name="include_unused_records" value="1">'
+        ' Also prune unreferenced MediaAsset records</label>'
         '<button class="btn" type="submit">Run Orphan Garbage Collector</button>'
         '</form></div>'
     )
@@ -237,6 +277,7 @@ def media_index() -> Any:
 
 @bp_media.route("/media/list.json")
 def media_list_json() -> Any:
+    """Handle GET /media/list.json (media list json)."""
     paths = current_app.config["CMS_PATHS"]
     domain = request.args.get("domain", "").strip().lower()
     media_type = request.args.get("type", "").strip().lower()
@@ -245,6 +286,7 @@ def media_list_json() -> Any:
 
 @bp_media.route("/media/upload", methods=["POST"])
 def media_upload() -> Any:
+    """Handle POST /media/upload (media upload)."""
     paths = current_app.config["CMS_PATHS"]
     try:
         picked = extract_single_upload(paths, "file")
@@ -270,6 +312,7 @@ def media_upload() -> Any:
 
 @bp_media.route("/media/register-url", methods=["POST"])
 def media_register_url() -> Any:
+    """Handle POST /media/register-url (media register url)."""
     paths = current_app.config["CMS_PATHS"]
     raw_url = request.form.get("external_url", "").strip()
     try:
@@ -295,16 +338,18 @@ def media_register_url() -> Any:
 
 @bp_media.route("/media/toggle-keep/<asset_uuid>", methods=["POST"])
 def media_toggle_keep(asset_uuid: str) -> Any:
+    """Handle POST /media/toggle-keep/<asset_uuid> (media toggle keep)."""
     paths = current_app.config["CMS_PATHS"]
     svc = MediaService(paths)
     existing = svc.db.get_record_by_uuid("MediaAsset", asset_uuid)
     if existing:
-        svc.update_asset_metadata(asset_uuid, {"asset_keep_unused": not bool(existing.get("asset_keep_unused"))})
+        svc.update_asset_metadata(asset_uuid, {"asset_keep_unused": not bool(existing.get(FIELDS.ASSET_KEEP_UNUSED))})
     return redirect("/media")
 
 
 @bp_media.route("/media/delete/<asset_uuid>", methods=["POST"])
 def media_delete(asset_uuid: str) -> Any:
+    """Handle POST /media/delete/<asset_uuid> (media delete)."""
     paths = current_app.config["CMS_PATHS"]
     try:
         MediaService(paths).delete_asset(asset_uuid)
@@ -315,6 +360,7 @@ def media_delete(asset_uuid: str) -> Any:
 
 @bp_media.route("/media/replace/<theme_key>", methods=["POST"])
 def media_replace_backdrop(theme_key: str) -> Any:
+    """Handle POST /media/replace/<theme_key> (media replace backdrop)."""
     paths = current_app.config["CMS_PATHS"]
     try:
         picked = extract_single_upload(paths, "file")
@@ -329,6 +375,7 @@ def media_replace_backdrop(theme_key: str) -> Any:
 
 @bp_media.route("/media/asset/<path:fname>")
 def media_serve_asset(fname: str) -> Any:
+    """Handle GET /media/asset/<path:fname> (media serve asset)."""
     paths = current_app.config["CMS_PATHS"]
     confined = paths.resolve_confined(fname, paths.assets_dir)
     is_raster = confined.suffix.lower() in ALLOWED_RASTER_EXTENSIONS
@@ -340,6 +387,7 @@ def media_serve_asset(fname: str) -> Any:
 
 @bp_media.route("/media/thumb/<fname>")
 def media_serve_thumb(fname: str) -> Any:
+    """Handle GET /media/thumb/<fname> (media serve thumb)."""
     paths = current_app.config["CMS_PATHS"]
     confined = paths.resolve_confined(fname, paths.thumbs_dir)
     resp = send_from_directory(str(confined.parent), confined.name)
@@ -360,7 +408,13 @@ def media_fs_picker_list() -> Any:
         return jsonify({"ok": False, "error": "Accepted extension filter is too long."}), 400
     accept_exts = [part.strip() for part in accept_raw.split(",") if part.strip()] if accept_raw else None
     try:
-        payload = list_picker_entries(paths, root_id=root_id, rel_path=rel_path, accept_exts=accept_exts, query=query_str)
+        payload = list_picker_entries(
+            paths,
+            root_id=root_id,
+            rel_path=rel_path,
+            accept_exts=accept_exts,
+            query=query_str
+        )
         return jsonify(payload)
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
@@ -393,10 +447,10 @@ def _format_file_size(size_bytes: int) -> str:
     return f"{size_bytes / 1048576:.1f} MB"
 
 
-def _render_file_browser_cards(listing: dict[str, Any]) -> str:
+def _render_file_browser_cards(listing: Dict[str, Any]) -> str:
     """Render server-side folder navigation and file import cards for /media/files."""
     active_root = listing.get("active_root") or ""
-    cards: list[str] = []
+    cards: List[str] = []
     for folder in listing.get("dirs") or []:
         folder_qs = urlencode({"root": active_root, "path": folder["rel_path"]})
         cards.append(
@@ -453,7 +507,8 @@ def media_file_browser() -> Any:
         error_body = (
             '<div class="card"><h2>Built-In Server File Browser</h2>'
             f'<p class="muted">{html.escape(str(exc))}</p>'
-            '<p class="muted">Configure <code>INTEGRITY_CMS_PICKER_ROOTS</code> or create a whitelisted media folder (Downloads, DCIM, Pictures, Documents, or imports/).</p>'
+            '<p class="muted">Configure <code>INTEGRITY_CMS_PICKER_ROOTS</code> or create a whitelisted '
+            'media folder (Downloads, DCIM, Pictures, Documents, or imports/).</p>'
             '<a class="btn" href="/media">Back to Media Library</a></div>'
         )
         return render_admin_shell(
@@ -477,23 +532,27 @@ def media_file_browser() -> Any:
         for crumb in listing["breadcrumbs"]
     )
     up_html = (
-        f'<a class="btn" href="/media/files?{urlencode({"root": active_root, "path": listing["parent_path"]})}">Up One Level</a>'
+        f'<a class="btn" href="/media/files?{urlencode({"root": active_root, "path": listing["parent_path"]})}">'
+        'Up One Level</a>'
         if listing["rel_path"]
         else ""
     )
     body = (
         '<div class="card"><h2>Built-In Server File Browser</h2>'
-        '<p class="muted">Browse whitelisted local folders directly on the Flask server with zero native OS file picker and zero browser File System API.</p>'
+        '<p class="muted">Browse whitelisted local folders directly on the Flask server with zero native '
+        'OS file picker and zero browser File System API.</p>'
         f'<div class="icms-fs-modal__roots icms-my-8">{root_links}</div>'
         f'<div class="icms-fs-modal__crumbs icms-my-8">{crumb_links} {up_html}</div>'
         '<form method="get" action="/media/files" class="icms-row--sm icms-my-8">'
         f'<input type="hidden" name="root" value="{html.escape(active_root, quote=True)}">'
         f'<input type="hidden" name="path" value="{html.escape(listing["rel_path"], quote=True)}">'
-        f'<input type="search" name="q" value="{html.escape(query_str, quote=True)}" placeholder="Filter filenames in this folder...">'
+        f'<input type="search" name="q" value="{html.escape(query_str, quote=True)}" placeholder="Filter '
+        'filenames in this folder...">'
         '<button class="btn" type="submit">Filter</button>'
         '<a class="btn" href="/media">Back to Media Library</a></form>'
         + (
-            '<p class="muted">Showing the first batch of matching items in this folder. Use the filter box to narrow results.</p>'
+            '<p class="muted">Showing the first batch of matching items in this folder. Use the filter box to '
+            'narrow results.</p>'
             if listing.get("truncated")
             else ""
         )
@@ -511,6 +570,7 @@ def media_file_browser() -> Any:
 
 @bp_media.route("/media/gc", methods=["POST"])
 def media_gc() -> Any:
+    """Handle POST /media/gc (media gc)."""
     paths = current_app.config["CMS_PATHS"]
     include_unused = request.form.get("include_unused_records") == "1"
     try:

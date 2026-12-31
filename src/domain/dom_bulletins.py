@@ -22,6 +22,7 @@ from src.domain.dom_card_renderer import format_pacific_date, format_pacific_dis
 from src.domain.dom_routes import editorial_page_route
 from src.domain.dom_security import escape_user_text, sanitize_slug
 from src.domain.dom_token_engine import render_template
+from src.infra.inf_schema_fields import FIELDS
 
 BULLETIN_MAX_LEN = 280
 BULLETIN_PAGE_SIZE = 10
@@ -38,10 +39,12 @@ def sort_published_bulletins(bulletins: List[Dict[str, Any]]) -> List[Dict[str, 
     published = [
         item
         for item in bulletins
-        if (item.get("bulletin_status") or "published").strip().lower() == "published"
+        if (item.get(FIELDS.BULLETIN_STATUS) or "published").strip().lower() == "published"
     ]
     published.sort(
-        key=lambda item: format_pacific_date(item.get("bulletin_updated_at") or item.get("bulletin_created_at"))[1],
+        key=lambda item: format_pacific_date(
+            item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT)
+        )[1],
         reverse=True,
     )
     return published
@@ -50,8 +53,8 @@ def sort_published_bulletins(bulletins: List[Dict[str, Any]]) -> List[Dict[str, 
 def bulletin_slug_for(bulletin: Dict[str, Any]) -> str:
     """Resolve a safe URL slug for a bulletin record."""
     return sanitize_slug(
-        bulletin.get("bulletin_slug") or bulletin.get("bulletin_title"),
-        fallback=sanitize_slug(bulletin.get("record_uuid") or "bulletin"),
+        bulletin.get(FIELDS.BULLETIN_SLUG) or bulletin.get(FIELDS.BULLETIN_TITLE),
+        fallback=sanitize_slug(bulletin.get(FIELDS.RECORD_UUID) or "bulletin"),
     )
 
 
@@ -74,9 +77,9 @@ def render_bulletin_home_component(
     for item in latest:
         slug = bulletin_slug_for(item)
         item_href = escape_user_text(f"{rel_prefix}bulletins/{slug}/index.html", quote=True)
-        title = escape_user_text(item.get("bulletin_title") or "Untitled Bulletin")
-        body = escape_user_text(normalize_bulletin_body(item.get("bulletin_body") or ""))
-        raw_ts = item.get("bulletin_updated_at") or item.get("bulletin_created_at") or ""
+        title = escape_user_text(item.get(FIELDS.BULLETIN_TITLE) or "Untitled Bulletin")
+        body = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+        raw_ts = item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT) or ""
         date_iso = format_pacific_date(raw_ts)[0]
         date_disp = format_pacific_display_date(raw_ts)
         date_html = (
@@ -99,7 +102,10 @@ def render_bulletin_home_component(
         )
 
     if rows:
-        list_body = f'<div class="becss-bulletin-box__scroll" role="region" aria-label="{safe_heading}">{"".join(rows)}</div>'
+        list_body = (
+            f'<div class="becss-bulletin-box__scroll" role="region" aria-label="{safe_heading}">'
+            f'{"".join(rows)}</div>'
+        )
     else:
         list_body = (
             '<div class="becss-bulletin-box__empty">'
@@ -112,7 +118,8 @@ def render_bulletin_home_component(
         '<div class="becss-bulletin-box">'
         '<div class="becss-bulletin-box__bar">'
         f'<h2 class="becss-bulletin-box__title">{safe_heading}</h2>'
-        f'<a class="becss-inline-link" href="{escape_user_text(archive_href, quote=True)}">View all bulletins &rarr;</a>'
+        f'<a class="becss-inline-link" href="{escape_user_text(archive_href, quote=True)}">View all bulletins '
+        '&rarr;</a>'
         "</div>"
         f"{list_body}"
         "</div>"
@@ -135,15 +142,23 @@ def render_featured_posts_list(
 
     rows: List[str] = []
     for page_record in featured_pages:
-        cat_slug = build_ctx.category_slug(page_record.get("page_cat_uuid_fk"))
-        page_slug = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
+        cat_slug = build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+        page_slug = sanitize_slug(
+            page_record.get(FIELDS.PAGE_SLUG),
+            fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID])
+        )
         href = escape_user_text(
-            editorial_page_route(page_record.get("page_type") or "blog", cat_slug, page_slug, rel_prefix=rel_prefix),
+            editorial_page_route(
+                page_record.get(FIELDS.PAGE_TYPE) or "blog",
+                cat_slug,
+                page_slug,
+                rel_prefix=rel_prefix
+            ),
             quote=True,
         )
-        title = escape_user_text(page_record.get("page_title") or "Untitled")
-        author_name = build_ctx.author_name(page_record.get("page_author_uuid_fk"))
-        raw_ts = page_record.get("page_updated_at") or page_record.get("page_created_at") or ""
+        title = escape_user_text(page_record.get(FIELDS.PAGE_TITLE) or "Untitled")
+        author_name = build_ctx.author_name(page_record.get(FIELDS.PAGE_AUTHOR_UUID_FK))
+        raw_ts = page_record.get(FIELDS.PAGE_UPDATED_AT) or page_record.get(FIELDS.PAGE_CREATED_AT) or ""
         date_iso, sort_epoch = format_pacific_date(raw_ts)
         date_disp = format_pacific_display_date(raw_ts)
         date_html = (
@@ -155,7 +170,7 @@ def render_featured_posts_list(
         rows.append(
             f'<article class="becss-compact-list__row" '
             f'data-sort-timestamp="{sort_epoch}" '
-            f'data-sort-title="{escape_user_text((page_record.get("page_title") or "").lower(), quote=True)}" '
+            f'data-sort-title="{escape_user_text((page_record.get(FIELDS.PAGE_TITLE) or "").lower(), quote=True)}" '
             f'data-sort-author="{escape_user_text(author_name.lower(), quote=True)}">'
             f'<a class="becss-compact-list__link" href="{href}">{title}</a>'
             f"{date_html}"
@@ -165,12 +180,14 @@ def render_featured_posts_list(
 
 
 def _bulletin_page_href(page_num: int, rel_prefix: str) -> str:
+    """Perform bulletin page href."""
     if page_num <= 1:
         return f"{rel_prefix}bulletins/index.html"
     return f"{rel_prefix}bulletins/page/{page_num}/index.html"
 
 
 def _render_pagination_nav(page_num: int, total_pages: int, rel_prefix: str) -> str:
+    """Render pagination nav."""
     if total_pages <= 1:
         return ""
     parts: List[str] = ['<nav class="becss-pagination" aria-label="Bulletin pages">']
@@ -190,12 +207,13 @@ def _render_pagination_nav(page_num: int, total_pages: int, rel_prefix: str) -> 
 
 
 def _render_single_bulletin_page(build_ctx: Any, item: Dict[str, Any]) -> Tuple[str, str]:
+    """Render single bulletin page."""
     slug = bulletin_slug_for(item)
     rel_path = f"bulletins/{slug}/index.html"
     rel_prefix = "../../"
-    title = escape_user_text(item.get("bulletin_title") or "Untitled Bulletin")
-    body = escape_user_text(normalize_bulletin_body(item.get("bulletin_body") or ""))
-    raw_ts = item.get("bulletin_updated_at") or item.get("bulletin_created_at") or ""
+    title = escape_user_text(item.get(FIELDS.BULLETIN_TITLE) or "Untitled Bulletin")
+    body = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+    raw_ts = item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT) or ""
     date_iso = format_pacific_date(raw_ts)[0]
     date_disp = format_pacific_display_date(raw_ts)
     meta_html = (
@@ -210,7 +228,8 @@ def _render_single_bulletin_page(build_ctx: Any, item: Dict[str, Any]) -> Tuple[
     body_html = (
         '<article class="becss-bulletin-single">'
         f'<p class="becss-bulletin-single__text">{body}</p>'
-        f'<p class="becss-bulletin-single__back"><a class="becss-inline-link" href="{rel_prefix}bulletins/index.html">&larr; Back to all bulletins</a></p>'
+        '<p class="becss-bulletin-single__back"><a class="becss-inline-link" '
+        f'href="{rel_prefix}bulletins/index.html">&larr; Back to all bulletins</a></p>'
         "</article>"
     )
     tokens = build_ctx.base_tokens(rel_prefix, body or title)
@@ -251,9 +270,9 @@ def render_bulletins_archive_pages(build_ctx: Any, bulletins: List[Dict[str, Any
         for item in chunk:
             slug = bulletin_slug_for(item)
             item_href = escape_user_text(f"{rel_prefix}bulletins/{slug}/index.html", quote=True)
-            title = escape_user_text(item.get("bulletin_title") or "Untitled Bulletin")
-            body = escape_user_text(normalize_bulletin_body(item.get("bulletin_body") or ""))
-            raw_ts = item.get("bulletin_updated_at") or item.get("bulletin_created_at") or ""
+            title = escape_user_text(item.get(FIELDS.BULLETIN_TITLE) or "Untitled Bulletin")
+            body = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+            raw_ts = item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT) or ""
             date_iso = format_pacific_date(raw_ts)[0]
             date_disp = format_pacific_display_date(raw_ts)
             date_html = (

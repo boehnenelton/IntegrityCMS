@@ -60,6 +60,7 @@ def _field_descriptor(
     fk_on_delete: Optional[str] = None,
     desc: str = "",
 ) -> Dict[str, Any]:
+    """Perform field descriptor."""
     field_uuid = _det_uuid4(f"{entity}.{name}")
     descriptor = bejson_105_construct_field_descriptor(
         field_name_identifier=name,
@@ -73,8 +74,8 @@ def _field_descriptor(
     return {key: val for key, val in descriptor.items() if val is not None}
 
 
-def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
-    """Return the core system, media, navigation, and taxonomy Format 105 entity specs."""
+def _core_system_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return SiteConfig, ArchetypeRegistry, and MediaAsset Format 105 entity specs."""
     return [
         # ---- Core CMS Entities (9) ----
         (
@@ -123,6 +124,12 @@ def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]
                 _field_descriptor("MediaAsset", "asset_uploaded_at", "string"),
             ],
         ),
+    ]
+
+
+def _core_taxonomy_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return Category, AuthorProfile, NavLink, and SocialLink Format 105 entity specs."""
+    return [
         (
             "Category",
             "cat_uuid",
@@ -173,6 +180,12 @@ def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]
                 _field_descriptor("SocialLink", "social_order", "integer"),
             ],
         ),
+    ]
+
+
+def _core_integration_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return AdUnit, ExternalConfig, and ProjectShowcase Format 105 entity specs."""
+    return [
         (
             "AdUnit",
             "ad_uuid",
@@ -222,8 +235,17 @@ def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]
     ]
 
 
-def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
-    """Return the editorial, documentation, portfolio, video, and app Format 105 entity specs."""
+def _core_cms_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return the core system, media, navigation, and taxonomy Format 105 entity specs."""
+    return (
+        _core_system_entity_specs()
+        + _core_taxonomy_entity_specs()
+        + _core_integration_entity_specs()
+    )
+
+
+def _archetype_editorial_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return BulletinRecord and PageRecord Format 105 entity specs."""
     return [
         (
             "BulletinRecord",
@@ -263,6 +285,12 @@ def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]
                 _field_descriptor("PageRecord", "page_updated_at", "string"),
             ],
         ),
+    ]
+
+
+def _archetype_doc_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return DocumentRecord and SpecificationMetadata Format 105 entity specs."""
+    return [
         (
             "DocumentRecord",
             "doc_uuid",
@@ -298,6 +326,12 @@ def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]
                 _field_descriptor("SpecificationMetadata", "spec_release_ver", "string"),
             ],
         ),
+    ]
+
+
+def _archetype_media_app_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return ExternalMedia, MediaPlaylist, and StandaloneApp Format 105 entity specs."""
+    return [
         (
             "ExternalMedia",
             "extmedia_uuid",
@@ -343,6 +377,15 @@ def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]
             ],
         ),
     ]
+
+
+def _archetype_entity_specs() -> List[Tuple[str, str, str, List[Dict[str, Any]]]]:
+    """Return the archetype content, documentation, video, and app Format 105 entity specs."""
+    return (
+        _archetype_editorial_specs()
+        + _archetype_doc_specs()
+        + _archetype_media_app_specs()
+    )
 
 
 def get_canonical_entities() -> List[Dict[str, Any]]:
@@ -420,6 +463,7 @@ def union_merge_entities(
     order: List[str] = []
 
     def _absorb(ent: Dict[str, Any]) -> None:
+        """Perform absorb."""
         name = ent["name"]
         if name not in merged:
             order.append(name)
@@ -462,7 +506,11 @@ def default_site_config_rows() -> List[Dict[str, str]]:
     """Default SiteConfig entries seeded on bootstrap and Factory Reset."""
     return [
         {"sys_key": "site_title", "sys_value": "IntegrityCMS", "sys_group": "identity"},
-        {"sys_key": "site_description", "sys_value": "Integrity Era Static CMS built on BEJSON 105 & BEHTML", "sys_group": "identity"},
+        {
+            "sys_key": "site_description",
+            "sys_value": "Integrity Era Static CMS built on BEJSON 105 & BEHTML",
+            "sys_group": "identity"
+        },
         {"sys_key": "site_creator", "sys_value": "Elton Boehnen", "sys_group": "identity"},
         {"sys_key": "base_url", "sys_value": "http://127.0.0.1:8000", "sys_group": "seo"},
         {"sys_key": "active_theme", "sys_value": "dark", "sys_group": "theme"},

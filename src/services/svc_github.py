@@ -22,6 +22,7 @@ from src.infra.inf_secrets import SecretVaultResolver
 from src.domain.dom_projects import merge_github_stats_into_meta, parse_project_meta
 from src.domain.dom_security import sanitize_slug, sanitize_url
 from src.services.svc_entity_crud import EntityCRUDService
+from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
 _GH_USER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
@@ -35,6 +36,7 @@ _GH_MAX_RETRY_AFTER_SECS = 5.0
 
 
 def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
+    """Perform retry delay seconds."""
     if isinstance(exc, urllib.error.HTTPError) and exc.headers:
         retry_hdr = exc.headers.get("Retry-After")
         if retry_hdr:
@@ -46,6 +48,7 @@ def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
 
 
 def _sanitize_github_error(exc: Exception) -> str:
+    """Sanitize github error."""
     if isinstance(exc, urllib.error.HTTPError):
         return f"GitHub API request failed (HTTP {exc.code})."
     if isinstance(exc, TimeoutError):
@@ -58,7 +61,10 @@ def _sanitize_github_error(exc: Exception) -> str:
 class _GitHubOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse redirects that leave https://api.github.com so the Authorization bearer is never replayed elsewhere."""
 
-    def redirect_request(self, req: Any, response_stream: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # type: ignore[override]
+    def redirect_request(  # type: ignore[override]
+        self, req: Any, response_stream: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> Any:
+        """Perform redirect request on _GitHubOnlyRedirectHandler."""
         target = urlparse(newurl)
         if target.scheme.lower() != "https" or (target.hostname or "").lower() != _GH_API_HOST:
             raise urllib.error.HTTPError(newurl, code, "Cross-host redirect refused", headers, response_stream)
@@ -66,10 +72,12 @@ class _GitHubOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _clip_text(value: Any) -> str:
+    """Perform clip text."""
     return str(value or "").strip()[:_GH_MAX_TEXT_CHARS]
 
 
 def _parse_github_owner_repo(gh_url: str) -> Optional[str]:
+    """Parse github owner repo."""
     parsed = urlparse((gh_url or "").strip())
     if parsed.scheme.lower() != "https" or parsed.netloc.lower() not in ("github.com", "www.github.com"):
         return None
@@ -88,11 +96,13 @@ class GitHubPortfolioService:
     """Fetches GitHub repository metadata and syncs/imports into ProjectShowcase."""
 
     def __init__(self, paths: CMSPaths) -> None:
+        """Initialize GitHubPortfolioService."""
         self.paths = paths
         self.crud = EntityCRUDService(paths)
         self.secrets = SecretVaultResolver()
 
     def _api_get(self, url: str) -> Any:
+        """Perform api get on GitHubPortfolioService."""
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "IntegrityCMS"}
         token = self.secrets.resolve_pointer("ENV:GITHUB_TOKEN")
         if token:
@@ -122,8 +132,11 @@ class GitHubPortfolioService:
         proj = self.crud.get_record("ProjectShowcase", project_uuid)
         if not proj:
             return {"ok": False, "error": "ProjectShowcase not found"}
-        proj_meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
-        repo_candidate = proj.get("project_github_url") or (proj_meta.get("bindings") or {}).get("project_repo") or ""
+        proj_meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
+        repo_candidate = (
+            proj.get(FIELDS.PROJECT_GITHUB_URL)
+            or (proj_meta.get("bindings") or {}).get("project_repo") or ""
+        )
         owner_repo = _parse_github_owner_repo(repo_candidate)
         if not owner_repo:
             return {"ok": False, "error": "Invalid GitHub repository URL"}
@@ -136,9 +149,15 @@ class GitHubPortfolioService:
         if not isinstance(data, dict):
             return {"ok": False, "error": "Unexpected GitHub API response shape."}
         license_info = data.get("license")
-        license_name = _clip_text(license_info.get("spdx_id") or license_info.get("name")) if isinstance(license_info, dict) else ""
+        license_name = (
+            _clip_text(license_info.get("spdx_id") or license_info.get("name"))
+            if isinstance(license_info, dict) else ""
+        )
         topics_raw = data.get("topics")
-        topics_csv = ", ".join(_clip_text(tok) for tok in topics_raw[:6] if str(tok).strip()) if isinstance(topics_raw, list) else ""
+        topics_csv = (
+            ", ".join(_clip_text(tok) for tok in topics_raw[:6]
+            if str(tok).strip()) if isinstance(topics_raw, list) else ""
+        )
         meta = {
             "stars": data.get("stargazers_count", 0),
             "forks": data.get("forks_count", 0),
@@ -146,7 +165,7 @@ class GitHubPortfolioService:
             "open_issues": data.get("open_issues_count", 0),
             "default_branch": _clip_text(data.get("default_branch")),
             "license": license_name,
-            "description": _clip_text(data.get("description")),
+            "description": _clip_text(data.get(FIELDS.DESCRIPTION)),
             "pushed_at": _clip_text(data.get("pushed_at"))[:10],
             "topics": topics_csv,
         }
@@ -154,7 +173,7 @@ class GitHubPortfolioService:
             latest_proj = self.crud.get_record("ProjectShowcase", project_uuid)
             if not latest_proj:
                 return {"ok": False, "error": "ProjectShowcase not found"}
-            merged_meta = merge_github_stats_into_meta(latest_proj.get("project_spec_meta_json") or "", meta)
+            merged_meta = merge_github_stats_into_meta(latest_proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "", meta)
             self.crud.update_record("ProjectShowcase", project_uuid, {"project_spec_meta_json": merged_meta})
         return {"ok": True, "project_uuid": project_uuid, "meta": meta}
 
@@ -181,7 +200,12 @@ class GitHubPortfolioService:
             return {"ok": False, "error": "Selected category does not exist."}
         imported: List[str] = []
         with self.crud.db.write_lock():
-            existing_slugs = {project_record.get("project_slug") for project_record in self.crud.list_records("ProjectShowcase")}
+            existing_slugs = (
+                {
+                    project_record.get(FIELDS.PROJECT_SLUG)
+                    for project_record in self.crud.list_records("ProjectShowcase")
+                }
+            )
             for repo in repos:
                 if not isinstance(repo, dict):
                     continue
@@ -202,7 +226,7 @@ class GitHubPortfolioService:
                     {
                         "project_slug": slug,
                         "project_title": _clip_text(repo.get("name")) or slug,
-                        "project_sub": _clip_text(repo.get("description")),
+                        "project_sub": _clip_text(repo.get(FIELDS.DESCRIPTION)),
                         "project_era": "105",
                         "project_tech_stack": _clip_text(repo.get("language")),
                         "project_cat_uuid_fk": clean_cat_fk,

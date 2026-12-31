@@ -9,7 +9,7 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
+from typing import List, Set, Tuple
 
 VALID_THEMES = ("light", "dark")
 VALID_TYPOGRAPHY_PRESETS = ("default", "modern_blog")
@@ -142,43 +142,51 @@ html[data-theme="light"] .becss-prose b,
 html[data-theme="light"] .becss-prose label,
 html[data-theme="light"] .becss-prose .eyebrow,
 html[data-theme="light"] .becss-prose .badge-label,
-html[data-theme="light"] .becss-prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .becss-prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .becss-prose__body strong,
 html[data-theme="light"] .becss-prose__body b,
 html[data-theme="light"] .becss-prose__body label,
 html[data-theme="light"] .becss-prose__body .eyebrow,
 html[data-theme="light"] .becss-prose__body .badge-label,
-html[data-theme="light"] .becss-prose__body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .becss-prose__body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .becss-doc-body strong,
 html[data-theme="light"] .becss-doc-body b,
 html[data-theme="light"] .becss-doc-body label,
-html[data-theme="light"] .becss-doc-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .becss-doc-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .becss-project-hub strong,
 html[data-theme="light"] .becss-project-hub b,
 html[data-theme="light"] .becss-project-hub label,
-html[data-theme="light"] .becss-project-hub a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .becss-project-hub a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .becss-main strong,
 html[data-theme="light"] .becss-main b,
 html[data-theme="light"] .becss-main label,
-html[data-theme="light"] .becss-main a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .becss-main a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .prose strong,
 html[data-theme="light"] .prose b,
 html[data-theme="light"] .prose label,
 html[data-theme="light"] .prose .eyebrow,
 html[data-theme="light"] .prose .badge-label,
-html[data-theme="light"] .prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .prose a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .article-body strong,
 html[data-theme="light"] .article-body b,
 html[data-theme="light"] .article-body label,
 html[data-theme="light"] .article-body .eyebrow,
 html[data-theme="light"] .article-body .badge-label,
-html[data-theme="light"] .article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
+html[data-theme="light"]
+  .article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]),
 html[data-theme="light"] .icms-article-body strong,
 html[data-theme="light"] .icms-article-body b,
 html[data-theme="light"] .icms-article-body label,
 html[data-theme="light"] .icms-article-body .eyebrow,
 html[data-theme="light"] .icms-article-body .badge-label,
-html[data-theme="light"] .icms-article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]) {
+html[data-theme="light"]
+  .icms-article-body a:not(.becss-project-link-pill):not(.becss-home-cta__btn):not(.btn):not([role="button"]) {
   color: var(--accent-red);
 }
 
@@ -245,6 +253,7 @@ time,
 
 
 def normalize_theme(theme_name: str) -> str:
+    """Normalize theme."""
     cleaned = (theme_name or "dark").strip().lower()
     if cleaned.endswith(".css"):
         cleaned = cleaned[:-4]
@@ -252,32 +261,113 @@ def normalize_theme(theme_name: str) -> str:
 
 
 def normalize_typography_preset(preset_name: str) -> str:
+    """Normalize typography preset."""
     cleaned = (preset_name or "default").strip().lower()
     return cleaned if cleaned in VALID_TYPOGRAPHY_PRESETS else "default"
 
 
 FONT_CHOICES_SANS = (
     {"key": "default", "label": "Theme Default", "gf_param": None, "css_stack": None},
-    {"key": "Plus Jakarta Sans", "label": "Plus Jakarta Sans (Geometric Sans)", "gf_param": "Plus+Jakarta+Sans:wght@400;500;600;700;800", "css_stack": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif"},
-    {"key": "Inter", "label": "Inter (Neutral Sans)", "gf_param": "Inter:wght@400;500;600;700;800", "css_stack": "'Inter', system-ui, -apple-system, sans-serif"},
-    {"key": "DM Sans", "label": "DM Sans (Clean Sans)", "gf_param": "DM+Sans:wght@400;500;600;700", "css_stack": "'DM Sans', system-ui, -apple-system, sans-serif"},
-    {"key": "Manrope", "label": "Manrope (Modern Sans)", "gf_param": "Manrope:wght@400;500;600;700;800", "css_stack": "'Manrope', system-ui, -apple-system, sans-serif"},
-    {"key": "Space Grotesk", "label": "Space Grotesk (Tech Display)", "gf_param": "Space+Grotesk:wght@400;500;600;700", "css_stack": "'Space Grotesk', system-ui, -apple-system, sans-serif"},
-    {"key": "IBM Plex Sans", "label": "IBM Plex Sans (Editorial Sans)", "gf_param": "IBM+Plex+Sans:wght@400;500;600;700", "css_stack": "'IBM Plex Sans', system-ui, -apple-system, sans-serif"},
-    {"key": "Work Sans", "label": "Work Sans (UI Sans)", "gf_param": "Work+Sans:wght@400;500;600;700", "css_stack": "'Work Sans', system-ui, -apple-system, sans-serif"},
-    {"key": "Lora", "label": "Lora (Editorial Serif)", "gf_param": "Lora:wght@400;500;600;700", "css_stack": "'Lora', Georgia, serif"},
-    {"key": "Source Serif 4", "label": "Source Serif 4 (Long-form Serif)", "gf_param": "Source+Serif+4:wght@400;500;600;700", "css_stack": "'Source Serif 4', Georgia, serif"},
-    {"key": "Merriweather", "label": "Merriweather (Reading Serif)", "gf_param": "Merriweather:wght@400;700", "css_stack": "'Merriweather', Georgia, serif"},
-    {"key": "system", "label": "System UI (Zero External Requests)", "gf_param": None, "css_stack": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"},
+    {
+        "key": "Plus Jakarta Sans",
+        "label": "Plus Jakarta Sans (Geometric Sans)",
+        "gf_param": "Plus+Jakarta+Sans:wght@400;500;600;700;800",
+        "css_stack": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "Inter",
+        "label": "Inter (Neutral Sans)",
+        "gf_param": "Inter:wght@400;500;600;700;800",
+        "css_stack": "'Inter', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "DM Sans",
+        "label": "DM Sans (Clean Sans)",
+        "gf_param": "DM+Sans:wght@400;500;600;700",
+        "css_stack": "'DM Sans', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "Manrope",
+        "label": "Manrope (Modern Sans)",
+        "gf_param": "Manrope:wght@400;500;600;700;800",
+        "css_stack": "'Manrope', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "Space Grotesk",
+        "label": "Space Grotesk (Tech Display)",
+        "gf_param": "Space+Grotesk:wght@400;500;600;700",
+        "css_stack": "'Space Grotesk', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "IBM Plex Sans",
+        "label": "IBM Plex Sans (Editorial Sans)",
+        "gf_param": "IBM+Plex+Sans:wght@400;500;600;700",
+        "css_stack": "'IBM Plex Sans', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "Work Sans",
+        "label": "Work Sans (UI Sans)",
+        "gf_param": "Work+Sans:wght@400;500;600;700",
+        "css_stack": "'Work Sans', system-ui, -apple-system, sans-serif"
+    },
+    {
+        "key": "Lora",
+        "label": "Lora (Editorial Serif)",
+        "gf_param": "Lora:wght@400;500;600;700",
+        "css_stack": "'Lora', Georgia, serif"
+    },
+    {
+        "key": "Source Serif 4",
+        "label": "Source Serif 4 (Long-form Serif)",
+        "gf_param": "Source+Serif+4:wght@400;500;600;700",
+        "css_stack": "'Source Serif 4', Georgia, serif"
+    },
+    {
+        "key": "Merriweather",
+        "label": "Merriweather (Reading Serif)",
+        "gf_param": "Merriweather:wght@400;700",
+        "css_stack": "'Merriweather', Georgia, serif"
+    },
+    {
+        "key": "system",
+        "label": "System UI (Zero External Requests)",
+        "gf_param": None,
+        "css_stack": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    },
 )
 
 FONT_CHOICES_MONO = (
     {"key": "default", "label": "Theme Default", "gf_param": None, "css_stack": None},
-    {"key": "JetBrains Mono", "label": "JetBrains Mono", "gf_param": "JetBrains+Mono:wght@400;500;600;700", "css_stack": "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"},
-    {"key": "Fira Code", "label": "Fira Code", "gf_param": "Fira+Code:wght@400;500;600;700", "css_stack": "'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace"},
-    {"key": "IBM Plex Mono", "label": "IBM Plex Mono", "gf_param": "IBM+Plex+Mono:wght@400;500;600;700", "css_stack": "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace"},
-    {"key": "Source Code Pro", "label": "Source Code Pro", "gf_param": "Source+Code+Pro:wght@400;500;600;700", "css_stack": "'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace"},
-    {"key": "system", "label": "System Monospace (Zero External Requests)", "gf_param": None, "css_stack": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"},
+    {
+        "key": "JetBrains Mono",
+        "label": "JetBrains Mono",
+        "gf_param": "JetBrains+Mono:wght@400;500;600;700",
+        "css_stack": "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    },
+    {
+        "key": "Fira Code",
+        "label": "Fira Code",
+        "gf_param": "Fira+Code:wght@400;500;600;700",
+        "css_stack": "'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace"
+    },
+    {
+        "key": "IBM Plex Mono",
+        "label": "IBM Plex Mono",
+        "gf_param": "IBM+Plex+Mono:wght@400;500;600;700",
+        "css_stack": "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+    },
+    {
+        "key": "Source Code Pro",
+        "label": "Source Code Pro",
+        "gf_param": "Source+Code+Pro:wght@400;500;600;700",
+        "css_stack": "'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace"
+    },
+    {
+        "key": "system",
+        "label": "System Monospace (Zero External Requests)",
+        "gf_param": None,
+        "css_stack": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    },
 )
 
 _SANS_FONT_MAP = {font_spec["key"]: font_spec for font_spec in FONT_CHOICES_SANS}
@@ -305,9 +395,10 @@ def _collect_google_font_family_params(
 ) -> List[str]:
     """Collect deduplicated Google Fonts CSS2 family= query params for the active preset and font choices."""
     google_font_families: List[str] = []
-    seen_font_params: set[str] = set()
+    seen_font_params: Set[str] = set()
 
     def _add_param(raw_param: str | None) -> None:
+        """Perform add param."""
         if raw_param and raw_param not in seen_font_params:
             seen_font_params.add(raw_param)
             google_font_families.append(f"family={raw_param}")
@@ -353,7 +444,7 @@ def build_font_override_imports_and_css(
     font_heading: str = "default",
     font_body: str = "default",
     font_mono: str = "default",
-) -> tuple[str, str]:
+) -> Tuple[str, str]:
     """Return (google_fonts_import_line, override_css_block) for per-site font selections."""
     heading_key = normalize_font_choice(font_heading, kind="sans")
     body_key = normalize_font_choice(font_body, kind="sans")
@@ -411,6 +502,7 @@ def build_typography_preset_css(preset_name: str) -> str:
 
 
 def _collect_skeleton_css(styles_dir: Path, base_dir: Path) -> List[Path]:
+    """Collect skeleton css."""
     skeletons_dir = styles_dir / "skeletons"
     if not skeletons_dir.exists() or skeletons_dir.is_symlink() or not skeletons_dir.is_dir():
         return []
@@ -427,7 +519,9 @@ def compose_theme_css(
     font_body: str = "default",
     font_mono: str = "default",
 ) -> str:
-    """Concatenate tokens, framework layout, active theme, skeleton partials, components, typography preset, and font overrides safely (no render-blocking @import)."""
+    """Concatenate tokens, framework layout, active theme, skeleton partials, components, typography preset, and font
+    overrides safely (no render-blocking @import).
+    """
     active_theme = normalize_theme(theme_name)
     active_typography = normalize_typography_preset(typography_preset)
     _unused_import_line, font_override_css = build_font_override_imports_and_css(

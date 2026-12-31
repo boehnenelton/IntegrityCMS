@@ -52,8 +52,9 @@ class TestV501ServerFilePicker(unittest.TestCase):
                 "/docs-admin/new",
                 "/docs-admin/batch-import",
                 "/apps-admin",
-                "/system",
-                f"/projects?project_uuid={proj['record_uuid']}",
+                "/system?tab=favicon",
+                "/system?tab=snapshots",
+                f"/projects?project_uuid={proj['record_uuid']}&tab=media",
             ]
             for route in upload_pages:
                 resp = client.get(route)

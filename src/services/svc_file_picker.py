@@ -16,7 +16,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from PIL import Image, ImageOps
 
@@ -102,7 +102,7 @@ MAX_ACCEPT_LEN = 256
 MAX_QUERY_LEN = 128
 
 
-def _normalize_ext_set(accept_exts: Optional[Sequence[str]]) -> set[str]:
+def _normalize_ext_set(accept_exts: Optional[Sequence[str]]) -> Set[str]:
     """Normalize an extension filter list or comma-separated string into lowercase dotted extensions."""
     if not accept_exts:
         return set()
@@ -112,7 +112,7 @@ def _normalize_ext_set(accept_exts: Optional[Sequence[str]]) -> set[str]:
     else:
         for item in accept_exts:
             raw_items.extend(part.strip() for part in str(item).split(","))
-    normalized: set[str] = set()
+    normalized: Set[str] = set()
     for token in raw_items:
         cleaned = token.strip().lower()
         if not cleaned or cleaned in ("*", "*/*"):
@@ -181,7 +181,7 @@ def _candidate_root_specs(paths: CMSPaths) -> List[Tuple[str, str, Path]]:
 def get_allowed_picker_roots(paths: CMSPaths) -> List[Dict[str, Any]]:
     """Return deduplicated, existing, non-symlinked, non-system whitelisted root directories."""
     roots: List[Dict[str, Any]] = []
-    seen_resolved: set[str] = set()
+    seen_resolved: Set[str] = set()
     skipped_forbidden: List[str] = []
     for root_id, label, candidate in _candidate_root_specs(paths):
         try:
@@ -199,7 +199,11 @@ def get_allowed_picker_roots(paths: CMSPaths) -> List[Dict[str, Any]]:
         seen_resolved.add(resolved_key)
         roots.append({"id": root_id, "label": label, "path": resolved})
     if skipped_forbidden:
-        LOGGER.debug("Skipped %d forbidden picker root candidate(s): %s", len(skipped_forbidden), ", ".join(skipped_forbidden))
+        LOGGER.debug(
+            "Skipped %d forbidden picker root candidate(s): %s",
+            len(skipped_forbidden),
+            ", ".join(skipped_forbidden)
+        )
     return roots
 
 
@@ -287,7 +291,12 @@ def _build_breadcrumbs(root_label: str, rel_path: str) -> List[Dict[str, str]]:
     return crumbs
 
 
-def _build_file_entry(entry: os.DirEntry[str], root_id: str, rel_dir: str, ext_filter: set[str]) -> Optional[Dict[str, Any]]:
+def _build_file_entry(
+    entry: os.DirEntry[str],
+    root_id: str,
+    rel_dir: str,
+    ext_filter: Set[str]
+) -> Optional[Dict[str, Any]]:
     """Build a metadata dictionary for one regular file DirEntry, or None when filtered out."""
     ext = Path(entry.name).suffix.lower()
     if ext_filter and ext not in ext_filter:
@@ -314,7 +323,7 @@ def _classify_scan_entry(
     entry: os.DirEntry[str],
     root_id: str,
     rel_dir: str,
-    ext_filter: set[str],
+    ext_filter: Set[str],
     query_lower: str,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
     """Classify one non-symlink DirEntry into (dir_item, file_item) or (None, None)."""
@@ -341,7 +350,7 @@ def _scan_directory_entries(
     current_dir: Path,
     root_id: str,
     rel_dir: str,
-    ext_filter: set[str],
+    ext_filter: Set[str],
     query_lower: str,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], bool]:
     """Stream one directory non-recursively with bounded RAM usage, returning (dirs, files, truncated)."""
@@ -352,7 +361,12 @@ def _scan_directory_entries(
     try:
         scan_iter = os.scandir(current_dir)
     except OSError as exc:
-        LOGGER.warning("Unable to read picker directory %s: %s (errno=%s)", current_dir.name, type(exc).__name__, getattr(exc, "errno", None))
+        LOGGER.warning(
+            "Unable to read picker directory %s: %s (errno=%s)",
+            current_dir.name,
+            type(exc).__name__,
+            getattr(exc, "errno", None)
+        )
         raise ValueError("Unable to read the requested directory.") from exc
 
     with scan_iter:
@@ -496,6 +510,8 @@ def _atomic_write_thumb(thumb_dir: Path, cache_file: Path, thumb_bytes: bytes) -
         with tempfile.NamedTemporaryFile(dir=thumb_dir, suffix=".tmp", delete=False) as tmp_handle:
             tmp_path = Path(tmp_handle.name)
             tmp_handle.write(thumb_bytes)
+            tmp_handle.flush()
+            os.fsync(tmp_handle.fileno())
         os.replace(tmp_path, cache_file)
         tmp_path = None
     except OSError as exc:

@@ -58,6 +58,8 @@ def load_or_create_session_secret(storage_dir: Path) -> str:
             raise
         with handle:
             handle.write(fresh)
+            handle.flush()
+            os.fsync(handle.fileno())
         return fresh
     return secrets.token_hex(_SESSION_SECRET_HEX_LEN // 2)
 
@@ -66,6 +68,7 @@ class SecretVaultResolver:
     """Resolves ENV:<VAR> and secureenv vault pointers via Lib_PY/AI_Core."""
 
     def __init__(self) -> None:
+        """Initialize SecretVaultResolver."""
         self._vault = AIEnvVault()
 
     def resolve_pointer(self, pointer_ref: Optional[str], default: Optional[str] = None) -> Optional[str]:
@@ -93,6 +96,7 @@ class SecretVaultResolver:
         return env_val if env_val is not None else default
 
     def _safe_vault_lookup(self, key_name: str) -> Optional[str]:
+        """Perform safe vault lookup on SecretVaultResolver."""
         try:
             return self._vault.get_secret(key_name)
         except (OSError, ValueError, KeyError, RuntimeError) as exc:

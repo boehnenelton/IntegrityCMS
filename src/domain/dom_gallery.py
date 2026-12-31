@@ -12,10 +12,11 @@ import ipaddress
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from src.domain.dom_security import escape_user_text, safe_int, sanitize_slug, sanitize_url
+from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
 
@@ -35,9 +36,7 @@ _GALLERY_SHORTCODE_RE = re.compile(r"\[\[gallery:([a-zA-Z0-9_-]{1,120})\]\]")
 _IMAGE_SHORTCODE_RE = re.compile(r"\[\[image:([a-zA-Z0-9_-]{1,120})\]\]")
 
 
-def _has_unsafe_url_chars(raw_url: str) -> bool:
-    """Return True when a URL contains whitespace, quotes, angle brackets, backticks, or control chars."""
-    return any(char.isspace() or char in "\"'<>`\\" or ord(char) < 32 for char in raw_url)
+from src.domain.dom_security import has_unsafe_url_chars as _has_unsafe_url_chars
 
 
 def _is_disallowed_host(hostname: str) -> bool:
@@ -82,7 +81,7 @@ def normalize_gallery_tags(raw_tags: Any) -> List[str]:
         pieces = [str(item).strip() for item in raw_tags]
     else:
         pieces = [seg.strip() for seg in str(raw_tags or "").split(",")]
-    seen: set[str] = set()
+    seen: Set[str] = set()
     cleaned: List[str] = []
     for piece in pieces:
         token = re.sub(r"\s+", " ", piece).strip()
@@ -112,7 +111,7 @@ def validate_external_image_url(raw_url: str) -> str:
 def parse_bulk_image_urls(raw_text: str) -> List[str]:
     """Parse newline-delimited external image URLs, validating and deduplicating each entry."""
     urls: List[str] = []
-    seen: set[str] = set()
+    seen: Set[str] = set()
     for line in str(raw_text or "").splitlines():
         candidate = line.strip()
         if not candidate:
@@ -163,9 +162,13 @@ def decode_image_metadata(body_dict: Optional[Dict[str, str]]) -> Dict[str, Any]
     meta["visibility"] = normalize_gallery_visibility(parsed.get("visibility"))
     meta["is_featured"] = bool(parsed.get("is_featured", False))
     meta["tags"] = normalize_gallery_tags(parsed.get("tags"))
-    meta["project_uuid"] = str(parsed.get("project_uuid") or "").strip()
+    meta[FIELDS.PROJECT_UUID] = str(parsed.get(FIELDS.PROJECT_UUID) or "").strip()
     meta["imgbb_id"] = str(parsed.get("imgbb_id") or "").strip()
-    meta["imgbb_display_url"] = sanitize_url(str(parsed.get("imgbb_display_url") or ""), allow_relative=False, default="")
+    meta["imgbb_display_url"] = sanitize_url(
+        str(parsed.get("imgbb_display_url") or ""),
+        allow_relative=False,
+        default=""
+    )
     meta["imgbb_url_viewer"] = sanitize_url(str(parsed.get("imgbb_url_viewer") or ""), allow_relative=False, default="")
     meta["imgbb_thumb_url"] = sanitize_url(str(parsed.get("imgbb_thumb_url") or ""), allow_relative=False, default="")
     meta["imgbb_delete_url"] = sanitize_url(str(parsed.get("imgbb_delete_url") or ""), allow_relative=False, default="")
@@ -228,7 +231,7 @@ def decode_album_metadata(body_dict: Optional[Dict[str, str]]) -> Dict[str, Any]
     meta["visibility"] = normalize_gallery_visibility(parsed.get("visibility"))
     meta["is_featured"] = bool(parsed.get("is_featured", False))
     meta["cover_asset_uuid"] = str(parsed.get("cover_asset_uuid") or "").strip()
-    meta["project_uuid"] = str(parsed.get("project_uuid") or "").strip()
+    meta[FIELDS.PROJECT_UUID] = str(parsed.get(FIELDS.PROJECT_UUID) or "").strip()
     meta["tags"] = normalize_gallery_tags(parsed.get("tags"))
     return meta
 
@@ -259,9 +262,12 @@ def image_slug_for_asset(asset: Dict[str, Any], meta: Optional[Dict[str, Any]] =
     meta_slug = str((meta or {}).get("slug") or "").strip()
     if meta_slug:
         return sanitize_slug(meta_slug)
-    base_name = str(asset.get("asset_caption") or asset.get("asset_original_name") or asset.get("record_uuid") or "image")
+    base_name = (
+        str(asset.get(FIELDS.ASSET_CAPTION)
+        or asset.get(FIELDS.ASSET_ORIGINAL_NAME) or asset.get(FIELDS.RECORD_UUID) or "image")
+    )
     stem = base_name.rsplit(".", 1)[0] if "." in base_name and len(base_name.rsplit(".", 1)[1]) <= 5 else base_name
-    suffix = str(asset.get("record_uuid") or "")[:6]
+    suffix = str(asset.get(FIELDS.RECORD_UUID) or "")[:6]
     slug_core = sanitize_slug(stem) or "image"
     return f"{slug_core}-{suffix}" if suffix else slug_core
 
@@ -271,15 +277,19 @@ def render_inline_image_embed(image_item: Dict[str, Any], rel_prefix: str) -> st
     meta = image_item.get("gallery_meta") or {}
     if normalize_gallery_visibility(meta.get("visibility")) == "private":
         return ""
-    src_url = resolve_asset_public_src(str(image_item.get("asset_filename") or ""), rel_prefix)
+    src_url = resolve_asset_public_src(str(image_item.get(FIELDS.ASSET_FILENAME) or ""), rel_prefix)
     if not src_url:
         return ""
-    caption = escape_user_text(str(image_item.get("asset_caption") or image_item.get("asset_original_name") or "Image"))
+    caption = (
+        escape_user_text(str(image_item.get(FIELDS.ASSET_CAPTION)
+        or image_item.get(FIELDS.ASSET_ORIGINAL_NAME) or "Image"))
+    )
     source_mode = normalize_gallery_source_mode(meta.get("source_mode"))
     source_badge = escape_user_text(GALLERY_SOURCE_LABELS.get(source_mode, "Image"))
     return (
         '<figure class="becss-gallery-inline-embed">'
-        f'<img class="becss-gallery-inline-embed__img" src="{escape_user_text(src_url, quote=True)}" alt="{caption}" loading="lazy">'
+        f'<img class="becss-gallery-inline-embed__img" src="{escape_user_text(src_url, quote=True)}" '
+        f'alt="{caption}" loading="lazy">'
         f'<figcaption class="becss-gallery-inline-embed__caption">'
         f'<span class="becss-video-source-badge">{source_badge}</span> {caption}</figcaption>'
         "</figure>"
@@ -291,15 +301,18 @@ def render_inline_album_embed(album_item: Dict[str, Any], rel_prefix: str) -> st
     meta = album_item.get("album_meta") or {}
     if normalize_gallery_visibility(meta.get("visibility")) == "private":
         return ""
-    title = escape_user_text(str(album_item.get("playlist_title") or "Album"))
-    slug = escape_user_text(sanitize_slug(str(album_item.get("playlist_slug") or "")), quote=True)
+    title = escape_user_text(str(album_item.get(FIELDS.PLAYLIST_TITLE) or "Album"))
+    slug = escape_user_text(sanitize_slug(str(album_item.get(FIELDS.PLAYLIST_SLUG) or "")), quote=True)
     items = album_item.get("items") or []
     thumbs: List[str] = []
     for asset in items[:6]:
-        src_url = resolve_asset_public_src(str(asset.get("asset_filename") or ""), rel_prefix)
+        src_url = resolve_asset_public_src(str(asset.get(FIELDS.ASSET_FILENAME) or ""), rel_prefix)
         if not src_url:
             continue
-        alt_text = escape_user_text(str(asset.get("asset_caption") or asset.get("asset_original_name") or title))
+        alt_text = (
+            escape_user_text(str(asset.get(FIELDS.ASSET_CAPTION)
+            or asset.get(FIELDS.ASSET_ORIGINAL_NAME) or title))
+        )
         thumbs.append(
             f'<figure class="becss-gallery-embed-tile">'
             f'<img src="{escape_user_text(src_url, quote=True)}" alt="{alt_text}" loading="lazy">'
@@ -328,6 +341,7 @@ def expand_gallery_shortcodes(
         return html_text
 
     def _replace_album(match: re.Match[str]) -> str:
+        """Perform replace album."""
         slug_key = sanitize_slug(match.group(1))
         album = albums_by_slug.get(slug_key)
         rendered = render_inline_album_embed(album, rel_prefix) if album else ""
@@ -339,6 +353,7 @@ def expand_gallery_shortcodes(
         return rendered
 
     def _replace_image(match: re.Match[str]) -> str:
+        """Perform replace image."""
         slug_key = sanitize_slug(match.group(1))
         img_item = images_by_slug.get(slug_key)
         rendered = render_inline_image_embed(img_item, rel_prefix) if img_item else ""
@@ -358,14 +373,20 @@ def render_gallery_hero_html(hero_item: Optional[Dict[str, Any]], rel_prefix: st
     if not hero_item:
         return ""
     meta = hero_item.get("gallery_meta") or {}
-    src_url = resolve_asset_public_src(str(hero_item.get("asset_filename") or ""), rel_prefix)
+    src_url = resolve_asset_public_src(str(hero_item.get(FIELDS.ASSET_FILENAME) or ""), rel_prefix)
     if not src_url:
         return ""
-    title = escape_user_text(str(hero_item.get("asset_caption") or hero_item.get("asset_original_name") or "Featured Image"))
+    title = (
+        escape_user_text(str(hero_item.get(FIELDS.ASSET_CAPTION)
+        or hero_item.get(FIELDS.ASSET_ORIGINAL_NAME) or "Featured Image"))
+    )
     slug = escape_user_text(image_slug_for_asset(hero_item, meta), quote=True)
     source_mode = normalize_gallery_source_mode(meta.get("source_mode"))
     badge = escape_user_text(GALLERY_SOURCE_LABELS.get(source_mode, "Image"))
-    tags_html = "".join(f'<span class="becss-tag-pill">{escape_user_text(tag)}</span>' for tag in (meta.get("tags") or [])[:6])
+    tags_html = (
+        "".join(f'<span class="becss-tag-pill">{escape_user_text(tag)}</span>' for tag in (meta.get("tags")
+        or [])[:6])
+    )
     return (
         '<section class="becss-video-hero becss-gallery-hero">'
         f'<div class="becss-gallery-hero__media"><a href="{rel_prefix}gallery/{slug}/index.html">'
@@ -374,7 +395,8 @@ def render_gallery_hero_html(hero_item: Optional[Dict[str, Any]], rel_prefix: st
         f'<div class="becss-video-meta-bar"><span class="becss-video-source-badge">{badge}</span>'
         f'<div class="becss-video-tags">{tags_html}</div></div>'
         f'<h2 class="becss-video-hero__title"><a href="{rel_prefix}gallery/{slug}/index.html">{title}</a></h2>'
-        f'<div class="becss-video-hero__actions"><a class="becss-btn" href="{rel_prefix}gallery/{slug}/index.html">Open Image</a></div>'
+        f'<div class="becss-video-hero__actions"><a class="becss-btn" href="{rel_prefix}gallery/{slug}/index.html">'
+        'Open Image</a></div>'
         "</div></section>"
     )
 

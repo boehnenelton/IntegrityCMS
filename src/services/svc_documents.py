@@ -21,13 +21,21 @@ import shutil
 from pathlib import Path
 
 from src.lib import ensure_libraries_105
+from src.infra.inf_schema_fields import FIELDS
 
 ensure_libraries_105()
 from lib_bejson_EBook_orchestrator import orchestrate_ebook_compilation
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from src.domain.dom_security import format_byte_size, is_published_status, safe_int, sanitize_html, sanitize_slug, sanitize_url
-from src.infra.inf_paths import CMSPaths
+from src.domain.dom_security import (
+    format_byte_size,
+    is_published_status,
+    safe_int,
+    sanitize_html,
+    sanitize_slug,
+    sanitize_url,
+)
+from src.infra.inf_paths import CMSPaths, write_text_atomic
 from src.services.svc_entity_crud import EntityCRUDService, markdown_to_html
 from src.services.svc_import import derive_title_from_filename, extract_html_document
 from src.services.svc_media import MediaService
@@ -83,6 +91,7 @@ def detect_document_format(filename: str, raw_bytes: bytes = b"") -> str:
 
 
 def _decode_utf8_text(raw_bytes: bytes) -> str:
+    """Perform decode utf8 text."""
     if len(raw_bytes) > _MAX_TEXT_DOC_BYTES:
         raise ValueError("Text document exceeds 5 MiB limit.")
     if b"\x00" in raw_bytes:
@@ -105,7 +114,8 @@ def _render_bejson_document_html(raw_text: str) -> str:
             if parsed.get("Format"):
                 summary_items.append(f"<span><strong>Format:</strong> {html.escape(str(parsed['Format']))}</span>")
             if parsed.get("Format_Version"):
-                summary_items.append(f"<span><strong>Version:</strong> {html.escape(str(parsed['Format_Version']))}</span>")
+                ver_s = html.escape(str(parsed["Format_Version"]))
+                summary_items.append(f"<span><strong>Version:</strong> {ver_s}</span>")
             if parsed.get("Records_Type"):
                 rec_type = parsed["Records_Type"]
                 rec_label = ", ".join(str(item) for item in rec_type) if isinstance(rec_type, list) else str(rec_type)
@@ -169,7 +179,7 @@ def ingest_document_file(
             uploaded = MediaService(paths).upload_bytes(
                 safe_name, raw_bytes, domain="download", role="document_file", keep_unused=False
             )
-            asset_fk = uploaded["asset"]["record_uuid"]
+            asset_fk = uploaded["asset"][FIELDS.RECORD_UUID]
         rendered_html = (
             _render_bejson_document_html(raw_text)
             if detected_format == "bejson"
@@ -191,7 +201,7 @@ def ingest_document_file(
         "doc_format": detected_format,
         "doc_title": (title_override or fallback_title)[:200],
         "doc_summary": "",
-        "doc_asset_fk": uploaded["asset"]["record_uuid"],
+        "doc_asset_fk": uploaded["asset"][FIELDS.RECORD_UUID],
         "body_markdown": "",
         "body_html": "",
     }
@@ -216,7 +226,7 @@ def validate_parent_doc(
         return None
     if exclude_uuid and parent_uuid == exclude_uuid:
         raise ValueError("A document cannot be its own parent.")
-    by_uuid = {row["record_uuid"]: row for row in crud.list_records("DocumentRecord")}
+    by_uuid = {row[FIELDS.RECORD_UUID]: row for row in crud.list_records("DocumentRecord")}
     if parent_uuid not in by_uuid:
         raise ValueError("Selected parent document does not exist.")
     cursor = parent_uuid
@@ -225,7 +235,7 @@ def validate_parent_doc(
         if cursor in visited:
             raise ValueError("Parent document selection would create a cycle.")
         visited.add(cursor)
-        cursor = str(by_uuid.get(cursor, {}).get("doc_parent_doc_fk") or "")
+        cursor = str(by_uuid.get(cursor, {}).get(FIELDS.DOC_PARENT_DOC_FK) or "")
     return parent_uuid
 
 
@@ -236,33 +246,34 @@ def upsert_specification_metadata(
 ) -> Optional[Dict[str, Any]]:
     """Create, update, or clear SpecificationMetadata linked to a DocumentRecord."""
     cleaned = {
-        "spec_version": (spec_fields.get("spec_version") or "").strip(),
-        "spec_relational_id": (spec_fields.get("spec_relational_id") or "").strip(),
-        "spec_author": (spec_fields.get("spec_author") or "").strip(),
-        "spec_release_ver": (spec_fields.get("spec_release_ver") or "").strip(),
+        "spec_version": (spec_fields.get(FIELDS.SPEC_VERSION) or "").strip(),
+        "spec_relational_id": (spec_fields.get(FIELDS.SPEC_RELATIONAL_ID) or "").strip(),
+        "spec_author": (spec_fields.get(FIELDS.SPEC_AUTHOR) or "").strip(),
+        "spec_release_ver": (spec_fields.get(FIELDS.SPEC_RELEASE_VER) or "").strip(),
     }
     with crud.db.write_lock():
         existing = next(
-            (row for row in crud.list_records("SpecificationMetadata") if row.get("spec_doc_uuid_fk") == doc_uuid),
+            (row for row in crud.list_records("SpecificationMetadata") if row.get(FIELDS.SPEC_DOC_UUID_FK) == doc_uuid),
             None,
         )
         if not any(cleaned.values()):
             if existing is not None:
-                crud.delete_record("SpecificationMetadata", existing["record_uuid"])
+                crud.delete_record("SpecificationMetadata", existing[FIELDS.RECORD_UUID])
             return None
         payload = {
             "spec_doc_uuid_fk": doc_uuid,
-            "spec_version": cleaned["spec_version"] or "1.0.0",
-            "spec_relational_id": cleaned["spec_relational_id"],
-            "spec_author": cleaned["spec_author"],
-            "spec_release_ver": cleaned["spec_release_ver"],
+            "spec_version": cleaned[FIELDS.SPEC_VERSION] or "1.0.0",
+            "spec_relational_id": cleaned[FIELDS.SPEC_RELATIONAL_ID],
+            "spec_author": cleaned[FIELDS.SPEC_AUTHOR],
+            "spec_release_ver": cleaned[FIELDS.SPEC_RELEASE_VER],
         }
         if existing is not None:
-            return crud.update_record("SpecificationMetadata", existing["record_uuid"], payload)
+            return crud.update_record("SpecificationMetadata", existing[FIELDS.RECORD_UUID], payload)
         return crud.create_record("SpecificationMetadata", payload)
 
 
 def _is_asset_referenced_anywhere(crud: EntityCRUDService, asset_uuid: str) -> bool:
+    """Return whether asset referenced anywhere."""
     for entity_name, fk_fields in _ASSET_FK_TABLES:
         if any(row.get(fk_field) == asset_uuid for row in crud.list_records(entity_name) for fk_field in fk_fields):
             return True
@@ -289,9 +300,9 @@ def allocate_unique_doc_slug(crud: EntityCRUDService, raw_slug: str, exclude_uui
     """Return a unique sanitized DocumentRecord slug."""
     base_slug = sanitize_slug(raw_slug, fallback="document")
     existing = {
-        str(row.get("doc_slug") or "")
+        str(row.get(FIELDS.DOC_SLUG) or "")
         for row in crud.list_records("DocumentRecord")
-        if row.get("record_uuid") != exclude_uuid
+        if row.get(FIELDS.RECORD_UUID) != exclude_uuid
     }
     candidate = base_slug
     counter = 2
@@ -301,7 +312,8 @@ def allocate_unique_doc_slug(crud: EntityCRUDService, raw_slug: str, exclude_uui
     return candidate
 
 
-def _allocate_slug_from_set(used_slugs: set[str], raw_slug: str) -> str:
+def _allocate_slug_from_set(used_slugs: Set[str], raw_slug: str) -> str:
+    """Perform allocate slug from set."""
     base_slug = sanitize_slug(raw_slug, fallback="document")
     candidate = base_slug
     counter = 2
@@ -338,23 +350,23 @@ def batch_ingest_documents(
     failed_count = 0
     with crud.db.write_lock():
         existing_docs = crud.list_records("DocumentRecord")
-        used_slugs = {str(row.get("doc_slug") or "") for row in existing_docs}
-        next_order = max((safe_int(row.get("doc_toc_order"), 0) for row in existing_docs), default=0) + 1
+        used_slugs = {str(row.get(FIELDS.DOC_SLUG) or "") for row in existing_docs}
+        next_order = max((safe_int(row.get(FIELDS.DOC_TOC_ORDER), 0) for row in existing_docs), default=0) + 1
         for filename, raw_bytes in file_list:
             safe_name = Path(str(filename or "")).name
             try:
                 ingested = ingest_document_file(paths, safe_name, raw_bytes)
-                slug = _allocate_slug_from_set(used_slugs, ingested["doc_title"])
+                slug = _allocate_slug_from_set(used_slugs, ingested[FIELDS.DOC_TITLE])
                 doc = crud.create_record(
                     "DocumentRecord",
                     {
                         "doc_slug": slug,
-                        "doc_title": ingested["doc_title"],
-                        "doc_format": ingested["doc_format"],
+                        "doc_title": ingested[FIELDS.DOC_TITLE],
+                        "doc_format": ingested[FIELDS.DOC_FORMAT],
                         "doc_source_mode": "import",
                         "doc_external_url": "",
-                        "doc_asset_fk": ingested["doc_asset_fk"],
-                        "doc_summary": ingested["doc_summary"],
+                        "doc_asset_fk": ingested[FIELDS.DOC_ASSET_FK],
+                        "doc_summary": ingested[FIELDS.DOC_SUMMARY],
                         "doc_toc_level": 1,
                         "doc_toc_order": next_order,
                         "doc_cat_uuid_fk": category_uuid or None,
@@ -368,7 +380,7 @@ def batch_ingest_documents(
                     crud.create_record(
                         "SpecificationMetadata",
                         {
-                            "spec_doc_uuid_fk": doc["record_uuid"],
+                            "spec_doc_uuid_fk": doc[FIELDS.RECORD_UUID],
                             "spec_version": "1.0.0",
                             "spec_relational_id": "",
                             "spec_author": spec_author,
@@ -380,10 +392,10 @@ def batch_ingest_documents(
                 results.append({
                     "filename": safe_name,
                     "ok": True,
-                    "record_uuid": doc["record_uuid"],
-                    "doc_title": doc["doc_title"],
-                    "doc_slug": doc["doc_slug"],
-                    "doc_format": doc["doc_format"],
+                    "record_uuid": doc[FIELDS.RECORD_UUID],
+                    "doc_title": doc[FIELDS.DOC_TITLE],
+                    "doc_slug": doc[FIELDS.DOC_SLUG],
+                    "doc_format": doc[FIELDS.DOC_FORMAT],
                 })
             except ValueError as exc:
                 failed_count += 1
@@ -401,16 +413,16 @@ def render_doc_for_ebook_markdown(
     if md_body:
         return md_body
     lines: List[str] = []
-    summary = str(doc.get("doc_summary") or "").strip()
+    summary = str(doc.get(FIELDS.DOC_SUMMARY) or "").strip()
     if summary:
         lines.append(summary)
-    source_mode = str(doc.get("doc_source_mode") or "import")
-    doc_fmt = str(doc.get("doc_format") or "markdown").lower()
-    if source_mode == "external" and doc.get("doc_external_url"):
-        lines.append(f"External Document URL: {doc['doc_external_url']}")
-    elif asset_row and asset_row.get("asset_filename"):
-        size_txt = format_file_size(safe_int(asset_row.get("asset_file_size"), 0))
-        lines.append(f"Attached {doc_fmt.upper()} Asset: `{asset_row['asset_filename']}` ({size_txt})")
+    source_mode = str(doc.get(FIELDS.DOC_SOURCE_MODE) or "import")
+    doc_fmt = str(doc.get(FIELDS.DOC_FORMAT) or "markdown").lower()
+    if source_mode == "external" and doc.get(FIELDS.DOC_EXTERNAL_URL):
+        lines.append(f"External Document URL: {doc[FIELDS.DOC_EXTERNAL_URL]}")
+    elif asset_row and asset_row.get(FIELDS.ASSET_FILENAME):
+        size_txt = format_file_size(safe_int(asset_row.get(FIELDS.ASSET_FILE_SIZE), 0))
+        lines.append(f"Attached {doc_fmt.upper()} Asset: `{asset_row[FIELDS.ASSET_FILENAME]}` ({size_txt})")
     body_html = (body_doc.get("body_html") or "").strip()
     if body_html:
         plain_text = html.unescape(_TAG_STRIP_RE.sub(" ", body_html))
@@ -421,6 +433,7 @@ def render_doc_for_ebook_markdown(
 
 
 def _swap_directory_atomic(stage_dir: Path, target_dir: Path, prev_dir: Path) -> None:
+    """Perform swap directory atomic."""
     had_existing = target_dir.exists()
     if had_existing:
         os.replace(target_dir, prev_dir)
@@ -440,24 +453,24 @@ def compile_ebook_for_slot(paths: CMSPaths) -> Dict[str, Any]:
 
     with acquire_operation_lock(paths, operation_name="ebook_build"):
         crud = EntityCRUDService(paths)
-        docs = [doc for doc in crud.list_records("DocumentRecord") if is_published_status(doc.get("doc_status"))]
+        docs = [doc for doc in crud.list_records("DocumentRecord") if is_published_status(doc.get(FIELDS.DOC_STATUS))]
         if not docs:
             raise ValueError("No published documents available to compile.")
-        site_config = {row["sys_key"]: row["sys_value"] for row in crud.list_records("SiteConfig")}
-        assets_by_uuid = {row["record_uuid"]: row for row in crud.list_records("MediaAsset")}
+        site_config = {row[FIELDS.SYS_KEY]: row[FIELDS.SYS_VALUE] for row in crud.list_records("SiteConfig")}
+        assets_by_uuid = {row[FIELDS.RECORD_UUID]: row for row in crud.list_records("MediaAsset")}
 
         md_stage = paths.ebook_stage_dir
         if md_stage.exists():
             shutil.rmtree(md_stage)
         md_stage.mkdir(parents=True, exist_ok=True)
         md_files: List[str] = []
-        for doc in sorted(docs, key=lambda doc_record: safe_int(doc_record.get("doc_toc_order"), 0)):
-            body_doc = crud.read_body(doc["record_uuid"])
-            slug = sanitize_slug(doc.get("doc_slug"), fallback=sanitize_slug(doc["record_uuid"]))
-            asset_row = assets_by_uuid.get(doc.get("doc_asset_fk")) if doc.get("doc_asset_fk") else None
+        for doc in sorted(docs, key=lambda doc_record: safe_int(doc_record.get(FIELDS.DOC_TOC_ORDER), 0)):
+            body_doc = crud.read_body(doc[FIELDS.RECORD_UUID])
+            slug = sanitize_slug(doc.get(FIELDS.DOC_SLUG), fallback=sanitize_slug(doc[FIELDS.RECORD_UUID]))
+            asset_row = assets_by_uuid.get(doc.get(FIELDS.DOC_ASSET_FK)) if doc.get(FIELDS.DOC_ASSET_FK) else None
             chapter_md = render_doc_for_ebook_markdown(doc, body_doc, asset_row)
             md_file = paths.resolve_confined(f"{slug}.md", md_stage)
-            md_file.write_text(f"# {doc.get('doc_title') or slug}\n\n{chapter_md}\n", encoding="utf-8")
+            write_text_atomic(md_file, f"# {doc.get(FIELDS.DOC_TITLE) or slug}\n\n{chapter_md}\n")
             md_files.append(str(md_file))
 
         ebook_root = paths.ebook_compiled_dir

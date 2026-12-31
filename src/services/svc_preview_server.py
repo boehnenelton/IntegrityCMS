@@ -34,23 +34,28 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
     """Static preview handler: no directory listings, loopback Host only (DNS-rebinding guard), nosniff."""
 
     def log_message(self, log_format: str, *log_arguments: object) -> None:
+        """Record log output for message."""
         return
 
     def list_directory(self, path: str) -> None:  # type: ignore[override]
+        """List directory."""
         self.send_error(404, "Directory listing disabled")
         return None
 
     def end_headers(self) -> None:
+        """Perform end headers on _QuietHandler."""
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def _host_is_trusted(self) -> bool:
+        """Perform host is trusted on _QuietHandler."""
         raw_host = (self.headers.get("Host") or "").strip().lower()
         hostname = raw_host.split("]", 1)[0] + "]" if raw_host.startswith("[") else raw_host.split(":", 1)[0]
         return hostname in _PREVIEW_ALLOWED_HOSTS
 
     def do_GET(self) -> None:
+        """Perform do GET on _QuietHandler."""
         if not self._host_is_trusted():
             self.send_error(400, "Untrusted Host header")
             return
@@ -69,6 +74,7 @@ class _ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 def _shutdown_preview_weak(mgr_ref: "weakref.ReferenceType[PreviewServerManager]") -> None:
+    """Perform shutdown preview weak."""
     mgr = mgr_ref()
     if mgr is not None:
         mgr.stop()
@@ -78,6 +84,7 @@ class PreviewServerManager:
     """Manages a lightweight background HTTP server for the active build directory."""
 
     def __init__(self, paths: CMSPaths, host: str = "127.0.0.1", port: int = 8000) -> None:
+        """Initialize PreviewServerManager."""
         self.paths = paths
         self.host = host
         self.port = port
@@ -88,19 +95,33 @@ class PreviewServerManager:
 
     @property
     def is_running(self) -> bool:
+        """Return the is running property value."""
         with self._lock:
             return self._server is not None and self._thread is not None and self._thread.is_alive()
 
     def start(self, port: Optional[int] = None) -> Dict[str, object]:
+        """Perform start on PreviewServerManager."""
         with self._lock:
             if self.is_running:
                 return self.status()
             try:
                 target_port = self.port if port is None else int(port)
             except (TypeError, ValueError):
-                return {"ok": False, "running": False, "error": f"Invalid preview port: {port!r}", "host": self.host, "port": self.port}
+                return {
+                    "ok": False,
+                    "running": False,
+                    "error": f"Invalid preview port: {port!r}",
+                    "host": self.host,
+                    "port": self.port
+                }
             if target_port < 0 or target_port > 65535:
-                return {"ok": False, "running": False, "error": f"Port out of range (0-65535): {target_port}", "host": self.host, "port": target_port}
+                return {
+                    "ok": False,
+                    "running": False,
+                    "error": f"Port out of range (0-65535): {target_port}",
+                    "host": self.host,
+                    "port": target_port
+                }
             self.paths.builds_dir.mkdir(parents=True, exist_ok=True)
             handler = functools.partial(_QuietHandler, directory=str(self.paths.builds_dir))
             try:
@@ -126,6 +147,7 @@ class PreviewServerManager:
             return server_status
 
     def stop(self) -> Dict[str, object]:
+        """Perform stop on PreviewServerManager."""
         with self._lock:
             if self._server is not None:
                 try:
@@ -153,7 +175,12 @@ class PreviewServerManager:
             if not self.is_running:
                 started = self.start()
                 if not started.get("ok", True):
-                    return {"ok": False, "launcher": "none", "url": "", "error": str(started.get("error", "Start failed"))}
+                    return {
+                        "ok": False,
+                        "launcher": "none",
+                        "url": "",
+                        "error": str(started.get("error", "Start failed"))
+                    }
             url = f"http://{self.host}:{self.port}/"
         am_bin = shutil.which("am")
         try:
@@ -187,6 +214,7 @@ class PreviewServerManager:
             }
 
     def status(self) -> Dict[str, object]:
+        """Perform status on PreviewServerManager."""
         with self._lock:
             running = self.is_running
             return {

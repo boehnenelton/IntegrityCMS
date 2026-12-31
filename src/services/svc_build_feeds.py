@@ -8,10 +8,10 @@ from __future__ import annotations
 import logging
 
 import json
-from typing import Any, Dict, List, Tuple, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.domain.dom_card_renderer import render_feed_card
-from src.infra.inf_time import effective_page_timestamp, pacific_sort_key
+from src.infra.inf_time import effective_page_timestamp, format_pacific_date, pacific_sort_key
 from src.domain.dom_security import escape_user_text, is_published_status, safe_int, sanitize_slug, sanitize_url
 from src.domain.dom_gallery import (
     GALLERY_GRID_PAGE_SIZE,
@@ -26,6 +26,7 @@ from src.domain.dom_gallery import (
 )
 from src.domain.dom_strategy_renderers import BuildContext, TAXONOMY_SKELETONS
 from src.domain.dom_token_engine import render_template
+from src.infra.inf_schema_fields import FIELDS
 
 CATEGORY_FEED_PAGE_SIZE = 12
 
@@ -42,31 +43,34 @@ def build_category_page_cards(
 ) -> List[str]:
     """Render sorted published feed cards belonging to a single category."""
     category_cards: List[str] = []
-    category_uuid_value = category_record["record_uuid"]
-    category_name_value = category_record.get("cat_name") or ""
+    category_uuid_value = category_record[FIELDS.RECORD_UUID]
+    category_name_value = category_record.get(FIELDS.CAT_NAME) or ""
     sorted_cat_pages = sorted(
         [
             page_item
             for page_item in page_records
-            if page_item.get("page_cat_uuid_fk") == category_uuid_value
-            and is_published_status(page_item.get("page_status"))
+            if page_item.get(FIELDS.PAGE_CAT_UUID_FK) == category_uuid_value
+            and is_published_status(page_item.get(FIELDS.PAGE_STATUS))
         ],
         key=lambda page_item: pacific_sort_key(effective_page_timestamp(page_item)),
         reverse=True,
     )
     for page_record in sorted_cat_pages:
-        prefix_dir = "page" if (page_record.get("page_type") or "blog").strip().lower() == "page" else "blog"
-        page_slug_value = sanitize_slug(page_record.get("page_slug"), fallback=sanitize_slug(page_record["record_uuid"]))
+        prefix_dir = "page" if (page_record.get(FIELDS.PAGE_TYPE) or "blog").strip().lower() == "page" else "blog"
+        page_slug_value = sanitize_slug(
+            page_record.get(FIELDS.PAGE_SLUG),
+            fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID])
+        )
         category_cards.append(
             render_feed_card(
-                title=page_record.get("page_title") or "",
+                title=page_record.get(FIELDS.PAGE_TITLE) or "",
                 href=f"{rel_prefix}{prefix_dir}/{category_slug_value}/{page_slug_value}/index.html",
                 category_label=category_name_value,
-                excerpt=page_record.get("page_excerpt") or "",
-                featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
+                excerpt=page_record.get(FIELDS.PAGE_EXCERPT) or "",
+                featured_asset_filename=build_ctx.asset_filename(page_record.get(FIELDS.PAGE_FEATURED_ASSET_FK)),
                 theme_name=active_theme,
                 rel_prefix=rel_prefix,
-                author_name=build_ctx.author_name(page_record.get("page_author_uuid_fk")),
+                author_name=build_ctx.author_name(build_ctx.effective_author_uuid(page_record)),
                 timestamp_iso=effective_page_timestamp(page_record),
             )
         )
@@ -99,27 +103,28 @@ def _render_doc_category_row(
     category_slug_value: str,
     specs_by_doc: Dict[str, Any],
 ) -> Tuple[str, str]:
-    doc_slug = sanitize_slug(doc_rec.get("doc_slug"), fallback=sanitize_slug(doc_rec["record_uuid"]))
+    """Render doc category row."""
+    doc_slug = sanitize_slug(doc_rec.get(FIELDS.DOC_SLUG), fallback=sanitize_slug(doc_rec[FIELDS.RECORD_UUID]))
     href = f"../../docs/{category_slug_value}/{doc_slug}/index.html"
-    spec = specs_by_doc.get(doc_rec["record_uuid"]) or {}
-    source_mode = (doc_rec.get("doc_source_mode") or "import").strip().lower()
-    fmt_label = (doc_rec.get("doc_format") or "markdown").upper()
+    spec = specs_by_doc.get(doc_rec[FIELDS.RECORD_UUID]) or {}
+    source_mode = (doc_rec.get(FIELDS.DOC_SOURCE_MODE) or "import").strip().lower()
+    fmt_label = (doc_rec.get(FIELDS.DOC_FORMAT) or "markdown").upper()
     if source_mode == "external":
         fmt_label = f"{fmt_label} · EXT"
     meta_parts = [
         part for part in (
-            f"v{spec['spec_version']}" if spec.get("spec_version") else "",
-            f"R{spec['spec_release_ver']}" if spec.get("spec_release_ver") else "",
-            str(spec["spec_author"]) if spec.get("spec_author") else "",
+            f"v{spec[FIELDS.SPEC_VERSION]}" if spec.get(FIELDS.SPEC_VERSION) else "",
+            f"R{spec[FIELDS.SPEC_RELEASE_VER]}" if spec.get(FIELDS.SPEC_RELEASE_VER) else "",
+            str(spec[FIELDS.SPEC_AUTHOR]) if spec.get(FIELDS.SPEC_AUTHOR) else "",
         ) if part
     ]
-    meta_badge = " / ".join(meta_parts) if meta_parts else (doc_rec.get("doc_status") or "published").upper()
-    title_esc = escape_user_text(doc_rec.get("doc_title") or "")
-    fmt_key = escape_user_text(str(doc_rec.get("doc_format") or "markdown").lower())
-    search_blob = escape_user_text(f"{doc_rec.get('doc_title') or ''} {fmt_label} {meta_badge}".lower())
+    meta_badge = " / ".join(meta_parts) if meta_parts else (doc_rec.get(FIELDS.DOC_STATUS) or "published").upper()
+    title_esc = escape_user_text(doc_rec.get(FIELDS.DOC_TITLE) or "")
+    fmt_key = escape_user_text(str(doc_rec.get(FIELDS.DOC_FORMAT) or "markdown").lower())
+    search_blob = escape_user_text(f"{doc_rec.get(FIELDS.DOC_TITLE) or ''} {fmt_label} {meta_badge}".lower())
     row_html = (
         f'<tr data-doc-format="{fmt_key}" data-doc-search="{search_blob}">'
-        f'<td>{safe_int(doc_rec.get("doc_toc_order"), 0)}</td>'
+        f'<td>{safe_int(doc_rec.get(FIELDS.DOC_TOC_ORDER), 0)}</td>'
         f'<td><a href="{href}">{title_esc}</a></td>'
         f'<td><span class="becss-pill">{escape_user_text(fmt_label)}</span></td>'
         f'<td><span class="becss-pill">{escape_user_text(meta_badge)}</span></td></tr>'
@@ -134,14 +139,15 @@ def render_doc_category_feed(
 ) -> Tuple[str, int]:
     """Render a documentation category TOC and table feed."""
     build_ctx: BuildContext = snapshot["build_ctx"]
-    cat_uuid = category_record["record_uuid"]
-    cat_name = category_record.get("cat_name") or ""
+    cat_uuid = category_record[FIELDS.RECORD_UUID]
+    cat_name = category_record.get(FIELDS.CAT_NAME) or ""
     matching_docs = sorted(
         [
             doc_row for doc_row in snapshot["documents"]
-            if doc_row.get("doc_cat_uuid_fk") == cat_uuid and (doc_row.get("doc_status") or "published") == "published"
+            if doc_row.get(FIELDS.DOC_CAT_UUID_FK) == cat_uuid
+                and (doc_row.get(FIELDS.DOC_STATUS) or "published") == "published"
         ],
-        key=lambda row: (safe_int(row.get("doc_toc_order"), 0), row.get("doc_title") or ""),
+        key=lambda row: (safe_int(row.get(FIELDS.DOC_TOC_ORDER), 0), row.get(FIELDS.DOC_TITLE) or ""),
     )
     specs_by_doc = snapshot["specs_by_doc"]
     toc_links: List[str] = []
@@ -150,7 +156,7 @@ def render_doc_category_feed(
         toc_link, row_html = _render_doc_category_row(doc_rec, category_slug_value, specs_by_doc)
         toc_links.append(toc_link)
         index_rows.append(row_html)
-    tokens = build_ctx.base_tokens("../../", category_record.get("cat_description") or "")
+    tokens = build_ctx.base_tokens("../../", category_record.get(FIELDS.CAT_DESCRIPTION) or "")
     tokens.update(
         {
             "FEED_TITLE": escape_user_text(cat_name),
@@ -175,18 +181,19 @@ def _build_editorial_sibling_pills(
     current_cat_uuid: str,
     rel_prefix: str,
 ) -> str:
+    """Build editorial sibling pills."""
     editorial_cats = [
         cat_item
         for cat_item in active_categories
-        if (cat_item.get("cat_archetype_id") or "editorial").strip().lower() == "editorial"
+        if (cat_item.get(FIELDS.CAT_ARCHETYPE_ID) or "editorial").strip().lower() == "editorial"
     ]
     sibling_pills = [f'<a class="becss-pill" href="{rel_prefix}blog/index.html">All</a>']
     for cat_item in editorial_cats:
-        item_slug = sanitize_slug(cat_item.get("cat_slug"), fallback=sanitize_slug(cat_item["record_uuid"]))
-        active_cls = " is-active" if cat_item["record_uuid"] == current_cat_uuid else ""
+        item_slug = sanitize_slug(cat_item.get(FIELDS.CAT_SLUG), fallback=sanitize_slug(cat_item[FIELDS.RECORD_UUID]))
+        active_cls = " is-active" if cat_item[FIELDS.RECORD_UUID] == current_cat_uuid else ""
         sibling_pills.append(
             f'<a class="becss-pill{active_cls}" href="{rel_prefix}category/{item_slug}/index.html">'
-            f'{escape_user_text(cat_item.get("cat_name") or "")}</a>'
+            f'{escape_user_text(cat_item.get(FIELDS.CAT_NAME) or "")}</a>'
         )
     return "".join(sibling_pills)
 
@@ -196,14 +203,18 @@ def _build_parent_category_crumb(
     build_ctx: BuildContext,
     rel_prefix: str,
 ) -> str:
-    parent_uuid = category_record.get("cat_parent_uuid_fk")
+    """Build parent category crumb."""
+    parent_uuid = category_record.get(FIELDS.CAT_PARENT_UUID_FK)
     parent_cat = build_ctx.categories_by_uuid.get(parent_uuid) if parent_uuid else None
-    if not parent_cat or not parent_cat.get("cat_active", True):
+    if not parent_cat or not parent_cat.get(FIELDS.CAT_ACTIVE, True):
         return ""
-    if (parent_cat.get("cat_archetype_id") or "editorial").strip().lower() != "editorial":
+    if (parent_cat.get(FIELDS.CAT_ARCHETYPE_ID) or "editorial").strip().lower() != "editorial":
         return ""
-    parent_slug = sanitize_slug(parent_cat.get("cat_slug"), fallback=sanitize_slug(parent_cat["record_uuid"]))
-    return f'<a href="{rel_prefix}category/{parent_slug}/index.html">{escape_user_text(parent_cat.get("cat_name") or "")}</a> / '
+    parent_slug = sanitize_slug(parent_cat.get(FIELDS.CAT_SLUG), fallback=sanitize_slug(parent_cat[FIELDS.RECORD_UUID]))
+    return (
+        f'<a href="{rel_prefix}category/{parent_slug}/index.html">'
+        f'{escape_user_text(parent_cat.get(FIELDS.CAT_NAME) or "")}</a> / '
+    )
 
 
 def render_paginated_category_pages(
@@ -234,7 +245,7 @@ def render_paginated_category_pages(
             )[start_offset:end_offset]
         )
         subcategory_pills = _build_editorial_sibling_pills(
-            active_categories, category_record["record_uuid"], rel_prefix
+            active_categories, category_record[FIELDS.RECORD_UUID], rel_prefix
         )
         pager_pills = build_pagination_pills(
             current_page_index, total_page_count, category_slug_value, rel_prefix
@@ -245,7 +256,7 @@ def render_paginated_category_pages(
             if sliced_cards
             else '<p class="becss-empty-state">No published pages in this category yet.</p>'
         )
-        page_tokens = build_ctx.base_tokens(rel_prefix, category_record.get("cat_description") or "")
+        page_tokens = build_ctx.base_tokens(rel_prefix, category_record.get(FIELDS.CAT_DESCRIPTION) or "")
         page_tokens.update(
             {
                 "BREADCRUMBS": (
@@ -280,20 +291,23 @@ def render_category_feeds(snapshot: Dict[str, Any]) -> Dict[str, str]:
         [
             category_item
             for category_item in snapshot["categories"]
-            if category_item.get("cat_active", True)
-            and archetypes.get((category_item.get("cat_archetype_id") or "editorial"), True)
+            if category_item.get(FIELDS.CAT_ACTIVE, True)
+            and archetypes.get((category_item.get(FIELDS.CAT_ARCHETYPE_ID) or "editorial"), True)
         ],
-        key=lambda category_item: (safe_int(category_item.get("cat_order"), 0), (category_item.get("cat_name") or "").lower()),
+        key=lambda category_item: (
+            safe_int(category_item.get(FIELDS.CAT_ORDER), 0),
+            (category_item.get(FIELDS.CAT_NAME) or "").lower()
+        ),
     )
     page_records = snapshot["pages"]
     emitted_outputs: Dict[str, str] = {}
 
     for category_record in active_categories:
         category_slug_value = sanitize_slug(
-            category_record.get("cat_slug"), fallback=sanitize_slug(category_record["record_uuid"])
+            category_record.get(FIELDS.CAT_SLUG), fallback=sanitize_slug(category_record[FIELDS.RECORD_UUID])
         )
-        category_name_value = category_record.get("cat_name") or ""
-        cat_arch = (category_record.get("cat_archetype_id") or "editorial").strip().lower()
+        category_name_value = category_record.get(FIELDS.CAT_NAME) or ""
+        cat_arch = (category_record.get(FIELDS.CAT_ARCHETYPE_ID) or "editorial").strip().lower()
         if cat_arch == "documentation":
             doc_html, _ = render_doc_category_feed(category_record, category_slug_value, snapshot)
             emitted_outputs[f"category/{category_slug_value}/index.html"] = doc_html
@@ -341,15 +355,60 @@ def render_author_links(links_json: str) -> str:
     return "".join(pills)
 
 
+def _render_author_bulletin_entry(
+    page_record: Dict[str, Any],
+    build_ctx: BuildContext,
+) -> str:
+    """Render one linked post row for an author profile bulletin feed."""
+    page_type = (page_record.get(FIELDS.PAGE_TYPE) or "blog").strip().lower()
+    prefix_dir = "page" if page_type == "page" else "blog"
+    cat_slug = build_ctx.category_slug(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+    cat_name = build_ctx.category_name(page_record.get(FIELDS.PAGE_CAT_UUID_FK))
+    post_slug = sanitize_slug(
+        page_record.get(FIELDS.PAGE_SLUG),
+        fallback=sanitize_slug(page_record[FIELDS.RECORD_UUID]),
+    )
+    href = f"../../{prefix_dir}/{cat_slug}/{post_slug}/index.html"
+    title_text = escape_user_text(page_record.get(FIELDS.PAGE_TITLE) or "Untitled Post")
+    excerpt_raw = str(page_record.get(FIELDS.PAGE_EXCERPT) or "").strip()
+    excerpt_html = (
+        f'<p class="becss-author-entry__excerpt">{escape_user_text(excerpt_raw)}</p>'
+        if excerpt_raw
+        else ""
+    )
+    ts_raw = effective_page_timestamp(page_record)
+    display_date = format_pacific_date(ts_raw)[0] if ts_raw else ""
+    date_attr = escape_user_text(display_date, quote=True)
+    date_html = (
+        f'<time class="becss-author-entry__date" datetime="{date_attr}">{date_attr}</time>'
+        if display_date
+        else ""
+    )
+    badge_label = "Page" if page_type == "page" else "Editorial"
+    return (
+        f'<article class="becss-author-entry" data-timestamp="{escape_user_text(str(ts_raw or ""), quote=True)}" '
+        f'data-title="{escape_user_text(str(page_record.get(FIELDS.PAGE_TITLE) or "").lower(), quote=True)}">'
+        '<div class="becss-author-entry__meta">'
+        f'{date_html}'
+        f'<span class="becss-pill">{escape_user_text(badge_label)}</span>'
+        f'<span class="becss-pill">{escape_user_text(cat_name)}</span>'
+        '</div>'
+        f'<h2 class="becss-author-entry__title"><a href="{escape_user_text(href, quote=True)}">{title_text}</a></h2>'
+        f'{excerpt_html}'
+        '</article>'
+    )
+
+
 def _render_single_author_profile(
     author: Dict[str, Any],
     published_pages: List[Dict[str, Any]],
     build_ctx: BuildContext,
-    active_theme: str,
-) -> tuple[str, str]:
-    author_name = author.get("author_display_name") or "Author"
-    author_slug = build_ctx.author_slug(author["record_uuid"])
-    avatar_fname = build_ctx.asset_filename(author.get("author_avatar_asset_fk"))
+) -> Tuple[str, str, int]:
+    """Render single author profile page with a bulletin-style linked post feed."""
+    author_uuid = author[FIELDS.RECORD_UUID]
+    author_name = author.get(FIELDS.AUTHOR_DISPLAY_NAME) or "Author"
+    author_slug = build_ctx.author_slug(author_uuid)
+    avatar_fname = build_ctx.asset_filename(author.get(FIELDS.AUTHOR_AVATAR_ASSET_FK))
     avatar_src = resolve_asset_public_src(avatar_fname, "../../") if avatar_fname else ""
     avatar_html = (
         f'<img class="becss-author-avatar" src="{escape_user_text(avatar_src, quote=True)}" '
@@ -360,69 +419,111 @@ def _render_single_author_profile(
     authored_pages = [
         page_record
         for page_record in published_pages
-        if page_record.get("page_author_uuid_fk") == author["record_uuid"]
+        if build_ctx.effective_author_uuid(page_record) == author_uuid
     ]
     authored_pages.sort(
         key=lambda row: pacific_sort_key(effective_page_timestamp(row)),
         reverse=True,
     )
-    author_cards = []
-    for page_record in authored_pages:
-        prefix_dir = "page" if (page_record.get("page_type") or "blog") == "page" else "blog"
-        author_cards.append(
-            render_feed_card(
-                title=page_record.get("page_title") or "",
-                href=f"../../{prefix_dir}/{build_ctx.category_slug(page_record.get('page_cat_uuid_fk'))}/{sanitize_slug(page_record.get('page_slug'), fallback=sanitize_slug(page_record['record_uuid']))}/index.html",
-                category_label=build_ctx.category_name(page_record.get("page_cat_uuid_fk")),
-                excerpt=page_record.get("page_excerpt") or "",
-                featured_asset_filename=build_ctx.asset_filename(page_record.get("page_featured_asset_fk")),
-                theme_name=active_theme,
-                rel_prefix="../../",
-                author_name=author_name,
-                timestamp_iso=effective_page_timestamp(page_record),
-            )
-        )
+    entry_rows = [_render_author_bulletin_entry(page_record, build_ctx) for page_record in authored_pages]
     cards_html = (
-        "\n".join(author_cards)
-        if author_cards
+        "\n".join(entry_rows)
+        if entry_rows
         else '<p class="becss-empty-state">No published posts by this author yet.</p>'
     )
-    tokens = build_ctx.base_tokens("../../", author.get("author_bio") or author_name)
+    tokens = build_ctx.base_tokens("../../", author.get(FIELDS.AUTHOR_BIO) or author_name)
     tokens.update(
         {
-            "BREADCRUMBS": f'<a href="../../index.html">Home</a> / <span>Author</span> / <span>{escape_user_text(author_name)}</span>',
+            "BREADCRUMBS": '<a href="../../index.html">Home</a> / '
+            '<a href="../index.html">Authors</a> / '
+            f'<span>{escape_user_text(author_name)}</span>',
             "AUTHOR_NAME": escape_user_text(author_name),
             "AUTHOR_AVATAR": avatar_html,
-            "AUTHOR_BIO": f'<p>{escape_user_text(author.get("author_bio") or "")}</p>',
-            "AUTHOR_LINKS": render_author_links(author.get("author_links_json") or "[]"),
+            "AUTHOR_BIO": f'<p>{escape_user_text(author.get(FIELDS.AUTHOR_BIO) or "")}</p>',
+            "AUTHOR_LINKS": render_author_links(author.get(FIELDS.AUTHOR_LINKS_JSON) or "[]"),
             "AUTHOR_CARDS": cards_html,
         }
     )
     rendered = render_template(build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True)
-    return f"author/{author_slug}/index.html", rendered
+    return f"author/{author_slug}/index.html", rendered, len(authored_pages)
+
+
+def _render_author_directory(
+    authors_with_counts: List[Tuple[Dict[str, Any], int]],
+    build_ctx: BuildContext,
+) -> str:
+    """Render static /author/index.html directory linking to each author profile feed."""
+    cards: List[str] = []
+    for author, post_count in authors_with_counts:
+        author_uuid = author[FIELDS.RECORD_UUID]
+        author_name = author.get(FIELDS.AUTHOR_DISPLAY_NAME) or "Author"
+        author_slug = build_ctx.author_slug(author_uuid)
+        avatar_fname = build_ctx.asset_filename(author.get(FIELDS.AUTHOR_AVATAR_ASSET_FK))
+        avatar_src = resolve_asset_public_src(avatar_fname, "../") if avatar_fname else ""
+        avatar_html = (
+            f'<img class="becss-author-avatar" src="{escape_user_text(avatar_src, quote=True)}" '
+            f'alt="{escape_user_text(author_name, quote=True)}">'
+            if avatar_src
+            else ""
+        )
+        bio_text = str(author.get(FIELDS.AUTHOR_BIO) or "").strip()
+        bio_snippet = bio_text[:180] + ("..." if len(bio_text) > 180 else "")
+        count_label = "1 linked post" if post_count == 1 else f"{post_count} linked posts"
+        cards.append(
+            '<article class="becss-author-entry">'
+            '<div class="becss-author-head">'
+            f'{avatar_html}'
+            '<div>'
+            f'<h2 class="becss-author-entry__title"><a href="{escape_user_text(author_slug, quote=True)}/'
+            f'index.html">{escape_user_text(author_name)}</a></h2>'
+            f'<span class="becss-pill">{escape_user_text(count_label)}</span>'
+            '</div></div>'
+            + (f'<p class="becss-author-entry__excerpt">{escape_user_text(bio_snippet)}</p>' if bio_snippet else "")
+            + '</article>'
+        )
+    directory_html = (
+        "\n".join(cards)
+        if cards
+        else '<p class="becss-empty-state">No author profiles created yet.</p>'
+    )
+    tokens = build_ctx.base_tokens("../", "Author profiles and linked post feeds.")
+    tokens.update(
+        {
+            "BREADCRUMBS": '<a href="../index.html">Home</a> / <span>Authors</span>',
+            "AUTHOR_NAME": "Authors",
+            "AUTHOR_AVATAR": "",
+            "AUTHOR_BIO": "<p>Browse author profiles and their linked bulletin-style post feeds.</p>",
+            "AUTHOR_LINKS": "",
+            "AUTHOR_CARDS": directory_html,
+        }
+    )
+    return render_template(build_ctx.load_template("scaffold_author_profile.html"), tokens, strict=True)
 
 
 def render_author_profiles(snapshot: Dict[str, Any]) -> Dict[str, str]:
-    """Render static author profile pages and their published authored post feeds (H-02 / M-02)."""
+    """Render static author profile pages, directory, and bulletin-style linked post feeds."""
     if not snapshot.get("archetypes", {}).get("editorial", True):
         return {}
     build_ctx: BuildContext = snapshot["build_ctx"]
-    active_theme = snapshot["active_theme"]
     published_pages = [
         page_record
         for page_record in snapshot["pages"]
-        if is_published_status(page_record.get("page_status"))
+        if is_published_status(page_record.get(FIELDS.PAGE_STATUS))
     ]
     outputs: Dict[str, str] = {}
+    authors_with_counts: List[Tuple[Dict[str, Any], int]] = []
     for author in snapshot["authors"]:
-        rel_path, rendered = _render_single_author_profile(author, published_pages, build_ctx, active_theme)
+        rel_path, rendered, post_count = _render_single_author_profile(author, published_pages, build_ctx)
         outputs[rel_path] = rendered
+        authors_with_counts.append((author, post_count))
+    if authors_with_counts:
+        outputs["author/index.html"] = _render_author_directory(authors_with_counts, build_ctx)
     return outputs
 
 def _select_gallery_hero(
     public_images: List[Dict[str, Any]],
     site_config: Dict[str, str],
-) -> tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
     """Pick top main hero image (latest or featured) and return (hero, remaining_grid_items)."""
     if not public_images:
         return None, []
@@ -430,45 +531,59 @@ def _select_gallery_hero(
     pinned_uuid = str(site_config.get("gallery_feed_featured_uuid") or "").strip()
     hero_item = None
     if pinned_uuid:
-        hero_item = next((img for img in public_images if img.get("record_uuid") == pinned_uuid), None)
+        hero_item = next((img for img in public_images if img.get(FIELDS.RECORD_UUID) == pinned_uuid), None)
     if hero_item is None and hero_mode == "featured":
         hero_item = next((img for img in public_images if (img.get("gallery_meta") or {}).get("is_featured")), None)
     if hero_item is None:
         hero_item = public_images[0]
-    remaining = [img for img in public_images if img.get("record_uuid") != hero_item.get("record_uuid")]
+    remaining = [img for img in public_images if img.get(FIELDS.RECORD_UUID) != hero_item.get(FIELDS.RECORD_UUID)]
     return hero_item, remaining
 
 
 def _gallery_asset_title(asset: Dict[str, Any]) -> str:
-    return str(asset.get("asset_caption") or asset.get("asset_original_name") or "Image")
+    """Perform gallery asset title."""
+    return str(asset.get(FIELDS.ASSET_CAPTION) or asset.get(FIELDS.ASSET_ORIGINAL_NAME) or "Image")
 
 
 def _gallery_source_label(asset: Dict[str, Any]) -> str:
+    """Perform gallery source label."""
     meta = asset.get("gallery_meta") or {}
     mode = normalize_gallery_source_mode(meta.get("source_mode"))
     return GALLERY_SOURCE_LABELS.get(mode, "Image")
 
 
 def _render_single_gallery_image_page(build_ctx: BuildContext, page_tpl: str, img: Dict[str, Any]) -> Tuple[str, str]:
+    """Render single gallery image page."""
     slug = image_slug_for_asset(img, img.get("gallery_meta"))
     meta = img.get("gallery_meta") or {}
-    src_url = resolve_asset_public_src(str(img.get("asset_filename") or ""), "../../")
+    src_url = resolve_asset_public_src(str(img.get(FIELDS.ASSET_FILENAME) or ""), "../../")
     title = _gallery_asset_title(img)
     badge = escape_user_text(_gallery_source_label(img))
-    tags_html = "".join(f'<span class="becss-tag-pill">{escape_user_text(tag)}</span>' for tag in (meta.get("tags") or []))
+    tags_html = (
+        "".join(f'<span class="becss-tag-pill">{escape_user_text(tag)}</span>' for tag in (meta.get("tags")
+        or []))
+    )
     viewer_url = str(meta.get("imgbb_url_viewer") or "")
     viewer_link = (
-        f' <a class="becss-tag-pill" href="{escape_user_text(viewer_url, quote=True)}" target="_blank" rel="noopener">ImgBB Viewer</a>'
+        f' <a class="becss-tag-pill" href="{escape_user_text(viewer_url, quote=True)}" '
+        'target="_blank" rel="noopener">ImgBB Viewer</a>'
         if viewer_url
         else ""
     )
     tokens = build_ctx.base_tokens("../../", title)
     tokens.update(
         {
-            "BREADCRUMBS": f'<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>{escape_user_text(title)}</span>',
+            "BREADCRUMBS": '<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>'
+            f'{escape_user_text(title)}</span>',
             "PAGE_TITLE": escape_user_text(title),
-            "GALLERY_META_BAR": f'<div class="becss-video-meta-bar"><span class="becss-video-source-badge">{badge}</span>{viewer_link}<div class="becss-video-tags">{tags_html}</div></div>',
-            "GALLERY_STAGE_HTML": f'<img src="{escape_user_text(src_url, quote=True)}" alt="{escape_user_text(title)}">',
+            "GALLERY_META_BAR": (
+                f'<div class="becss-video-meta-bar"><span class="becss-video-source-badge">{badge}</span>'
+                f'{viewer_link}<div class="becss-video-tags">{tags_html}</div></div>'
+            ),
+            "GALLERY_STAGE_HTML": (
+                f'<img src="{escape_user_text(src_url, quote=True)}" '
+                f'alt="{escape_user_text(title)}">'
+            ),
             "RELATED_ITEMS_HTML": "",
         }
     )
@@ -481,16 +596,17 @@ def _render_single_gallery_album_page(
     album: Dict[str, Any],
     active_theme: str,
 ) -> Tuple[str, str]:
-    raw_slug = str(album.get("playlist_slug") or album.get("playlist_title") or album["record_uuid"])
+    """Render single gallery album page."""
+    raw_slug = str(album.get(FIELDS.PLAYLIST_SLUG) or album.get(FIELDS.PLAYLIST_TITLE) or album[FIELDS.RECORD_UUID])
     album_slug = sanitize_slug(raw_slug)
-    album_title = str(album.get("playlist_title") or "Album")
-    album_desc = escape_user_text(str(album.get("playlist_desc") or ""))
+    album_title = str(album.get(FIELDS.PLAYLIST_TITLE) or "Album")
+    album_desc = escape_user_text(str(album.get(FIELDS.PLAYLIST_DESC) or ""))
     album_cards = [
         render_feed_card(
             title=_gallery_asset_title(item),
             href=f"../../{image_slug_for_asset(item, item.get('gallery_meta'))}/index.html",
             category_label=_gallery_source_label(item),
-            featured_asset_filename=item.get("asset_filename"),
+            featured_asset_filename=item.get(FIELDS.ASSET_FILENAME),
             theme_name=active_theme,
             rel_prefix="../../../",
         )
@@ -499,7 +615,8 @@ def _render_single_gallery_album_page(
     tokens = build_ctx.base_tokens("../../../", album_title)
     tokens.update(
         {
-            "BREADCRUMBS": f'<a href="../../../index.html">Home</a> / <a href="../../index.html">Gallery</a> / <span>{escape_user_text(album_title)}</span>',
+            "BREADCRUMBS": '<a href="../../../index.html">Home</a> / <a href="../../index.html">Gallery</a> / <span>'
+            f'{escape_user_text(album_title)}</span>',
             "PAGE_TITLE": escape_user_text(album_title),
             "GALLERY_META_BAR": f'<p class="muted">{album_desc}</p>' if album_desc else "",
             "GALLERY_STAGE_HTML": "",
@@ -543,20 +660,21 @@ def _render_gallery_feed_pages(
         rel_prefix = "../" if page_num == 1 else "../../../"
         album_prefix = "" if page_num == 1 else "../../"
         album_pills = "".join(
-            f'<a class="becss-pill" href="{album_prefix}albums/{sanitize_slug(str(alb.get("playlist_slug") or alb["record_uuid"]))}/index.html">'
-            f'{escape_user_text(str(alb.get("playlist_title") or "Album"))} ({len(alb.get("items") or [])})</a>'
+            f'<a class="becss-pill" href="{album_prefix}albums/'
+            f'{sanitize_slug(str(alb.get(FIELDS.PLAYLIST_SLUG) or alb[FIELDS.RECORD_UUID]))}/index.html">'
+            f'{escape_user_text(str(alb.get(FIELDS.PLAYLIST_TITLE) or "Album"))} ({len(alb.get("items") or [])})</a>'
             for alb in public_albums
         )
         start = (page_num - 1) * GALLERY_GRID_PAGE_SIZE
         slice_items = grid_items[start : start + GALLERY_GRID_PAGE_SIZE]
         img_cards = [
             render_feed_card(
-                title=asset.get("asset_caption") or asset.get("asset_original_name") or "Image",
+                title=asset.get(FIELDS.ASSET_CAPTION) or asset.get(FIELDS.ASSET_ORIGINAL_NAME) or "Image",
                 href=f"{album_prefix}{image_slug_for_asset(asset, asset.get('gallery_meta'))}/index.html",
                 category_label=GALLERY_SOURCE_LABELS.get(
                     normalize_gallery_source_mode((asset.get("gallery_meta") or {}).get("source_mode")), "Image"
                 ),
-                featured_asset_filename=asset.get("asset_filename"),
+                featured_asset_filename=asset.get(FIELDS.ASSET_FILENAME),
                 theme_name=active_theme,
                 rel_prefix=rel_prefix,
             )
@@ -578,8 +696,11 @@ def _render_gallery_feed_pages(
 
     lb_items = []
     for asset in public_images:
-        lb_src = resolve_asset_public_src(str(asset.get("asset_filename") or ""), "../../")
-        cap_text = escape_user_text(str(asset.get("asset_caption") or asset.get("asset_original_name") or "Image"))
+        lb_src = resolve_asset_public_src(str(asset.get(FIELDS.ASSET_FILENAME) or ""), "../../")
+        cap_text = (
+            escape_user_text(str(asset.get(FIELDS.ASSET_CAPTION)
+            or asset.get(FIELDS.ASSET_ORIGINAL_NAME) or "Image"))
+        )
         lb_items.append(
             f'<figure class="becss-card"><img src="{escape_user_text(lb_src, quote=True)}" '
             f'alt="{cap_text}"><figcaption class="becss-card__body">{cap_text}</figcaption></figure>'
@@ -587,7 +708,10 @@ def _render_gallery_feed_pages(
     lb_tokens = build_ctx.base_tokens("../../", "Image Lightbox")
     lb_tokens.update(
         {
-            "BREADCRUMBS": '<a href="../../index.html">Home</a> / <a href="../index.html">Gallery</a> / <span>Lightbox</span>',
+            "BREADCRUMBS": (
+                '<a href="../../index.html">Home</a> / '
+                '<a href="../index.html">Gallery</a> / <span>Lightbox</span>'
+            ),
             "GALLERY_TITLE": "Lightbox",
             "LIGHTBOX_ITEMS": "\n".join(lb_items),
         }
@@ -599,6 +723,7 @@ def _render_gallery_feed_pages(
 
 
 def _item_visibility(record: Dict[str, Any], meta_key: str) -> str:
+    """Perform item visibility."""
     meta = record.get(meta_key) or {}
     return normalize_gallery_visibility(meta.get("visibility"))
 
@@ -609,13 +734,14 @@ def _render_media_archive_page(
     active_theme: str,
     show_gallery_link: bool,
 ) -> str:
+    """Render media archive page."""
     href_target = "../gallery/lightbox/index.html" if show_gallery_link else "#"
     media_cards = [
         render_feed_card(
             title=_gallery_asset_title(asset),
             href=href_target,
-            category_label=asset.get("asset_aspect_ratio") or "Image",
-            featured_asset_filename=asset.get("asset_filename"),
+            category_label=asset.get(FIELDS.ASSET_ASPECT_RATIO) or "Image",
+            featured_asset_filename=asset.get(FIELDS.ASSET_FILENAME),
             theme_name=active_theme,
             rel_prefix="../",
         )
@@ -644,7 +770,10 @@ def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
     all_gallery_images = snapshot.get("gallery_images") or []
     visible_images = [img for img in all_gallery_images if _item_visibility(img, "gallery_meta") != "private"]
     public_images = [img for img in visible_images if _item_visibility(img, "gallery_meta") == "public"]
-    public_albums = [alb for alb in (snapshot.get("image_albums") or []) if _item_visibility(alb, "album_meta") == "public"]
+    public_albums = (
+        [alb for alb in (snapshot.get("image_albums") or [])
+        if _item_visibility(alb, "album_meta") == "public"]
+    )
 
     outputs: Dict[str, str] = {}
     show_public_gallery = gallery_enabled and feed_public
@@ -652,5 +781,10 @@ def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
         outputs.update(_render_gallery_feed_pages(build_ctx, public_images, public_albums, site_config, active_theme))
         outputs.update(_render_gallery_detail_pages(build_ctx, visible_images, public_albums, active_theme))
 
-    outputs["media/index.html"] = _render_media_archive_page(build_ctx, public_images, active_theme, show_public_gallery)
+    outputs["media/index.html"] = _render_media_archive_page(
+        build_ctx,
+        public_images,
+        active_theme,
+        show_public_gallery
+    )
     return outputs

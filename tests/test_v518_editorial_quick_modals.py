@@ -54,8 +54,9 @@ class TestV518EditorialQuickModals(unittest.TestCase):
         editorial_html = editorial_resp.get_data(as_text=True)
 
         # Sidebar must contain direct links to Editorial Categories & Editorial Authors
-        self.assertIn('href="/editorial/categories">Editorial Categories</a>', editorial_html)
-        self.assertIn('href="/editorial/authors">Editorial Authors</a>', editorial_html)
+        # V535: Authors is 1 main sidebar section; Categories is an Editorial sub-tab
+        self.assertIn('href="/authors">Authors</a>', editorial_html)
+        self.assertIn('href="/editorial/categories">Categories</a>', editorial_html)
 
         # Sidebar flex children must NOT be wrapped in an unstyled <div> that blocks scrolling
         self.assertRegex(
@@ -65,7 +66,7 @@ class TestV518EditorialQuickModals(unittest.TestCase):
 
         # /editorial main workspace must NOT have redundant Categories or Authors top buttons/links
         main_part = editorial_html.split("<main", 1)[1]
-        self.assertNotIn('href="/editorial/categories"', main_part)
+        self.assertIn('href="/editorial/categories"', main_part)
         self.assertNotIn('href="/editorial/authors"', main_part)
         self.assertNotIn('data-icms-quick-modal="category"', main_part)
         self.assertNotIn('data-icms-quick-modal="author"', main_part)
@@ -76,7 +77,7 @@ class TestV518EditorialQuickModals(unittest.TestCase):
         self.assertEqual(new_resp.status_code, 200)
         new_html = new_resp.get_data(as_text=True)
         new_main = new_html.split("<main", 1)[1]
-        self.assertNotIn('href="/editorial/categories"', new_main)
+        self.assertIn('href="/editorial/categories"', new_main)
         self.assertNotIn('href="/editorial/authors"', new_main)
         self.assertIn('data-icms-quick-modal="category" data-target-select="page_cat_uuid_fk"', new_main)
         self.assertIn('data-icms-quick-modal="author" data-target-select="page_author_uuid_fk"', new_main)

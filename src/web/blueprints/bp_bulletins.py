@@ -19,6 +19,7 @@ from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scrol
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
 from src.web.ui_components import paginate_items, redirect_with_flash, render_pagination_bar, render_select_options
+from src.infra.inf_schema_fields import FIELDS
 
 bp_bulletins = Blueprint("bp_bulletins", __name__)
 
@@ -30,11 +31,12 @@ def _ensure_unique_bulletin_slug(
     raw_slug: str,
     exclude_uuid: Optional[str] = None,
 ) -> str:
+    """Ensure unique bulletin slug."""
     base_slug = sanitize_slug(raw_slug, fallback="bulletin")
     taken = {
-        (row.get("bulletin_slug") or "").strip().lower()
+        (row.get(FIELDS.BULLETIN_SLUG) or "").strip().lower()
         for row in crud_service.list_records("BulletinRecord")
-        if row["record_uuid"] != exclude_uuid
+        if row[FIELDS.RECORD_UUID] != exclude_uuid
     }
     if base_slug.lower() not in taken:
         return base_slug
@@ -45,6 +47,7 @@ def _ensure_unique_bulletin_slug(
 
 
 def _validate_bulletin_project(crud_service: EntityCRUDService, raw_project_uuid: str) -> Optional[str]:
+    """Validate bulletin project."""
     cleaned_proj = (raw_project_uuid or "").strip()
     if not cleaned_proj:
         return None
@@ -59,31 +62,38 @@ def _render_bulletin_form(
     record: Optional[Dict[str, Any]] = None,
     projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
+    """Render bulletin form."""
     current = record or {}
-    title_val = html.escape(current.get("bulletin_title") or "", quote=True)
-    slug_val = html.escape(current.get("bulletin_slug") or "", quote=True)
-    body_val = html.escape(current.get("bulletin_body") or "")
-    status_val = (current.get("bulletin_status") or "published").strip().lower()
+    title_val = html.escape(current.get(FIELDS.BULLETIN_TITLE) or "", quote=True)
+    slug_val = html.escape(current.get(FIELDS.BULLETIN_SLUG) or "", quote=True)
+    body_val = html.escape(current.get(FIELDS.BULLETIN_BODY) or "")
+    status_val = (current.get(FIELDS.BULLETIN_STATUS) or "published").strip().lower()
     status_opts = render_select_options(
         [(opt, opt.title()) for opt in BULLETIN_STATUS_OPTIONS],
         status_val,
     )
     sorted_projects = sorted(
         projects or [],
-        key=lambda item: (item.get("project_title") or item.get("project_slug") or "").lower(),
+        key=lambda item: (item.get(FIELDS.PROJECT_TITLE) or item.get(FIELDS.PROJECT_SLUG) or "").lower(),
     )
     proj_opts = render_select_options(
-        [(proj["record_uuid"], proj.get("project_title") or proj["record_uuid"]) for proj in sorted_projects],
-        str(current.get("bulletin_project_uuid_fk") or ""),
+        [(
+            proj[FIELDS.RECORD_UUID],
+            proj.get(FIELDS.PROJECT_TITLE) or proj[FIELDS.RECORD_UUID]
+        ) for proj in sorted_projects],
+        str(current.get(FIELDS.BULLETIN_PROJECT_UUID_FK) or ""),
     )
     return (
         f'<form method="post" action="{html.escape(action_url, quote=True)}">'
         + csrf_input()
         + '<div class="row">'
-        f'<div class="icms-col"><label>Bulletin Title</label><input type="text" name="bulletin_title" maxlength="120" value="{title_val}" required></div>'
+        '<div class="icms-col"><label>Bulletin Title</label><input type="text" name="bulletin_title" '
+        f'maxlength="120" value="{title_val}" required></div>'
         f'<div class="icms-col--sm"><label>Status</label><select name="bulletin_status">{status_opts}</select></div>'
-        f'<div class="icms-col--sm"><label>Slug (optional)</label><input type="text" name="bulletin_slug" value="{slug_val}" placeholder="auto-from-title"></div>'
-        f'<div class="icms-col--sm"><label>Linked Project (optional)</label><select name="bulletin_project_uuid_fk"><option value="">None</option>{proj_opts}</select></div>'
+        '<div class="icms-col--sm"><label>Slug (optional)</label><input type="text" name="bulletin_slug" '
+        f'value="{slug_val}" placeholder="auto-from-title"></div>'
+        '<div class="icms-col--sm"><label>Linked Project (optional)</label><select name="bulletin_project_uuid_fk">'
+        f'<option value="">None</option>{proj_opts}</select></div>'
         "</div>"
         '<div class="icms-mt-12">'
         f'<label>Bulletin Text (max {BULLETIN_MAX_LEN} characters)</label>'
@@ -97,11 +107,14 @@ def _render_bulletin_form(
 
 @bp_bulletins.route("/bulletins")
 def bulletins_index() -> Any:
+    """Handle GET /bulletins (bulletins index)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     records = crud.list_records("BulletinRecord")
     records.sort(
-        key=lambda item: format_pacific_date(item.get("bulletin_updated_at") or item.get("bulletin_created_at"))[1],
+        key=lambda item: format_pacific_date(
+            item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT)
+        )[1],
         reverse=True,
     )
     create_card = (
@@ -118,11 +131,14 @@ def bulletins_index() -> Any:
     )
     table_rows: List[str] = []
     for item in page_records:
-        rec_uuid = html.escape(item["record_uuid"], quote=True)
-        title = html.escape(item.get("bulletin_title") or "")
-        body = html.escape(item.get("bulletin_body") or "")
-        status = html.escape(item.get("bulletin_status") or "published")
-        date_iso = format_pacific_date(item.get("bulletin_updated_at") or item.get("bulletin_created_at") or "")[0]
+        rec_uuid = html.escape(item[FIELDS.RECORD_UUID], quote=True)
+        title = html.escape(item.get(FIELDS.BULLETIN_TITLE) or "")
+        body = html.escape(item.get(FIELDS.BULLETIN_BODY) or "")
+        status = html.escape(item.get(FIELDS.BULLETIN_STATUS) or "published")
+        date_iso = (
+            format_pacific_date(item.get(FIELDS.BULLETIN_UPDATED_AT)
+            or item.get(FIELDS.BULLETIN_CREATED_AT) or "")[0]
+        )
         table_rows.append(
             "<tr>"
             f"<td><strong>{title}</strong><br><span class=\"muted\">{body}</span></td>"
@@ -130,7 +146,8 @@ def bulletins_index() -> Any:
             f"<td>{html.escape(date_iso)}</td>"
             '<td class="row-actions">'
             f'<a class="btn" href="/bulletins/edit/{html.escape(str(rec_uuid), quote=True)}">Edit</a>'
-            f'<form method="post" action="/bulletins/delete/{html.escape(str(rec_uuid), quote=True)}" class="icms-inline">'
+            f'<form method="post" action="/bulletins/delete/{html.escape(str(rec_uuid), quote=True)}" '
+            'class="icms-inline">'
             + csrf_input()
             + '<button class="btn btn-danger" type="submit">Delete</button></form>'
             "</td></tr>"
@@ -157,20 +174,21 @@ def bulletins_index() -> Any:
 
 @bp_bulletins.route("/bulletins/new", methods=["POST"])
 def bulletins_new() -> Any:
+    """Handle POST /bulletins/new (bulletins new)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
-    title = (request.form.get("bulletin_title") or "").strip()[:120]
-    body = normalize_bulletin_body(request.form.get("bulletin_body") or "")
-    status = (request.form.get("bulletin_status") or "published").strip().lower()
+    title = (request.form.get(FIELDS.BULLETIN_TITLE) or "").strip()[:120]
+    body = normalize_bulletin_body(request.form.get(FIELDS.BULLETIN_BODY) or "")
+    status = (request.form.get(FIELDS.BULLETIN_STATUS) or "published").strip().lower()
     if status not in BULLETIN_STATUS_OPTIONS:
         return redirect_with_flash("/bulletins", f"Invalid bulletin status: {status!r}.", level="err")
     if not title or not body:
         return redirect_with_flash("/bulletins", "Bulletin title and text are required.", level="err")
     try:
-        proj_uuid = _validate_bulletin_project(crud, request.form.get("bulletin_project_uuid_fk", ""))
+        proj_uuid = _validate_bulletin_project(crud, request.form.get(FIELDS.BULLETIN_PROJECT_UUID_FK, ""))
     except ValueError as exc:
         return redirect_with_flash("/bulletins", str(exc), level="err")
-    slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title)
+    slug = _ensure_unique_bulletin_slug(crud, request.form.get(FIELDS.BULLETIN_SLUG) or title)
     crud.create_record(
         "BulletinRecord",
         {
@@ -186,6 +204,7 @@ def bulletins_new() -> Any:
 
 @bp_bulletins.route("/bulletins/edit/<record_uuid>", methods=["GET", "POST"])
 def bulletins_edit(record_uuid: str) -> Any:
+    """Handle GET/POST /bulletins/edit/<record_uuid> (bulletins edit)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     record = crud.get_record("BulletinRecord", record_uuid)
@@ -193,18 +212,26 @@ def bulletins_edit(record_uuid: str) -> Any:
         return redirect_with_flash("/bulletins", "Bulletin not found.", level="err")
 
     if request.method == "POST":
-        title = (request.form.get("bulletin_title") or "").strip()[:120]
-        body = normalize_bulletin_body(request.form.get("bulletin_body") or "")
-        status = (request.form.get("bulletin_status") or "published").strip().lower()
+        title = (request.form.get(FIELDS.BULLETIN_TITLE) or "").strip()[:120]
+        body = normalize_bulletin_body(request.form.get(FIELDS.BULLETIN_BODY) or "")
+        status = (request.form.get(FIELDS.BULLETIN_STATUS) or "published").strip().lower()
         if status not in BULLETIN_STATUS_OPTIONS:
-            return redirect_with_flash(f"/bulletins/edit/{record_uuid}", f"Invalid bulletin status: {status!r}.", level="err")
+            return redirect_with_flash(
+                f"/bulletins/edit/{record_uuid}",
+                f"Invalid bulletin status: {status!r}.",
+                level="err"
+            )
         if not title or not body:
             return redirect_with_flash(f"/bulletins/edit/{record_uuid}", "Title and text are required.", level="err")
         try:
-            proj_uuid = _validate_bulletin_project(crud, request.form.get("bulletin_project_uuid_fk", ""))
+            proj_uuid = _validate_bulletin_project(crud, request.form.get(FIELDS.BULLETIN_PROJECT_UUID_FK, ""))
         except ValueError as exc:
             return redirect_with_flash(f"/bulletins/edit/{record_uuid}", str(exc), level="err")
-        slug = _ensure_unique_bulletin_slug(crud, request.form.get("bulletin_slug") or title, exclude_uuid=record_uuid)
+        slug = _ensure_unique_bulletin_slug(
+            crud,
+            request.form.get(FIELDS.BULLETIN_SLUG) or title,
+            exclude_uuid=record_uuid
+        )
         crud.update_record(
             "BulletinRecord",
             record_uuid,
@@ -220,7 +247,12 @@ def bulletins_edit(record_uuid: str) -> Any:
 
     body_html = (
         '<div class="card"><h2>Edit Bulletin</h2>'
-        + _render_bulletin_form(f"/bulletins/edit/{record_uuid}", "Save Bulletin", record=record, projects=crud.list_records("ProjectShowcase"))
+        + _render_bulletin_form(
+            f"/bulletins/edit/{record_uuid}",
+            "Save Bulletin",
+            record=record,
+            projects=crud.list_records("ProjectShowcase")
+        )
         + '<p class="icms-mt-12"><a class="btn" href="/bulletins">&larr; Back to Bulletins</a></p>'
         + "</div>"
     )
@@ -236,6 +268,7 @@ def bulletins_edit(record_uuid: str) -> Any:
 
 @bp_bulletins.route("/bulletins/delete/<record_uuid>", methods=["POST"])
 def bulletins_delete(record_uuid: str) -> Any:
+    """Handle POST /bulletins/delete/<record_uuid> (bulletins delete)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     crud.delete_record("BulletinRecord", record_uuid)

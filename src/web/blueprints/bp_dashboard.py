@@ -15,6 +15,7 @@ from src.web.ui_components import redirect_with_flash
 from src.infra.inf_web_shell import csrf_input, render_admin_shell, render_scroll_table
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_lifecycle import get_dashboard_summary
+from src.infra.inf_schema_fields import FIELDS
 
 bp_dashboard = Blueprint("bp_dashboard", __name__)
 
@@ -27,19 +28,23 @@ _ENTITY_META = {
     "StandaloneApp": ("Web Apps", "/apps-admin"),
     "MediaAsset": ("Media Assets", "/media"),
     "Category": ("Categories", "/editorial/categories"),
-    "AuthorProfile": ("Authors", "/editorial/authors"),
+    "AuthorProfile": ("Authors", "/authors"),
 }
 
 
 @bp_dashboard.route("/")
 def dashboard_index() -> Any:
+    """Handle GET / (dashboard index)."""
     paths = current_app.config["CMS_PATHS"]
     summary = get_dashboard_summary(paths)
     counts = summary["counts"]
     site_title = html.escape(str(summary.get("site_title", "IntegrityCMS")))
     theme_label = html.escape(str(summary.get("active_theme", "dark")).title())
     integrity_ok = bool(summary.get("integrity_ok", True))
-    integrity_label = "105 INTEGRITY: OK" if integrity_ok else f"105 INTEGRITY: {summary.get('integrity_error_count', 1)} ERR"
+    integrity_label = (
+        "105 INTEGRITY: OK"
+        if integrity_ok else f"105 INTEGRITY: {summary.get('integrity_error_count', 1)} ERR"
+    )
 
     tiles = []
     for entity_key, count_val in counts.items():
@@ -72,15 +77,17 @@ def dashboard_index() -> Any:
 
 
 def _handle_delete_post(crud: EntityCRUDService, entity_name: str) -> bool:
+    """Handle delete post."""
     if request.form.get("action") != "delete":
         return False
-    rec_id = request.form.get("record_uuid", "").strip()
+    rec_id = request.form.get(FIELDS.RECORD_UUID, "").strip()
     if rec_id:
         crud.delete_record(entity_name, rec_id)
     return True
 
 
 def _render_delete_action_cell(record_uuid: str) -> str:
+    """Render delete action cell."""
     return (
         f"<td><div class='row-actions'><form method='post' class='icms-inline-form'>{csrf_input()}"
         f"<input type='hidden' name='action' value='delete'>"
@@ -89,6 +96,7 @@ def _render_delete_action_cell(record_uuid: str) -> str:
     )
 
 def _render_chrome_subnav(active_path: str) -> str:
+    """Render chrome subnav."""
     tabs = (
         ("/nav", "Navigation Links"),
         ("/social", "Social Links"),
@@ -105,22 +113,23 @@ def _render_chrome_subnav(active_path: str) -> str:
 
 @bp_dashboard.route("/nav", methods=["GET", "POST"])
 def nav_manager() -> Any:
+    """Handle GET/POST /nav (nav manager)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
         if not _handle_delete_post(crud, "NavLink"):
-            clean_url = sanitize_url(request.form.get("nav_target_url", ""), allow_relative=True, default="")
+            clean_url = sanitize_url(request.form.get(FIELDS.NAV_TARGET_URL, ""), allow_relative=True, default="")
             if not clean_url:
                 return redirect_with_flash("/nav", "Navigation URL must be http(s):// or a safe relative path.", "err")
-            clean_zone = request.form.get("nav_zone", "header").strip().lower()
+            clean_zone = request.form.get(FIELDS.NAV_ZONE, "header").strip().lower()
             if clean_zone not in ("header", "footer"):
                 clean_zone = "header"
             crud.create_record(
                 "NavLink",
                 {
-                    "nav_display_label": request.form.get("nav_display_label", "").strip(),
+                    "nav_display_label": request.form.get(FIELDS.NAV_DISPLAY_LABEL, "").strip(),
                     "nav_target_url": clean_url,
-                    "nav_order": safe_int(request.form.get("nav_order"), 0),
+                    "nav_order": safe_int(request.form.get(FIELDS.NAV_ORDER), 0),
                     "nav_zone": clean_zone,
                 },
             )
@@ -128,11 +137,11 @@ def nav_manager() -> Any:
 
     rows = crud.list_records("NavLink")
     rows_html = "".join(
-        f"<tr>{_render_delete_action_cell(nav_row['record_uuid'])}"
-        f"<td>{html.escape(nav_row.get('nav_display_label') or '')}</td>"
-        f"<td>{html.escape(nav_row.get('nav_target_url') or '')}</td>"
-        f"<td>{nav_row.get('nav_order', 0)}</td>"
-        f"<td>{html.escape(nav_row.get('nav_zone') or 'header')}</td></tr>"
+        f"<tr>{_render_delete_action_cell(nav_row[FIELDS.RECORD_UUID])}"
+        f"<td>{html.escape(nav_row.get(FIELDS.NAV_DISPLAY_LABEL) or '')}</td>"
+        f"<td>{html.escape(nav_row.get(FIELDS.NAV_TARGET_URL) or '')}</td>"
+        f"<td>{nav_row.get(FIELDS.NAV_ORDER, 0)}</td>"
+        f"<td>{html.escape(nav_row.get(FIELDS.NAV_ZONE) or 'header')}</td></tr>"
         for nav_row in rows
     )
     body = (
@@ -142,36 +151,49 @@ def nav_manager() -> Any:
         '<label>Label</label><input type="text" name="nav_display_label" required>'
         '<label>Target URL</label><input type="text" name="nav_target_url" required>'
         '<label>Order</label><input type="number" name="nav_order" value="0">'
-        '<label>Zone</label><select name="nav_zone"><option value="header">header</option><option value="footer">footer</option></select>'
-        '<button class="btn btn-primary" type="submit">Add Nav Link</button></form></div>'
-        f'<div class="card"><h2>Navigation Links</h2>{render_scroll_table(["Actions", "Label", "URL", "Order", "Zone"], rows_html, empty_message="No navigation links.")}</div>'
+        '<label>Zone</label><select name="nav_zone"><option value="header">header</option><option value="footer">'
+        'footer</option></select>'
+        '<button class="btn btn-red" type="submit">Add Nav Link</button></form></div>'
+        + '<div class="card"><h2>Navigation Links</h2>'
+        + render_scroll_table(
+            ["Actions", "Label", "URL", "Order", "Zone"], rows_html, empty_message="No navigation links."
+        )
+        + "</div>"
     )
-    return render_admin_shell("Navigation", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Navigation", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
+    return render_admin_shell(
+        "Navigation",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Navigation",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info")
+    )
 
 
 @bp_dashboard.route("/social", methods=["GET", "POST"])
 def social_manager() -> Any:
+    """Handle GET/POST /social (social manager)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
         if not _handle_delete_post(crud, "SocialLink"):
-            clean_url = sanitize_url(request.form.get("social_target_url", ""), allow_relative=False, default="")
+            clean_url = sanitize_url(request.form.get(FIELDS.SOCIAL_TARGET_URL, ""), allow_relative=False, default="")
             if not clean_url:
                 return redirect_with_flash("/social", "Social link URL must be a valid http:// or https:// URL.", "err")
             crud.create_record(
                 "SocialLink",
                 {
-                    "social_platform_name": request.form.get("social_platform_name", "").strip(),
+                    "social_platform_name": request.form.get(FIELDS.SOCIAL_PLATFORM_NAME, "").strip(),
                     "social_target_url": clean_url,
-                    "social_order": safe_int(request.form.get("social_order"), 0),
+                    "social_order": safe_int(request.form.get(FIELDS.SOCIAL_ORDER), 0),
                 },
             )
         return redirect("/social")
     rows = crud.list_records("SocialLink")
     rows_html = "".join(
-        f"<tr>{_render_delete_action_cell(social_row['record_uuid'])}"
-        f"<td>{html.escape(social_row.get('social_platform_name') or '')}</td>"
-        f"<td>{html.escape(social_row.get('social_target_url') or '')}</td></tr>"
+        f"<tr>{_render_delete_action_cell(social_row[FIELDS.RECORD_UUID])}"
+        f"<td>{html.escape(social_row.get(FIELDS.SOCIAL_PLATFORM_NAME) or '')}</td>"
+        f"<td>{html.escape(social_row.get(FIELDS.SOCIAL_TARGET_URL) or '')}</td></tr>"
         for social_row in rows
     )
     body = (
@@ -180,44 +202,56 @@ def social_manager() -> Any:
         '<label>Platform</label><input type="text" name="social_platform_name" required>'
         '<label>URL</label><input type="url" name="social_target_url" required>'
         '<label>Order</label><input type="number" name="social_order" value="0">'
-        '<button class="btn btn-primary" type="submit">Add Social Link</button></form></div>'
-        f'<div class="card">{render_scroll_table(["Actions", "Platform", "URL"], rows_html, empty_message="No social links yet.")}</div>'
+        '<button class="btn btn-red" type="submit">Add Social Link</button></form></div>'
+        + '<div class="card">'
+        + render_scroll_table(
+            ["Actions", "Platform", "URL"], rows_html, empty_message="No social links yet."
+        )
+        + "</div>"
     )
-    return render_admin_shell("Social Links", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Social", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
+    return render_admin_shell(
+        "Social Links",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Social",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info")
+    )
 
 
 @bp_dashboard.route("/ads", methods=["GET", "POST"])
 def ads_manager() -> Any:
+    """Handle GET/POST /ads (ads manager)."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     if request.method == "POST":
         if not _handle_delete_post(crud, "AdUnit"):
-            clean_url = sanitize_url(request.form.get("ad_target_url", ""), allow_relative=False, default="")
+            clean_url = sanitize_url(request.form.get(FIELDS.AD_TARGET_URL, ""), allow_relative=False, default="")
             if not clean_url:
                 return redirect_with_flash("/ads", "Ad target URL must be a valid http:// or https:// URL.", "err")
-            banner_fk = (request.form.get("ad_banner_asset_fk") or "").strip() or None
+            banner_fk = (request.form.get(FIELDS.AD_BANNER_ASSET_FK) or "").strip() or None
             if banner_fk and not crud.get_record("MediaAsset", banner_fk):
                 return redirect_with_flash("/ads", "Selected ad banner asset does not exist.", "err")
-            clean_zone = request.form.get("ad_zone", "header").strip().lower()
+            clean_zone = request.form.get(FIELDS.AD_ZONE, "header").strip().lower()
             if clean_zone not in ("header", "sidebar", "footer"):
                 clean_zone = "header"
             crud.create_record(
                 "AdUnit",
                 {
-                    "ad_name": request.form.get("ad_name", "").strip(),
+                    "ad_name": request.form.get(FIELDS.AD_NAME, "").strip(),
                     "ad_banner_asset_fk": banner_fk,
                     "ad_target_url": clean_url,
                     "ad_zone": clean_zone,
-                    "ad_active": request.form.get("ad_active", "true") == "true",
+                    "ad_active": request.form.get(FIELDS.AD_ACTIVE, "true") == "true",
                 },
             )
         return redirect("/ads")
     rows = crud.list_records("AdUnit")
     rows_html = "".join(
-        f"<tr>{_render_delete_action_cell(ad_row['record_uuid'])}"
-        f"<td>{html.escape(ad_row.get('ad_name') or '')}</td>"
-        f"<td>{html.escape(ad_row.get('ad_zone') or '')}</td>"
-        f"<td>{'ACTIVE' if ad_row.get('ad_active', True) else 'INACTIVE'}</td></tr>"
+        f"<tr>{_render_delete_action_cell(ad_row[FIELDS.RECORD_UUID])}"
+        f"<td>{html.escape(ad_row.get(FIELDS.AD_NAME) or '')}</td>"
+        f"<td>{html.escape(ad_row.get(FIELDS.AD_ZONE) or '')}</td>"
+        f"<td>{'ACTIVE' if ad_row.get(FIELDS.AD_ACTIVE, True) else 'INACTIVE'}</td></tr>"
         for ad_row in rows
     )
     body = (
@@ -225,8 +259,20 @@ def ads_manager() -> Any:
         + '<div class="card"><h2>Ad Units</h2><form method="post">' + csrf_input() + ""
         '<label>Name</label><input type="text" name="ad_name" required>'
         '<label>Target URL</label><input type="url" name="ad_target_url" required>'
-        '<label>Zone</label><select name="ad_zone"><option value="header">header</option><option value="sidebar">sidebar</option><option value="footer">footer</option></select>'
-        '<button class="btn btn-primary" type="submit">Add Ad Unit</button></form></div>'
-        f'<div class="card">{render_scroll_table(["Actions", "Name", "Zone", "Status"], rows_html, empty_message="No ad units yet.")}</div>'
+        '<label>Zone</label><select name="ad_zone"><option value="header">header</option><option value="sidebar">'
+        'sidebar</option><option value="footer">footer</option></select>'
+        '<button class="btn btn-red" type="submit">Add Ad Unit</button></form></div>'
+        + '<div class="card">'
+        + render_scroll_table(
+            ["Actions", "Name", "Zone", "Status"], rows_html, empty_message="No ad units yet."
+        )
+        + "</div>"
     )
-    return render_admin_shell("Ad Units", body, get_dashboard_summary(paths), breadcrumb="Dashboard / Ads", flash_msg=request.args.get("msg", ""), flash_level=request.args.get("level", "info"))
+    return render_admin_shell(
+        "Ad Units",
+        body,
+        get_dashboard_summary(paths),
+        breadcrumb="Dashboard / Ads",
+        flash_msg=request.args.get("msg", ""),
+        flash_level=request.args.get("level", "info")
+    )

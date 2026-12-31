@@ -76,18 +76,7 @@
   );
 
 
-  function copyTextToClipboard(textVal, doneCb) {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      navigator.clipboard.writeText(textVal).then(
-        function () {
-          doneCb(true);
-        },
-        function () {
-          doneCb(false);
-        }
-      );
-      return;
-    }
+  function fallbackCopyText(textVal, doneCb) {
     try {
       var tempArea = document.createElement("textarea");
       tempArea.value = textVal;
@@ -103,6 +92,21 @@
       void err;
       doneCb(false);
     }
+  }
+
+  function copyTextToClipboard(textVal, doneCb) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(textVal).then(
+        function () {
+          doneCb(true);
+        },
+        function () {
+          fallbackCopyText(textVal, doneCb);
+        }
+      );
+      return;
+    }
+    fallbackCopyText(textVal, doneCb);
   }
 
   function initCopyButtons() {

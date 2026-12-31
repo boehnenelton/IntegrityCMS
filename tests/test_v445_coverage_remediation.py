@@ -99,8 +99,10 @@ class TestV445CoverageRemediation(unittest.TestCase):
             self.assertFalse(r_notok["ok"])
             self.assertIn("Could not resolve Cloudflare token", r_notok["error"])
 
-        # 4. Missing wrangler CLI
-        with patch.dict(os.environ, {"TEST_CF_TOKEN": "cf-live-tok"}, clear=False), patch("shutil.which", return_value=None):
+        # 4. Missing wrangler CLI (without CLOUDFLARE_ACCOUNT_ID REST fallback)
+        with patch.dict(
+            os.environ, {"TEST_CF_TOKEN": "cf-live-tok", "CLOUDFLARE_ACCOUNT_ID": ""}, clear=False
+        ), patch("shutil.which", return_value=None):
             r_nowrangler = deploy_to_cloudflare_pages(
                 self.paths, project_name="demo-site", token_pointer_ref="ENV:TEST_CF_TOKEN", dry_run=False
             )
@@ -129,6 +131,33 @@ class TestV445CoverageRemediation(unittest.TestCase):
             )
             self.assertFalse(r_fail["ok"])
             self.assertEqual(r_fail["returncode"], 1)
+
+        # 6. REST API v4 fallback when wrangler is missing and CLOUDFLARE_ACCOUNT_ID is set
+        def _fake_cf_api(method: str, api_path: str, bearer_token: str, payload_bytes=None, content_type=None):
+            if api_path.endswith("/upload-token"):
+                return 200, {"success": True, "result": {"jwt": "mock-jwt"}}
+            if api_path == "/pages/assets/check-missing":
+                return 200, {"success": True, "result": []}
+            if api_path == "/pages/assets/upsert-hashes":
+                return 200, {"success": True, "result": True}
+            if api_path.endswith("/deployments"):
+                return 200, {"success": True, "result": {"id": "dep-123", "url": "https://dep-123.demo-site.pages.dev"}}
+            return 200, {"success": True, "result": {"name": "demo-site"}}
+
+        with patch.dict(
+            os.environ,
+            {"TEST_CF_TOKEN": "cf-live-tok", "CLOUDFLARE_ACCOUNT_ID": "a1b2c3d4e5f60718293a4b5c6d7e8f90"},
+            clear=False,
+        ), patch("shutil.which", return_value=None), patch(
+            "src.services.svc_cloudflare._cf_api_request", side_effect=_fake_cf_api
+        ):
+            r_rest = deploy_to_cloudflare_pages(
+                self.paths, project_name="demo-site", token_pointer_ref="ENV:TEST_CF_TOKEN", dry_run=False
+            )
+            self.assertTrue(r_rest["ok"])
+            self.assertEqual(r_rest["method"], "rest_api_v4")
+            self.assertEqual(r_rest["deployment_id"], "dep-123")
+            self.assertEqual(r_rest["url"], "https://dep-123.demo-site.pages.dev")
 
     # --- TCQ-06: End-to-end HTTP POST coverage across all 8 low-coverage blueprints ---
     def test_blueprint_http_mutations_end_to_end(self) -> None:

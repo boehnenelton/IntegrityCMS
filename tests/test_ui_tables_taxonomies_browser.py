@@ -269,7 +269,7 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         )
 
         # Verify checkboxes render on /build-config
-        cfg_html = self.client.get("/build-config").get_data(as_text=True)
+        cfg_html = self.client.get("/build-config?tab=taxonomies").get_data(as_text=True)
         self.assertIn('name="enabled_taxonomies"', cfg_html)
         self.assertIn("Taxonomy Build Gates", cfg_html)
 
@@ -305,7 +305,7 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         self.assertFalse((self.active_paths.builds_dir / "projects" / "index.html").exists())
 
     def test_open_browser_am_start_and_publish_route(self) -> None:
-        pub_html = self.client.get("/publish").get_data(as_text=True)
+        pub_html = self.client.get("/publish?tab=deploy").get_data(as_text=True)
         self.assertIn("/publish/preview/open", pub_html)
         self.assertIn("Open Browser", pub_html)
 
@@ -355,7 +355,7 @@ class TestUITablesTaxonomiesBrowser(unittest.TestCase):
         self.assertFalse((self.active_paths.resources_dir / "styles").exists())
         self.assertFalse((self.active_paths.resources_dir / "templates").exists())
 
-        cfg_html = self.client.get("/build-config").get_data(as_text=True)
+        cfg_html = self.client.get("/build-config?tab=theme").get_data(as_text=True)
         self.assertIn('name="theme_pack"', cfg_html)
         self.assertIn("default", cfg_html)
 

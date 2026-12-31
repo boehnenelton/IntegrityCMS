@@ -29,7 +29,8 @@ def validate_new_theme_pack_name(raw_name: str) -> str:
         raise ValueError("New theme pack name is required.")
     if not THEME_PACK_NAME_RE.match(cleaned):
         raise ValueError(
-            "Theme pack name must be 1-48 lowercase alphanumeric characters, hyphens, or underscores, starting with a letter or digit."
+            "Theme pack name must be 1-48 lowercase alphanumeric characters, hyphens, or underscores, "
+            "starting with a letter or digit."
         )
     return cleaned
 

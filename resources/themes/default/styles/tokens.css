@@ -5,6 +5,7 @@
    ========================================================================== */
 
 :root {
+  --font-heading: var(--font-sans);
   --font-sans: 'Plus Jakarta Sans', 'Inter', 'SF Pro Display', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: 'JetBrains Mono', 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-xs: 0.74rem;

@@ -8,6 +8,9 @@ body {
   line-height: 1.65;
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   display: flex;
   flex-direction: column;
 }
@@ -145,7 +148,7 @@ img {
   flex: 0 0 auto;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .becss-topbar__inner {
     padding: 0 12px;
     gap: var(--space-3);
@@ -469,6 +472,7 @@ img {
   transform: translateX(-50%);
   width: min(720px, calc(100vw - 24px));
   max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
   z-index: 910;
   background-color: var(--bg-canvas);
   color: var(--fg-primary);
@@ -565,4 +569,8 @@ img {
   font-size: var(--text-sm);
   color: var(--fg-muted);
   margin-top: 4px;
+}
+
+.becss-brand-accent {
+  color: var(--accent-red);
 }

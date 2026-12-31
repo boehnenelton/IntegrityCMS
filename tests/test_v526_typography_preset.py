@@ -194,7 +194,7 @@ class TestV526TypographyPreset(unittest.TestCase):
         flask_test_app.config["TESTING"] = True
         flask_test_client = flask_test_app.test_client()
 
-        page_response = flask_test_client.get("/build-config")
+        page_response = flask_test_client.get("/build-config?tab=theme")
         self.assertEqual(page_response.status_code, 200)
         page_html_text = page_response.get_data(as_text=True)
         self.assertIn('name="typography_preset"', page_html_text)
@@ -235,7 +235,7 @@ class TestV526TypographyPreset(unittest.TestCase):
         slot2_config_map = EntityCRUDService(self.paths_slot2).get_site_config_map()
         self.assertEqual(slot2_config_map.get("font_heading"), "default")
 
-        refreshed_html = flask_test_client.get("/build-config").get_data(as_text=True)
+        refreshed_html = flask_test_client.get("/build-config?tab=theme").get_data(as_text=True)
         self.assertIn("Heading: Space Grotesk", refreshed_html)
         self.assertIn("Body: DM Sans", refreshed_html)
         self.assertIn("Code: JetBrains Mono", refreshed_html)

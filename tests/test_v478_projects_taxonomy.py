@@ -66,7 +66,7 @@ class TestV478ProjectsTaxonomy(unittest.TestCase):
 
         # XSS sanitization in project Markdown
         safe_html = render_project_markdown("# Heading\n<script>alert(1)</script><img src=x onerror=alert(2)>")
-        self.assertIn("<h1>Heading</h1>", safe_html)
+        self.assertIn('<h1 id="heading">Heading</h1>', safe_html)
         self.assertNotIn("<script", safe_html.lower())
         self.assertNotIn("onerror", safe_html.lower())
 

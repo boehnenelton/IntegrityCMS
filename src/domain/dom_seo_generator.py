@@ -11,7 +11,7 @@ import json
 import re
 from datetime import datetime
 from email.utils import format_datetime
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set
 from urllib.parse import urlparse
 
 from src.domain.dom_security import normalize_base_url
@@ -37,6 +37,7 @@ def resolve_public_base_url(base_url: str) -> Optional[str]:
 
 
 def _safe_robots_policy(policy: str) -> str:
+    """Perform safe robots policy."""
     raw_lines = [line.strip() for line in str(policy or "").replace("\r", "\n").splitlines() if line.strip()]
     safe_lines = [
         line for line in raw_lines
@@ -47,6 +48,7 @@ def _safe_robots_policy(policy: str) -> str:
 
 
 def _parse_iso_datetime(raw_date: str) -> Optional[datetime]:
+    """Parse iso datetime."""
     return parse_pacific_datetime(raw_date)
 
 
@@ -200,6 +202,7 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 
 def _clean_index_text(raw_value: Any, max_length: int = 280) -> str:
+    """Perform clean index text."""
     text = html.unescape(_HTML_TAG_RE.sub(" ", str(raw_value or "")))
     collapsed = _WHITESPACE_RE.sub(" ", text).strip()
     if len(collapsed) <= max_length:
@@ -213,7 +216,7 @@ def generate_search_index_json(
 ) -> str:
     """Emit a deterministic client-side static search index JSON payload."""
     normalized_items: List[Dict[str, Any]] = []
-    seen_urls: set[str] = set()
+    seen_urls: Set[str] = set()
     for entry in search_items:
         rel_url = str(entry.get("url") or "").lstrip("/").strip()
         if not rel_url or rel_url in seen_urls:

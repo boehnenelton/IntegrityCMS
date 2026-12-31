@@ -26,6 +26,7 @@ def render_template(template_html: str, context: Dict[str, str], strict: bool = 
     """Substitute {{ TOKEN }} slots from context. Raises ValueError on missing tokens when strict=True."""
 
     def _replace(match: re.Match[str]) -> str:
+        """Perform replace."""
         key = match.group(1)
         if key in context:
             val = context[key]

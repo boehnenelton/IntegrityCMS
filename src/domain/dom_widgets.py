@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from urllib.parse import quote
 
 from src.domain.dom_security import escape_user_text, sanitize_html, sanitize_url
+from src.infra.inf_schema_fields import FIELDS
 
 WIDGET_SETTINGS_GROUP = "widget_settings"
 WIDGET_SLOTS_GROUP = "widget_slots"
@@ -30,22 +31,27 @@ SLIM_VARIANT_CLASSES: Dict[str, str] = {
 LOGGER = logging.getLogger(__name__)
 
 def widget_config_key(widget_key: str) -> str:
+    """Perform widget config key."""
     return f"widget_cfg_{widget_key}"
 
 
 def slot_enabled_key(slot_key: str) -> str:
+    """Perform slot enabled key."""
     return f"widget_slot_{slot_key}_enabled"
 
 
 def slot_widget_key(slot_key: str) -> str:
+    """Perform slot widget key."""
     return f"widget_slot_{slot_key}_widget"
 
 
 def _is_truthy(raw_value: Any) -> bool:
+    """Return whether truthy."""
     return str(raw_value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _parse_pipe_links(raw_lines: str) -> List[Tuple[str, str]]:
+    """Parse pipe links."""
     parsed_links: List[Tuple[str, str]] = []
     for raw_line in (raw_lines or "").splitlines():
         if "|" not in raw_line:
@@ -59,6 +65,7 @@ def _parse_pipe_links(raw_lines: str) -> List[Tuple[str, str]]:
 
 
 def _build_share_links(page_title: str, page_rel_path: str, base_url: str) -> List[Tuple[str, str]]:
+    """Build share links."""
     clean_base = sanitize_url((base_url or "").strip(), allow_relative=False, default="").rstrip("/")
     clean_rel = (page_rel_path or "").lstrip("/")
     share_target = f"{clean_base}/{clean_rel}" if clean_base and clean_rel else (clean_base or clean_rel)
@@ -76,6 +83,7 @@ def _build_share_links(page_title: str, page_rel_path: str, base_url: str) -> Li
 
 
 def _render_pill_link(label: str, url: str, extra_class: str = "") -> str:
+    """Render pill link."""
     safe_label = escape_user_text(label)
     safe_url = escape_user_text(url, quote=True)
     is_external = url.startswith("http://") or url.startswith("https://")
@@ -85,11 +93,12 @@ def _render_pill_link(label: str, url: str, extra_class: str = "") -> str:
 
 
 def _collect_social_pills(params: Dict[str, str], build_ctx: Any) -> List[str]:
+    """Collect social pills."""
     items_html: List[str] = []
     if _is_truthy(params.get("show_site_socials", "true")):
         for link_row in list(getattr(build_ctx, "social_links", []) or []):
-            safe_url = sanitize_url(link_row.get("social_target_url") or "", allow_relative=True, default="")
-            platform_label = (link_row.get("social_platform_name") or "").strip()
+            safe_url = sanitize_url(link_row.get(FIELDS.SOCIAL_TARGET_URL) or "", allow_relative=True, default="")
+            platform_label = (link_row.get(FIELDS.SOCIAL_PLATFORM_NAME) or "").strip()
             if safe_url and platform_label:
                 items_html.append(_render_pill_link(platform_label, safe_url))
     for custom_label, custom_url in _parse_pipe_links(params.get("custom_links_lines") or ""):
@@ -98,6 +107,7 @@ def _collect_social_pills(params: Dict[str, str], build_ctx: Any) -> List[str]:
 
 
 def _collect_share_pills(params: Dict[str, str], build_ctx: Any, page_title: str, page_rel_path: str) -> List[str]:
+    """Collect share pills."""
     if not _is_truthy(params.get("show_share_links", "true")):
         return []
     base_url = str(getattr(build_ctx, "base_url", "") or "")
@@ -115,6 +125,7 @@ def _render_social_strip(
     page_rel_path: str,
     _rel_prefix: str,
 ) -> str:
+    """Render social strip."""
     items_html = _collect_social_pills(params, build_ctx)
     share_html = _collect_share_pills(params, build_ctx, page_title, page_rel_path)
     if not items_html and not share_html:
@@ -124,10 +135,14 @@ def _render_social_strip(
     label_text = (params.get("label") or "Follow & Share").strip()
     label_html = f'<span class="becss-slim-widget__label">{escape_user_text(label_text)}</span>' if label_text else ""
     social_group = f'<div class="becss-slim-widget__group">{"".join(items_html)}</div>' if items_html else ""
-    share_group = f'<div class="becss-slim-widget__group becss-slim-widget__group--share">{"".join(share_html)}</div>' if share_html else ""
+    share_group = (
+        f'<div class="becss-slim-widget__group becss-slim-widget__group--share">{"".join(share_html)}</div>'
+        if share_html else ""
+    )
     return (
         f'<aside class="becss-slim-widget {variant_cls}" data-widget-slot="{escape_user_text(slot_key, quote=True)}" '
-        f'data-widget-type="social_strip" aria-label="{escape_user_text(label_text or "Social and Share", quote=True)}">'
+        'data-widget-type="social_strip" '
+        f'aria-label="{escape_user_text(label_text or "Social and Share", quote=True)}">'
         f'<div class="becss-slim-widget__lead">{label_html}{social_group}</div>'
         f"{share_group}"
         "</aside>"
@@ -142,6 +157,7 @@ def _render_slim_cta_bar(
     _page_rel_path: str,
     _rel_prefix: str,
 ) -> str:
+    """Render slim cta bar."""
     badge = (params.get("badge") or "").strip()
     body_text = (params.get("text") or "").strip()
     btn_text = (params.get("button_text") or "").strip()
@@ -149,7 +165,10 @@ def _render_slim_cta_bar(
     if not body_text and not (btn_text and btn_url):
         return ""
 
-    variant_cls = SLIM_VARIANT_CLASSES.get((params.get("variant") or "surface").strip().lower(), "becss-slim-widget--surface")
+    variant_cls = SLIM_VARIANT_CLASSES.get(
+        (params.get("variant") or "surface").strip().lower(),
+        "becss-slim-widget--surface"
+    )
     badge_html = f'<span class="becss-badge">{escape_user_text(badge)}</span>' if badge else ""
     text_html = f'<span class="becss-slim-widget__text">{escape_user_text(body_text)}</span>' if body_text else ""
     btn_html = _render_pill_link(btn_text, btn_url, "becss-slim-widget__pill--cta") if btn_text and btn_url else ""
@@ -170,10 +189,14 @@ def _render_slim_links_bar(
     _page_rel_path: str,
     _rel_prefix: str,
 ) -> str:
+    """Render slim links bar."""
     links = _parse_pipe_links(params.get("links_lines") or "")
     if not links:
         return ""
-    variant_cls = SLIM_VARIANT_CLASSES.get((params.get("variant") or "surface").strip().lower(), "becss-slim-widget--surface")
+    variant_cls = SLIM_VARIANT_CLASSES.get(
+        (params.get("variant") or "surface").strip().lower(),
+        "becss-slim-widget--surface"
+    )
     label_text = (params.get("label") or "Resources").strip()
     label_html = f'<span class="becss-slim-widget__label">{escape_user_text(label_text)}</span>' if label_text else ""
     pills_html = "".join(_render_pill_link(lbl, href) for lbl, href in links)
@@ -194,15 +217,20 @@ def _render_slim_custom_html(
     _page_rel_path: str,
     _rel_prefix: str,
 ) -> str:
+    """Render slim custom html."""
     clean_html = sanitize_html((params.get("body_html") or "")[:MAX_WIDGET_HTML_LEN]).strip()
     if not clean_html:
         return ""
-    variant_cls = SLIM_VARIANT_CLASSES.get((params.get("variant") or "surface").strip().lower(), "becss-slim-widget--surface")
+    variant_cls = SLIM_VARIANT_CLASSES.get(
+        (params.get("variant") or "surface").strip().lower(),
+        "becss-slim-widget--surface"
+    )
     label_text = (params.get("label") or "").strip()
     label_html = f'<span class="becss-slim-widget__label">{escape_user_text(label_text)}</span>' if label_text else ""
     return (
         f'<aside class="becss-slim-widget {variant_cls}" data-widget-slot="{escape_user_text(slot_key, quote=True)}" '
-        f'data-widget-type="slim_custom_html" aria-label="{escape_user_text(label_text or "Custom Widget", quote=True)}">'
+        'data-widget-type="slim_custom_html" '
+        f'aria-label="{escape_user_text(label_text or "Custom Widget", quote=True)}">'
         f'<div class="becss-slim-widget__lead">{label_html}'
         f'<div class="becss-slim-widget__custom">{clean_html}</div></div>'
         "</aside>"
@@ -218,14 +246,38 @@ _VARIANT_OPTIONS: List[Tuple[str, str]] = [
 REUSABLE_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
     "social_strip": {
         "label": "Social Media & Share Strip",
-        "description": "Wide, vertically thin bar showing site social links, custom links, and zero-JS post share actions.",
+        "description": (
+            "Wide, vertically thin bar showing site social links, custom links, "
+            "and zero-JS post share actions."
+        ),
         "compatible_slots": ("post_below", "page_below"),
         "params": [
             {"name": "label", "label": "Bar Label", "type": "text", "default": "Follow & Share"},
-            {"name": "show_site_socials", "label": "Include Site Social Links (/social)", "type": "checkbox", "default": "true"},
-            {"name": "show_share_links", "label": "Include Static Share Buttons (X, HN, Reddit, LinkedIn, Email)", "type": "checkbox", "default": "true"},
-            {"name": "custom_links_lines", "label": "Extra Links (Label | URL per line)", "type": "textarea", "default": ""},
-            {"name": "variant", "label": "Style Variant", "type": "select", "default": "accent-border", "options": _VARIANT_OPTIONS},
+            {
+                "name": "show_site_socials",
+                "label": "Include Site Social Links (/social)",
+                "type": "checkbox",
+                "default": "true"
+            },
+            {
+                "name": "show_share_links",
+                "label": "Include Static Share Buttons (X, HN, Reddit, LinkedIn, Email)",
+                "type": "checkbox",
+                "default": "true"
+            },
+            {
+                "name": "custom_links_lines",
+                "label": "Extra Links (Label | URL per line)",
+                "type": "textarea",
+                "default": ""
+            },
+            {
+                "name": "variant",
+                "label": "Style Variant",
+                "type": "select",
+                "default": "accent-border",
+                "options": _VARIANT_OPTIONS
+            },
         ],
         "renderer": _render_social_strip,
     },
@@ -238,7 +290,13 @@ REUSABLE_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
             {"name": "text", "label": "Message", "type": "text", "default": ""},
             {"name": "button_text", "label": "Button Label", "type": "text", "default": ""},
             {"name": "button_url", "label": "Button URL", "type": "text", "default": ""},
-            {"name": "variant", "label": "Style Variant", "type": "select", "default": "surface", "options": _VARIANT_OPTIONS},
+            {
+                "name": "variant",
+                "label": "Style Variant",
+                "type": "select",
+                "default": "surface",
+                "options": _VARIANT_OPTIONS
+            },
         ],
         "renderer": _render_slim_cta_bar,
     },
@@ -249,7 +307,13 @@ REUSABLE_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
         "params": [
             {"name": "label", "label": "Bar Label", "type": "text", "default": "Resources"},
             {"name": "links_lines", "label": "Links (Label | URL per line)", "type": "textarea", "default": ""},
-            {"name": "variant", "label": "Style Variant", "type": "select", "default": "surface", "options": _VARIANT_OPTIONS},
+            {
+                "name": "variant",
+                "label": "Style Variant",
+                "type": "select",
+                "default": "surface",
+                "options": _VARIANT_OPTIONS
+            },
         ],
         "renderer": _render_slim_links_bar,
     },
@@ -260,7 +324,13 @@ REUSABLE_WIDGET_REGISTRY: Dict[str, Dict[str, Any]] = {
         "params": [
             {"name": "label", "label": "Optional Bar Label", "type": "text", "default": ""},
             {"name": "body_html", "label": "Strip HTML (Sanitized)", "type": "textarea", "default": ""},
-            {"name": "variant", "label": "Style Variant", "type": "select", "default": "surface", "options": _VARIANT_OPTIONS},
+            {
+                "name": "variant",
+                "label": "Style Variant",
+                "type": "select",
+                "default": "surface",
+                "options": _VARIANT_OPTIONS
+            },
         ],
         "renderer": _render_slim_custom_html,
     },
@@ -283,6 +353,7 @@ PAGE_WIDGET_SLOTS: Dict[str, Dict[str, Any]] = {
 
 
 def widgets_for_page_slot(slot_key: str) -> List[Tuple[str, Dict[str, Any]]]:
+    """Perform widgets for page slot."""
     return [
         (widget_key, spec)
         for widget_key, spec in REUSABLE_WIDGET_REGISTRY.items()
@@ -291,6 +362,7 @@ def widgets_for_page_slot(slot_key: str) -> List[Tuple[str, Dict[str, Any]]]:
 
 
 def default_widget_settings(widget_key: str) -> Dict[str, str]:
+    """Perform default widget settings."""
     spec = REUSABLE_WIDGET_REGISTRY.get(widget_key)
     if not spec:
         return {}
@@ -298,6 +370,7 @@ def default_widget_settings(widget_key: str) -> Dict[str, str]:
 
 
 def parse_widget_settings(site_config: Dict[str, str], widget_key: str) -> Dict[str, str]:
+    """Parse widget settings."""
     defaults = default_widget_settings(widget_key)
     if not defaults:
         return {}
@@ -318,6 +391,7 @@ def parse_widget_settings(site_config: Dict[str, str], widget_key: str) -> Dict[
 
 
 def _normalize_single_param(param_spec: Dict[str, Any], raw_val: Any) -> str:
+    """Normalize single param."""
     name = str(param_spec["name"])
     ptype = str(param_spec.get("type", "text"))
     default_val = str(param_spec.get("default", ""))
@@ -337,6 +411,7 @@ def _normalize_single_param(param_spec: Dict[str, Any], raw_val: Any) -> str:
 
 
 def normalize_widget_params(widget_key: str, raw_form: Dict[str, Any]) -> Dict[str, str]:
+    """Normalize widget params."""
     spec = REUSABLE_WIDGET_REGISTRY.get(widget_key)
     if not spec:
         raise ValueError(f"Unknown widget key: {widget_key}")
@@ -347,6 +422,7 @@ def normalize_widget_params(widget_key: str, raw_form: Dict[str, Any]) -> Dict[s
 
 
 def parse_widget_slots(site_config: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
+    """Parse widget slots."""
     resolved: Dict[str, Dict[str, Any]] = {}
     for slot_key, slot_meta in PAGE_WIDGET_SLOTS.items():
         raw_enabled = site_config.get(slot_enabled_key(slot_key))

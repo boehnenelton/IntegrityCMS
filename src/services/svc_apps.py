@@ -17,11 +17,12 @@ import stat
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from src.domain.dom_security import sanitize_slug
 from src.infra.inf_paths import CMSPaths
 from src.services.svc_entity_crud import EntityCRUDService
+from src.infra.inf_schema_fields import FIELDS
 
 MAX_ZIP_FILES = 500
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MiB
@@ -76,7 +77,7 @@ def _extract_zip_safely(
     """Extract a ZIP archive into app_dir with symlink, file-count, and size enforcement."""
     total_bytes = 0
     file_count = 0
-    seen_casefolded: set[str] = set()
+    seen_casefolded: Set[str] = set()
     with zipfile.ZipFile(io.BytesIO(raw_bytes)) as archive:
         for member in archive.infolist():
             if member.is_dir() or _is_archive_junk(member.filename):
@@ -99,10 +100,12 @@ class StandaloneAppsService:
     """Manages StandaloneApp Format 105 records and confined HTML5 bundle directories."""
 
     def __init__(self, paths: CMSPaths) -> None:
+        """Initialize StandaloneAppsService."""
         self.paths = paths
         self.crud = EntityCRUDService(paths)
 
     def list_apps(self) -> List[Dict[str, Any]]:
+        """List apps."""
         return self.crud.list_records("StandaloneApp")
 
     def upload_app_bundle(
@@ -116,13 +119,14 @@ class StandaloneAppsService:
         max_uncompressed_bytes: int = MAX_UNCOMPRESSED_BYTES,
         max_files: int = MAX_ZIP_FILES,
     ) -> Dict[str, Any]:
+        """Perform upload app bundle on StandaloneAppsService."""
         app_slug = sanitize_slug(app_name)
         clean_entry = Path(entry_file or "index.html").name
         self.paths.standalone_apps_dir.mkdir(parents=True, exist_ok=True)
         self.paths.tmp_dir.mkdir(parents=True, exist_ok=True)
 
         app_dir = self.paths.resolve_confined(app_slug, self.paths.standalone_apps_dir)
-        existing_slugs = {row.get("app_slug") for row in self.list_apps()}
+        existing_slugs = {row.get(FIELDS.APP_SLUG) for row in self.list_apps()}
         if app_slug in existing_slugs or app_dir.exists():
             raise ValueError(f"Standalone app slug '{app_slug}' already exists. Delete it before re-uploading.")
 
@@ -145,7 +149,7 @@ class StandaloneAppsService:
             # can neither nest one bundle inside the other (shutil.move into an existing dir) nor have the loser's
             # rollback delete the winner's bundle.
             with self.crud.db.write_lock():
-                if app_dir.exists() or app_slug in {row.get("app_slug") for row in self.list_apps()}:
+                if app_dir.exists() or app_slug in {row.get(FIELDS.APP_SLUG) for row in self.list_apps()}:
                     raise ValueError(f"Standalone app slug '{app_slug}' already exists. Delete it before re-uploading.")
                 shutil.move(str(stage_dir), str(app_dir))  # dst verified absent under the write lock
                 try:
@@ -164,11 +168,12 @@ class StandaloneAppsService:
                     raise
 
     def delete_app(self, app_uuid: str) -> bool:
+        """Delete app."""
         with self.crud.db.write_lock():
             app_record = self.crud.get_record("StandaloneApp", app_uuid)
             if not app_record:
                 return False
-            app_slug = app_record.get("app_slug")
+            app_slug = app_record.get(FIELDS.APP_SLUG)
             app_dir: Optional[Path] = None
             stashed_dir: Optional[Path] = None
             if app_slug:

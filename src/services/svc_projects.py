@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from src.domain.dom_projects import (
     MAX_BODY_CHARS,
@@ -34,6 +34,7 @@ from src.services.svc_media import (
     validate_media_upload,
     normalize_external_media_url,
 )
+from src.infra.inf_schema_fields import FIELDS
 
 _ALLOWED_HERO_MEDIA_TYPES = frozenset({"image", "gif"})
 _ALLOWED_README_EXTENSIONS = frozenset({".md", ".txt", ".markdown"})
@@ -44,6 +45,7 @@ _MAX_SLUG_LEN = 120
 
 
 def _clean_project_media_filename(original_name: str, slot_key: str) -> str:
+    """Perform clean project media filename."""
     raw_base = Path(original_name or "file.bin").name
     stem = sanitize_filename_stem(Path(raw_base).stem, fallback="asset")
     ext = Path(raw_base).suffix.lower()
@@ -57,6 +59,7 @@ class ProjectService:
     """High-level manager for ProjectShowcase hubs, isolated media subdirs, sub-pages, and bindings."""
 
     def __init__(self, paths: CMSPaths) -> None:
+        """Initialize ProjectService."""
         self.paths = paths
         self.crud = EntityCRUDService(paths)
 
@@ -66,26 +69,28 @@ class ProjectService:
         featured_asset_fk: Optional[str],
         doc_uuid_fk: Optional[str] = None,
     ) -> None:
+        """Validate fks."""
         if cat_uuid_fk and not self.crud.get_record("Category", cat_uuid_fk):
             raise ValueError("Selected category does not exist.")
         if featured_asset_fk:
             asset = self.crud.get_record("MediaAsset", featured_asset_fk)
             if not asset:
                 raise ValueError("Selected featured image asset does not exist.")
-            media_type = str(asset.get("asset_media_type") or "").lower()
+            media_type = str(asset.get(FIELDS.ASSET_MEDIA_TYPE) or "").lower()
             if media_type and media_type not in _ALLOWED_HERO_MEDIA_TYPES:
                 raise ValueError("Featured project asset must be an image or GIF.")
         if doc_uuid_fk and not self.crud.get_record("DocumentRecord", doc_uuid_fk):
             raise ValueError("Selected documentation record does not exist.")
 
     def _unique_project_slug(self, candidate: str, exclude_uuid: Optional[str] = None) -> str:
+        """Perform unique project slug on ProjectService."""
         base = sanitize_slug(str(candidate or "")[:_MAX_SLUG_LEN], fallback="project")
         if base in RESERVED_PROJECT_SLUGS:
             base = f"project-{base}"
         existing = {
-            sanitize_slug(row.get("project_slug"), fallback="")
+            sanitize_slug(row.get(FIELDS.PROJECT_SLUG), fallback="")
             for row in self.crud.list_records("ProjectShowcase")
-            if row["record_uuid"] != exclude_uuid
+            if row[FIELDS.RECORD_UUID] != exclude_uuid
         }
         if base not in existing:
             return base
@@ -95,7 +100,8 @@ class ProjectService:
         return f"{base}-{suffix}"
 
     @staticmethod
-    def _assign_unique_sub_slug(candidate: str, used_slugs: set[str]) -> str:
+    def _assign_unique_sub_slug(candidate: str, used_slugs: Set[str]) -> str:
+        """Perform assign unique sub slug on ProjectService."""
         base = sanitize_slug(str(candidate or "")[:_MAX_SLUG_LEN], fallback="page")
         if base in RESERVED_SUB_SLUGS:
             base = f"page-{base}"
@@ -108,6 +114,7 @@ class ProjectService:
 
     @staticmethod
     def _prepare_bindings(raw_bindings: Optional[Dict[str, Any]], github_url: str) -> Dict[str, str]:
+        """Perform prepare bindings on ProjectService."""
         merged = dict(raw_bindings or {})
         raw_video = str(merged.get("project_video_url") or "").strip()
         if raw_video:
@@ -124,6 +131,7 @@ class ProjectService:
         incoming_bindings: Optional[Dict[str, Any]],
         github_url: str,
     ) -> Dict[str, str]:
+        """Merge bindings."""
         merged = dict(existing_bindings or {})
         if incoming_bindings is not None:
             for badge_key, badge_value in incoming_bindings.items():
@@ -148,6 +156,7 @@ class ProjectService:
         bindings: Optional[Dict[str, Any]] = None,
         project_status: str = "published",
     ) -> Dict[str, Any]:
+        """Create project."""
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
             raise ValueError("Project title is required.")
@@ -186,6 +195,7 @@ class ProjectService:
             )
 
     def _relocate_project_media_dir(self, old_slug: str, new_slug: str) -> None:
+        """Perform relocate project media dir on ProjectService."""
         if not old_slug or not new_slug or old_slug == new_slug:
             return
         old_dir = self.paths.project_dir(old_slug)
@@ -222,6 +232,7 @@ class ProjectService:
         bindings: Optional[Dict[str, Any]] = None,
         project_status: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
+        """Update project."""
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
             raise ValueError("Project title is required.")
@@ -229,7 +240,7 @@ class ProjectService:
             existing = self.crud.get_record("ProjectShowcase", project_uuid)
             if not existing:
                 return None
-            meta = parse_project_meta(existing.get("project_spec_meta_json") or "")
+            meta = parse_project_meta(existing.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
             prepared_bindings = self._merge_bindings(meta.get("bindings"), bindings, github_url)
             resolved_github = sanitize_url(
                 github_url or prepared_bindings.get("project_repo", ""), allow_relative=False, default=""
@@ -239,11 +250,14 @@ class ProjectService:
             meta["bindings"] = prepared_bindings
             if external_links is not None:
                 meta["external_links"] = normalize_external_links(external_links)
-            old_slug = sanitize_slug(existing.get("project_slug"), fallback="")
+            old_slug = sanitize_slug(existing.get(FIELDS.PROJECT_SLUG), fallback="")
             final_slug = (
                 self._unique_project_slug(slug, exclude_uuid=project_uuid)
                 if str(slug or "").strip()
-                else existing.get("project_slug") or self._unique_project_slug(clean_title, exclude_uuid=project_uuid)
+                else existing.get(FIELDS.PROJECT_SLUG) or self._unique_project_slug(
+                    clean_title,
+                    exclude_uuid=project_uuid
+                )
             )
             self._relocate_project_media_dir(old_slug, final_slug)
             return self.crud.update_record(
@@ -261,7 +275,7 @@ class ProjectService:
                     "project_demo_url": sanitize_url(demo_url, allow_relative=False, default=""),
                     "project_spec_meta_json": serialize_project_meta(meta),
                     "project_status": normalize_project_status(
-                        project_status if project_status is not None else existing.get("project_status")
+                        project_status if project_status is not None else existing.get(FIELDS.PROJECT_STATUS)
                     ),
                 },
             )
@@ -272,11 +286,11 @@ class ProjectService:
             existing = self.crud.get_record("ProjectShowcase", project_uuid)
             if not existing:
                 return False
-            proj_slug = sanitize_slug(existing.get("project_slug"), fallback="")
+            proj_slug = sanitize_slug(existing.get(FIELDS.PROJECT_SLUG), fallback="")
             page_detach_batch = {
-                page_row["record_uuid"]: {"page_project_uuid_fk": None}
+                page_row[FIELDS.RECORD_UUID]: {"page_project_uuid_fk": None}
                 for page_row in self.crud.list_records("PageRecord")
-                if page_row.get("page_project_uuid_fk") == project_uuid
+                if page_row.get(FIELDS.PAGE_PROJECT_UUID_FK) == project_uuid
             }
             if page_detach_batch:
                 self.crud.db.batch_update_records("PageRecord", page_detach_batch)
@@ -294,13 +308,13 @@ class ProjectService:
         with self.crud.db.write_lock():
             proj_updates: Dict[str, Dict[str, Any]] = {}
             for proj in self.crud.list_records("ProjectShowcase"):
-                meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+                meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
                 bindings = dict(meta.get("bindings") or {})
                 if bindings.get("project_doc_uuid_fk") != doc_uuid:
                     continue
                 bindings.pop("project_doc_uuid_fk", None)
                 meta["bindings"] = normalize_project_bindings(bindings)
-                proj_updates[proj["record_uuid"]] = {"project_spec_meta_json": serialize_project_meta(meta)}
+                proj_updates[proj[FIELDS.RECORD_UUID]] = {"project_spec_meta_json": serialize_project_meta(meta)}
             if proj_updates:
                 self.crud.db.batch_update_records("ProjectShowcase", proj_updates)
         return len(proj_updates)
@@ -313,11 +327,11 @@ class ProjectService:
         proj = self.crud.get_record("ProjectShowcase", project_uuid)
         if not proj:
             return []
-        proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+        proj_slug = sanitize_slug(proj.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(project_uuid))
         media_dir = self.paths.project_media_dir(proj_slug)
         if not media_dir.exists():
             return []
-        meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+        meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
         bindings = meta.get("bindings") or {}
         slot_by_file: Dict[str, List[str]] = {}
         for slot_key in PROJECT_MEDIA_SLOT_KEYS:
@@ -330,7 +344,10 @@ class ProjectService:
             if not file_path.is_file() or file_path.is_symlink() or file_path.name.startswith("."):
                 continue
             ext = file_path.suffix.lower()
-            kind = "image" if ext in ALLOWED_RASTER_EXTENSIONS else ("readme" if ext in _ALLOWED_README_EXTENSIONS else "file")
+            kind = (
+                "image" if ext in ALLOWED_RASTER_EXTENSIONS
+                else ("readme" if ext in _ALLOWED_README_EXTENSIONS else "file")
+            )
             items.append(
                 {
                     "filename": file_path.name,
@@ -361,7 +378,8 @@ class ProjectService:
         readme_text = ""
         if clean_slot in PROJECT_IMAGE_SLOT_KEYS:
             if ext not in ALLOWED_RASTER_EXTENSIONS:
-                raise ValueError(f"Project image slot '{clean_slot}' requires a raster image ({', '.join(sorted(ALLOWED_RASTER_EXTENSIONS))}).")
+                raise ValueError(f"Project image slot '{clean_slot}' requires a raster "
+                f"image ({', '.join(sorted(ALLOWED_RASTER_EXTENSIONS))}).")
             validate_media_upload(safe_name, raw_bytes)
         else:
             if ext not in _ALLOWED_README_EXTENSIONS:
@@ -377,7 +395,7 @@ class ProjectService:
             proj = self.crud.get_record("ProjectShowcase", project_uuid)
             if not proj:
                 raise ValueError("Project not found.")
-            proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+            proj_slug = sanitize_slug(proj.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(project_uuid))
             media_dir = self.paths.project_media_dir(proj_slug)
             media_dir.mkdir(parents=True, exist_ok=True)
 
@@ -385,7 +403,7 @@ class ProjectService:
             prev_bytes = target_path.read_bytes() if target_path.is_file() else None
             write_bytes_atomic(target_path, raw_bytes)
 
-            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
             bindings = dict(meta.get("bindings") or {})
             bindings[clean_slot] = safe_name
             if clean_slot == "project_readme_file" and readme_text.strip():
@@ -419,13 +437,13 @@ class ProjectService:
             proj = self.crud.get_record("ProjectShowcase", project_uuid)
             if not proj:
                 return False
-            proj_slug = sanitize_slug(proj.get("project_slug"), fallback=sanitize_slug(project_uuid))
+            proj_slug = sanitize_slug(proj.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(project_uuid))
             media_dir = self.paths.project_media_dir(proj_slug)
             target_path = self.paths.resolve_confined(clean_name, media_dir)
             existed = target_path.exists()
             target_path.unlink(missing_ok=True)
 
-            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
             bindings = dict(meta.get("bindings") or {})
             changed = False
             for slot_key in PROJECT_MEDIA_SLOT_KEYS:
@@ -442,12 +460,14 @@ class ProjectService:
             return existed or changed
 
     def list_sub_pages(self, project_uuid: str) -> List[Dict[str, Any]]:
+        """List sub pages."""
         proj = self.crud.get_record("ProjectShowcase", project_uuid)
         if not proj:
             return []
-        return parse_project_meta(proj.get("project_spec_meta_json") or "")["sub_pages"]
+        return parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")["sub_pages"]
 
     def get_sub_page(self, project_uuid: str, sub_slug: str) -> Optional[Dict[str, Any]]:
+        """Return sub page."""
         target = sanitize_slug(sub_slug, fallback="")
         for item in self.list_sub_pages(project_uuid):
             if item["slug"] == target:
@@ -463,6 +483,7 @@ class ProjectService:
         order: Optional[int] = None,
         original_slug: str = "",
     ) -> Optional[Dict[str, Any]]:
+        """Perform upsert sub page on ProjectService."""
         clean_title = str(title or "").strip()[:MAX_TITLE_LEN]
         if not clean_title:
             raise ValueError("Sub-page title is required.")
@@ -470,7 +491,7 @@ class ProjectService:
             proj = self.crud.get_record("ProjectShowcase", project_uuid)
             if not proj:
                 return None
-            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
             pages = list(meta["sub_pages"])
             orig_clean = sanitize_slug(original_slug, fallback="") if original_slug else ""
             filtered = [page_item for page_item in pages if not orig_clean or page_item["slug"] != orig_clean]
@@ -489,21 +510,30 @@ class ProjectService:
             )
             normalized = normalize_sub_pages(filtered)
             meta["sub_pages"] = normalized
-            self.crud.update_record("ProjectShowcase", project_uuid, {"project_spec_meta_json": serialize_project_meta(meta)})
+            self.crud.update_record(
+                "ProjectShowcase",
+                project_uuid,
+                {"project_spec_meta_json": serialize_project_meta(meta)}
+            )
             return next((page_item for page_item in normalized if page_item["slug"] == assigned_slug), None)
 
     def delete_sub_page(self, project_uuid: str, sub_slug: str) -> bool:
+        """Delete sub page."""
         with self.crud.db.write_lock():
             proj = self.crud.get_record("ProjectShowcase", project_uuid)
             if not proj:
                 return False
-            meta = parse_project_meta(proj.get("project_spec_meta_json") or "")
+            meta = parse_project_meta(proj.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
             target = sanitize_slug(sub_slug, fallback="")
             before = len(meta["sub_pages"])
             meta["sub_pages"] = [page_item for page_item in meta["sub_pages"] if page_item["slug"] != target]
             if len(meta["sub_pages"]) == before:
                 return False
-            self.crud.update_record("ProjectShowcase", project_uuid, {"project_spec_meta_json": serialize_project_meta(meta)})
+            self.crud.update_record(
+                "ProjectShowcase",
+                project_uuid,
+                {"project_spec_meta_json": serialize_project_meta(meta)}
+            )
             return True
 
     def list_linked_posts(self, project_uuid: str) -> List[Dict[str, Any]]:
@@ -511,5 +541,5 @@ class ProjectService:
         return [
             page_row
             for page_row in self.crud.list_records("PageRecord")
-            if page_row.get("page_project_uuid_fk") == project_uuid
+            if page_row.get(FIELDS.PAGE_PROJECT_UUID_FK) == project_uuid
         ]
