@@ -166,6 +166,7 @@ class TestV514ImageGalleryImgBB(unittest.TestCase):
 
     def test_static_build_pagination_hide_toggle_shortcodes_and_privacy(self) -> None:
         # Create 6 public images (1 hero + 5 grid -> 2 pages at 2x2=4/page) and 1 private image
+        created_uuids = []
         created_slugs = []
         for idx in range(6):
             rec = self.gallery.import_external_image_and_track(
@@ -174,6 +175,7 @@ class TestV514ImageGalleryImgBB(unittest.TestCase):
                 visibility="public",
                 is_featured=(idx == 2),
             )
+            created_uuids.append(rec["record_uuid"])
             created_slugs.append(rec["gallery_slug"])
 
         private_rec = self.gallery.import_external_image_and_track(
@@ -186,7 +188,8 @@ class TestV514ImageGalleryImgBB(unittest.TestCase):
                 "album_title": "Public Showcase",
                 "album_visibility": "public",
                 "album_external_urls": "https://cdn.example.org/alb1.webp",
-            }
+            },
+            existing_asset_uuids=created_uuids,
         )
         # Create an editorial post embedding [[image:...]], [[gallery:...]], and a private [[image:...]]
         post = self.crud.create_record(
@@ -212,11 +215,14 @@ class TestV514ImageGalleryImgBB(unittest.TestCase):
         self.assertTrue(res_on["ok"])
         out_dir = self.paths.builds_dir
         gal_index = (out_dir / "gallery" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("Public Shot 2", gal_index)
         self.assertIn("Public Showcase", gal_index)
+        self.assertIn("albums/public-showcase/index.html", gal_index)
         self.assertNotIn("Secret Private Shot", gal_index)
-        self.assertTrue((out_dir / "gallery" / "page" / "2" / "index.html").exists())
         self.assertTrue((out_dir / "gallery" / "albums" / "public-showcase" / "index.html").exists())
+        alb_index = (out_dir / "gallery" / "albums" / "public-showcase" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Public Shot 2", alb_index)
+        self.assertNotIn("Secret Private Shot", alb_index)
+        self.assertTrue((out_dir / "gallery" / "albums" / "public-showcase" / "page" / "2" / "index.html").exists())
 
         post_html = (out_dir / "blog" / "uncategorized" / "gallery-embed-post" / "index.html").read_text(encoding="utf-8")
         self.assertIn("https://cdn.example.org/gal-0.webp", post_html)

@@ -164,6 +164,42 @@ class TestASTCodeQuality(unittest.TestCase):
                 raw_tables.append(bp_file.name)
         self.assertEqual(raw_tables, [], f"Raw .table-scroll markup found instead of render_scroll_table(): {raw_tables}")
 
+    def test_zero_inline_styles_sharp_zero_radius_and_no_red_th_borders(self) -> None:
+        """Enforce POL_10_6A/POL_05_2A/POL_WHTM_3A across IntegrityCMS blueprints, templates, and stylesheets."""
+        inline_style_re = re.compile(r"""\bstyle\s*=\s*["']""", re.IGNORECASE)
+        inline_hits = []
+        for target_file in sorted(
+            list((self.root / "src" / "web" / "blueprints").glob("*.py"))
+            + list((self.root / "resources" / "themes" / "default" / "templates").rglob("*.html"))
+        ):
+            if inline_style_re.search(target_file.read_text(encoding="utf-8")):
+                inline_hits.append(str(target_file.relative_to(self.root)))
+        self.assertEqual(inline_hits, [], f"Inline style attributes found in blueprints/templates: {inline_hits}")
+
+        radius_re = re.compile(r"border-radius\s*:\s*([^;{}]+)", re.IGNORECASE)
+        allowed_radius_re = re.compile(r"^(?:0(?:px|rem|em|%)?(?:\s+!important)?|var\(--radius[^)]*\))$", re.IGNORECASE)
+        red_th_re = re.compile(
+            r"\bth\b[^{}]*\{[^{}]*border-top\s*:[^;{}]*(?:var\(--accent-red\)|#de2626)",
+            re.IGNORECASE | re.DOTALL,
+        )
+        css_files = sorted(
+            list((self.root / "resources" / "themes" / "default" / "styles").rglob("*.css"))
+            + [self.root / "resources" / "scripts" / "admin-shell.css"]
+        )
+        radius_hits = []
+        red_th_hits = []
+        for css_file in css_files:
+            css_text = css_file.read_text(encoding="utf-8")
+            rel = str(css_file.relative_to(self.root))
+            for match in radius_re.finditer(css_text):
+                val = match.group(1).strip()
+                if not allowed_radius_re.fullmatch(val):
+                    radius_hits.append(f"{rel} ({val})")
+            if red_th_re.search(css_text):
+                red_th_hits.append(rel)
+        self.assertEqual(radius_hits, [], f"Non-zero border-radius found in IntegrityCMS CSS: {radius_hits}")
+        self.assertEqual(red_th_hits, [], f"Red border-top on table th found in IntegrityCMS CSS: {red_th_hits}")
+
 
 if __name__ == "__main__":
     unittest.main()

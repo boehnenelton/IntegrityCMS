@@ -295,6 +295,43 @@ class TestV542AlbumGalleryAndProjectCarousel(unittest.TestCase):
                 bad_calls.append(bp_file.name)
         self.assertEqual(bad_calls, [], f"Invalid level= kwarg in redirect_with_flash: {bad_calls}")
 
+    def test_v551_gallery_update2_albums_first_then_selected_album_image_feed(self) -> None:
+        """Update 2: /gallery/index.html renders albums first; selecting an album renders its paginated image feed."""
+        from src.domain.dom_link_checker import check_build_internal_links
+
+        gal_svc = ImageGalleryService(self.paths)
+        custom_album = gal_svc.create_album(
+            {"album_title": "Field Expedition", "album_slug": "field-expedition", "album_desc": "Field photos"}
+        )
+        for idx in range(6):
+            gal_svc._register_local_bytes(
+                filename=f"exp_{idx}.png",
+                raw_bytes=_make_png_bytes((20 + idx * 30, 80, 140)),
+                caption=f"Expedition Shot {idx}",
+                album_uuid=custom_album[FIELDS.RECORD_UUID],
+            )
+        res = StaticSiteBuilder(self.paths).build(clean=True)
+        self.assertTrue(res.get("ok"), res)
+
+        gal_index = (self.paths.builds_dir / "gallery" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Gallery Albums", gal_index)
+        self.assertIn("Field Expedition", gal_index)
+        self.assertIn("albums/field-expedition/index.html", gal_index)
+        self.assertIn("Album - 6 Images", gal_index)
+        self.assertNotIn("Expedition Shot 0", gal_index)
+
+        alb_page_1 = (self.paths.builds_dir / "gallery" / "albums" / "field-expedition" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("All Albums", alb_page_1)
+        self.assertIn("Field Expedition", alb_page_1)
+        self.assertIn("Expedition Shot 0", alb_page_1)
+        self.assertTrue(
+            (self.paths.builds_dir / "gallery" / "albums" / "field-expedition" / "page" / "2" / "index.html").is_file()
+        )
+        link_report = check_build_internal_links(self.paths.builds_dir)
+        self.assertEqual(link_report.get("broken_count", 0), 0, link_report)
+
 
 if __name__ == "__main__":
     unittest.main()

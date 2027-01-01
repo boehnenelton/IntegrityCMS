@@ -63,6 +63,7 @@ ALLOWED_SITE_CONFIG_KEYS = frozenset(
         "font_mono",
         "strip_exif_on_upload",
         "video_embed_hosts",
+        "cloudflare_project",
     }
 )
 

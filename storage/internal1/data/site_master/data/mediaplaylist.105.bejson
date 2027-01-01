@@ -38,5 +38,24 @@
       "field_uuid": "b25ce0d7-67aa-4b6c-89a5-1ec509efaec9"
     }
   ],
-  "Values": []
+  "Values": [
+    [
+      "2349fe0a-4dfc-4d7d-a93a-6da9b538d67d",
+      "2349fe0a-4dfc-4d7d-a93a-6da9b538d67d",
+      "unsorted",
+      "Unsorted",
+      "Built-in default album for unsorted gallery images.",
+      "[]",
+      null
+    ],
+    [
+      "aef929b8-c599-492e-ae76-cb9d4e2649ef",
+      "aef929b8-c599-492e-ae76-cb9d4e2649ef",
+      "project-integrity-cms",
+      "IntegrityCMS Album",
+      "Project-scoped image album for IntegrityCMS.",
+      "[\"c17f19d4-c722-4982-8042-0083f86607fb\", \"7f7e88d6-4af0-4b6c-8e89-27be024051fb\", \"2138a917-d7a7-45fd-a7e4-45551874ba2a\", \"af11beb0-9bd7-41de-9186-cd5d43c6b733\", \"53e031ef-c170-49a7-8d99-38da5cf13999\", \"a922a9c9-9bba-45e6-b3fb-1b8ce473b8a3\", \"fcd4beeb-e80c-4655-b81e-9b9b8fd633b2\", \"2f28e9b1-4274-48ef-96cd-ff01ceea4b53\"]",
+      null
+    ]
+  ]
 }

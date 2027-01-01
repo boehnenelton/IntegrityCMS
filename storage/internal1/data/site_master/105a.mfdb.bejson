@@ -68,7 +68,7 @@
       "MediaAsset",
       "data/mediaasset.105.bejson",
       "Deduplicated media assets and brand default backdrops",
-      29,
+      37,
       "1.0",
       "asset_uuid"
     ],
@@ -185,7 +185,7 @@
       "MediaPlaylist",
       "data/mediaplaylist.105.bejson",
       "Curated playlists referencing ExternalMedia UUIDs",
-      0,
+      2,
       "1.0",
       "playlist_uuid"
     ],

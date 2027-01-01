@@ -118,9 +118,22 @@ def cmd_preview(paths: CMSPaths, args: argparse.Namespace) -> int:
 
 def cmd_deploy(paths: CMSPaths, args: argparse.Namespace) -> int:
     """Perform cmd deploy."""
+    project_name = str(args.project or "").strip()
+    if not project_name:
+        from src.services.svc_entity_crud import EntityCRUDService
+
+        project_name = str(EntityCRUDService(paths).get_site_config_map().get("cloudflare_project") or "").strip()
+    if not project_name:
+        _write_stdout(
+            json.dumps(
+                {"ok": False, "error": "Missing --project and SiteConfig.cloudflare_project is empty."},
+                indent=2,
+            )
+        )
+        return 1
     res = deploy_to_cloudflare_pages(
         paths,
-        project_name=args.project,
+        project_name=project_name,
         token_pointer_ref=args.token_ref,
         dry_run=args.dry_run,
     )
@@ -798,7 +811,11 @@ def build_parser() -> argparse.ArgumentParser:
     preview_sub.add_argument("--once", action="store_true", help="Start and stop immediately (smoke test)")
 
     deploy_sub = sub.add_parser("deploy", help="Deploy active slot build/ to Cloudflare Pages")
-    deploy_sub.add_argument("--project", required=True, help="Cloudflare Pages project name")
+    deploy_sub.add_argument(
+        "--project",
+        default="",
+        help="Cloudflare Pages project name (defaults to SiteConfig.cloudflare_project)",
+    )
     deploy_sub.add_argument("--token-ref", default="ENV:CLOUDFLARE_API_TOKEN")
     deploy_sub.add_argument("--dry-run", action="store_true")
 
