@@ -335,7 +335,7 @@ def videos_index() -> Any:
     if request.method == "POST":
         saved = video_svc.create_video(dict(request.form))
         if saved.get("media_asset_warning"):
-            return redirect_with_flash("/videos", saved["media_asset_warning"], level="error")
+            return redirect_with_flash("/videos", saved["media_asset_warning"], "err")
         return redirect_with_flash("/videos", "Saved video entry.")
 
     source_filter = (request.args.get("source") or "").strip().lower() or None
@@ -391,7 +391,7 @@ def videos_new() -> Any:
     if request.method == "POST":
         saved = video_svc.create_video(dict(request.form))
         if saved.get("media_asset_warning"):
-            return redirect_with_flash("/videos", saved["media_asset_warning"], level="error")
+            return redirect_with_flash("/videos", saved["media_asset_warning"], "err")
         return redirect_with_flash("/videos", "Created video page.")
 
     default_source = normalize_video_source_type(request.args.get("source") or "youtube")
@@ -421,12 +421,12 @@ def videos_edit(record_uuid: str) -> Any:
     if request.method == "POST":
         saved = video_svc.update_video(record_uuid, dict(request.form))
         if saved.get("media_asset_warning"):
-            return redirect_with_flash("/videos", saved["media_asset_warning"], level="error")
+            return redirect_with_flash("/videos", saved["media_asset_warning"], "err")
         return redirect_with_flash("/videos", "Updated video page.")
 
     video_record = video_svc.get_video(record_uuid)
     if not video_record:
-        return redirect_with_flash("/videos", "Video record not found.", level="error")
+        return redirect_with_flash("/videos", "Video record not found.", "err")
 
     body = _render_video_editor_form(
         action_url=f"/videos/edit/{record_uuid}",

@@ -69,7 +69,7 @@ def _render_card_media_block(
             img_src = escape_user_text(
                 sanitize_url(raw_asset_ref, allow_relative=False, default=backdrop_src), quote=True
             )
-        elif raw_asset_ref.startswith("projects/"):
+        elif raw_asset_ref.startswith(("projects/", "images/")):
             img_src = escape_user_text(f"{safe_prefix}{raw_asset_ref}", quote=True)
         else:
             img_src = escape_user_text(f"{safe_prefix}assets/{raw_asset_ref}", quote=True)

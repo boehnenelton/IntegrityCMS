@@ -56,7 +56,7 @@ class TestV483RedTeamTop3Hardening(unittest.TestCase):
         # 2. Unclosed tags are auto-closed in LIFO order
         self.assertEqual(
             sanitize_html('<table><tr><td>cell'),
-            "<table><tr><td>cell</td></tr></table>",
+            '<div class="becss-table-wrap"><table><tr><td>cell</td></tr></table></div>',
         )
         self.assertEqual(
             sanitize_html('<a href="https://example.com">unclosed'),

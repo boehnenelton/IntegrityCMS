@@ -544,3 +544,180 @@ html[data-theme="light"] .becss-project-brand__img[alt*="logo"] {
   color: var(--fg-primary);
   border-color: var(--fg-primary);
 }
+
+/* ==========================================================================
+   POLICY CMS-STYLE-01: GLOBAL AUTO-STYLED CONTENT SECTIONS, TABLES & LIGHT THEME
+   ========================================================================== */
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) section {
+  margin: var(--space-6) 0;
+  min-width: 0;
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--fg-primary);
+  font-family: var(--font-heading);
+  line-height: 1.25;
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) blockquote {
+  margin: var(--space-5) 0;
+  padding: var(--space-3) var(--space-5);
+  border-left: 2px solid var(--accent-red);
+  background: var(--bg-surface);
+  color: var(--fg-secondary);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Mandatory Contained Horizontal-Scroll Table Styling (Auto-Styled Bare, Classed & EBook Tables) */
+.becss-table-wrap,
+.table-container {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: var(--space-5) 0;
+  border: 1px solid var(--border-color);
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  background: var(--bg-surface);
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(th, td) {
+  padding: var(--space-4) var(--space-5);
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) th {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-primary);
+  background: var(--bg-surface-elevated);
+  border-top: 2px solid var(--accent-red);
+  white-space: nowrap;
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) td {
+  color: var(--fg-secondary);
+}
+
+/* Runtime & Static Light Theme Global Emphasis (Policy CMS-STYLE-01):
+   #DE2626 for subtle emphasis, labels, and bolds; headers remain strictly black (--fg-primary). */
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main) :is(strong, b, label, dt, .becss-label, .eyebrow, .badge-label) {
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-doc-meta__item strong, .becss-doc-bejson-summary strong) {
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main) :is(h1, h2, h3, h4, h5, h6, h1 strong, h2 strong, h3 strong, h4 strong, h5 strong, h6 strong, h1 b, h2 b, h3 b, h4 b, h5 b, h6 b, h1 a:not(.becss-project-link-pill), h2 a:not(.becss-project-link-pill), h3 a:not(.becss-project-link-pill), h4 a:not(.becss-project-link-pill), h5 a:not(.becss-project-link-pill), h6 a:not(.becss-project-link-pill)) {
+  color: var(--fg-primary);
+}
+
+/* Policy CMS-STYLE-01 (Light Theme ONLY): Black header cells with white text, darker black table borders,
+   crisp black body/list/table text, distinct codeblocks & notes, and #DE2626 active links without bg change.
+   (Zero hardcoded hex literals; Dark Theme untouched.) */
+html[data-theme="light"] :is(.becss-table-wrap, .table-container) {
+  border: 1px solid var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(table, .becss-table, .becss-spec-table) {
+  border-color: var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) th {
+  background-color: var(--surface-object-bg);
+  color: var(--surface-object-fg);
+  border-top: 2px solid var(--accent-red);
+  border-bottom: 1px solid var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) td {
+  color: var(--fg-primary);
+  border-bottom: 1px solid var(--table-row-border);
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section) :is(p, li, dd) {
+  color: var(--fg-primary);
+}
+
+/* Codeblocks & Schema Text Boxes: word-wrap + horizontal scroll containment */
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) pre {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.becss-schema-box,
+.becss-doc-code {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  padding: var(--space-4);
+  margin: var(--space-5) 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.becss-schema-box--scroll,
+.becss-schema-box[data-scroll="horizontal"] {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-wrap: normal;
+}
+
+html[data-theme="light"] :is(.becss-topbar__nav, .becss-drawer__nav, .becss-doc-toc, .becss-doc-sidebar__list) a.is-active,
+html[data-theme="light"] a[aria-current="page"]:not(.becss-pill):not(.becss-badge) {
+  color: var(--accent-red);
+  background-color: transparent;
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section) :is(pre, code, blockquote, .becss-note, .becss-schema-box) {
+  color: var(--fg-secondary);
+}
+
+html[data-theme="light"] :is(.becss-schema-box, .becss-doc-code) {
+  border: 1px solid var(--surface-object-border);
+}

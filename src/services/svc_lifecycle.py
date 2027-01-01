@@ -486,6 +486,7 @@ def _reset_wipe_dirs(paths: CMSPaths) -> List[Path]:
         paths.site_master_dir,
         paths.content_bodies_dir,
         paths.assets_dir,
+        paths.images_dir,
         paths.standalone_apps_dir,
         paths.projects_media_dir,
     ]

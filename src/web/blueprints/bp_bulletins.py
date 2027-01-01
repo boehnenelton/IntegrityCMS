@@ -181,9 +181,9 @@ def bulletins_new() -> Any:
     body = normalize_bulletin_body(request.form.get(FIELDS.BULLETIN_BODY) or "")
     status = (request.form.get(FIELDS.BULLETIN_STATUS) or "published").strip().lower()
     if status not in BULLETIN_STATUS_OPTIONS:
-        return redirect_with_flash("/bulletins", f"Invalid bulletin status: {status!r}.", level="err")
+        return redirect_with_flash("/bulletins", f"Invalid bulletin status: {status!r}.", "err")
     if not title or not body:
-        return redirect_with_flash("/bulletins", "Bulletin title and text are required.", level="err")
+        return redirect_with_flash("/bulletins", "Bulletin title and text are required.", "err")
     try:
         proj_uuid = _validate_bulletin_project(crud, request.form.get(FIELDS.BULLETIN_PROJECT_UUID_FK, ""))
     except ValueError as exc:
@@ -209,7 +209,7 @@ def bulletins_edit(record_uuid: str) -> Any:
     crud = EntityCRUDService(paths)
     record = crud.get_record("BulletinRecord", record_uuid)
     if not record:
-        return redirect_with_flash("/bulletins", "Bulletin not found.", level="err")
+        return redirect_with_flash("/bulletins", "Bulletin not found.", "err")
 
     if request.method == "POST":
         title = (request.form.get(FIELDS.BULLETIN_TITLE) or "").strip()[:120]
@@ -218,11 +218,10 @@ def bulletins_edit(record_uuid: str) -> Any:
         if status not in BULLETIN_STATUS_OPTIONS:
             return redirect_with_flash(
                 f"/bulletins/edit/{record_uuid}",
-                f"Invalid bulletin status: {status!r}.",
-                level="err"
+                f"Invalid bulletin status: {status!r}.", "err"
             )
         if not title or not body:
-            return redirect_with_flash(f"/bulletins/edit/{record_uuid}", "Title and text are required.", level="err")
+            return redirect_with_flash(f"/bulletins/edit/{record_uuid}", "Title and text are required.", "err")
         try:
             proj_uuid = _validate_bulletin_project(crud, request.form.get(FIELDS.BULLETIN_PROJECT_UUID_FK, ""))
         except ValueError as exc:

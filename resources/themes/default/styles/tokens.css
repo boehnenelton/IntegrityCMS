@@ -59,6 +59,10 @@ html[data-theme="light"] {
   --border-strong: rgba(0, 0, 0, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
+  --surface-object-bg: #000000;
+  --surface-object-fg: #FFFFFF;
+  --surface-object-border: #000000;
+  --table-row-border: rgba(0, 0, 0, 0.35);
   --badge-link-fg: #DE2626;
   --badge-link-border: rgba(222, 38, 38, 0.32);
   --radius-main: 0px;

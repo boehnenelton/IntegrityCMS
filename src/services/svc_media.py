@@ -558,6 +558,15 @@ class MediaService:
             return {"record_uuid": asset_uuid, "updated": []}
         return self.db.update_record("MediaAsset", asset_uuid, filtered)
 
+    def _resolve_media_disk_path(self, filename: str) -> Path:
+        """Resolve confined on-disk path for images/, projects/, or assets/ media records."""
+        clean_rel = str(filename or "").lstrip("/")
+        if clean_rel.startswith("images/"):
+            return self.paths.resolve_confined(clean_rel[len("images/"):], self.paths.images_dir)
+        if clean_rel.startswith("projects/"):
+            return self.paths.resolve_confined(clean_rel[len("projects/"):], self.paths.projects_media_dir)
+        return self.paths.resolve_confined(clean_rel, self.paths.assets_dir)
+
     def delete_asset(self, asset_uuid: str) -> bool:
         """Delete asset."""
         with self.db.write_lock():
@@ -573,7 +582,7 @@ class MediaService:
                     row.get(FIELDS.ASSET_FILENAME) == filename for row in self.db.load_records("MediaAsset")
                 )
                 if not still_referenced:
-                    target = self.paths.resolve_confined(filename, self.paths.assets_dir)
+                    target = self._resolve_media_disk_path(filename)
                     target.unlink(missing_ok=True)
                     thumb_path = self.paths.thumbs_dir / thumbnail_filename(filename)
                     thumb_path.unlink(missing_ok=True)

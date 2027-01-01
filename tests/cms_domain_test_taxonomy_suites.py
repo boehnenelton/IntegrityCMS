@@ -120,6 +120,7 @@ CMS_DOMAIN_TEST_TAXONOMY_REGISTRY: Dict[str, Tuple[str, ...]] = {
         "test_v500_red_team_remediation.py",
         "test_v504_security_privacy_polish.py",
         "test_v515_gallery_cohesion_redteam.py",
+        "test_v542_album_gallery_and_project_carousel.py",
         "test_v522_red_team_remediation.py",
     ),
     "Cms_Static_Builder_And_Theme_Contracts_Suite": (
@@ -129,6 +130,7 @@ CMS_DOMAIN_TEST_TAXONOMY_REGISTRY: Dict[str, Tuple[str, ...]] = {
         "test_v484_cohesion_design_and_breadcrumbs.py",
         "test_v4_becss_mobile_overhaul.py",
         "test_v526_typography_preset.py",
+        "test_v546_light_theme_content_and_table_audit.py",
         "test_v529_style_consistency.py",
     ),
 }

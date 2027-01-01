@@ -676,3 +676,65 @@
     boot();
   }
 })();
+
+(function () {
+  function initProjectCarousels() {
+    var carousels = document.querySelectorAll("[data-becss-carousel]");
+    carousels.forEach(function (root) {
+      var mainImg = root.querySelector("[data-carousel-main]");
+      var captionEl = root.querySelector("[data-carousel-caption]");
+      var counterEl = root.querySelector("[data-carousel-counter]");
+      var prevBtn = root.querySelector("[data-carousel-prev]");
+      var nextBtn = root.querySelector("[data-carousel-next]");
+      var thumbs = Array.prototype.slice.call(root.querySelectorAll("[data-carousel-thumb]"));
+      if (!mainImg || !thumbs.length) return;
+      var currentIdx = 0;
+
+      function selectSlide(nextIdx) {
+        var total = thumbs.length;
+        currentIdx = ((nextIdx % total) + total) % total;
+        var activeThumb = thumbs[currentIdx];
+        mainImg.src = activeThumb.getAttribute("data-src") || "";
+        mainImg.alt = activeThumb.getAttribute("data-alt") || "";
+        if (captionEl) {
+          captionEl.textContent = activeThumb.getAttribute("data-caption") || "";
+        }
+        if (counterEl) {
+          counterEl.textContent = (currentIdx + 1) + " / " + total;
+        }
+        thumbs.forEach(function (btn, idx) {
+          var isAct = idx === currentIdx;
+          btn.classList.toggle("is-active", isAct);
+          btn.setAttribute("aria-selected", isAct ? "true" : "false");
+        });
+        if (typeof activeThumb.scrollIntoView === "function") {
+          activeThumb.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        }
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener("click", function () { selectSlide(currentIdx - 1); });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener("click", function () { selectSlide(currentIdx + 1); });
+      }
+      thumbs.forEach(function (btn, idx) {
+        btn.addEventListener("click", function () { selectSlide(idx); });
+      });
+      root.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          selectSlide(currentIdx - 1);
+        } else if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          selectSlide(currentIdx + 1);
+        }
+      });
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initProjectCarousels);
+  } else {
+    initProjectCarousels();
+  }
+})();

@@ -33,6 +33,9 @@ from src.domain.dom_service_payload_contracts import (
 from src.infra.inf_paths import CMSPaths, write_bytes_atomic
 from src.infra.inf_time import utc_now_iso
 from src.services.svc_entity_crud import EntityCRUDService
+from src.domain.dom_gallery import encode_album_metadata
+from src.services.svc_gallery import ImageGalleryService
+from src.services.svc_media import thumbnail_filename
 from src.services.svc_media import (
     ALLOWED_RASTER_EXTENSIONS,
     validate_media_upload,
@@ -253,14 +256,41 @@ class ProjectService:
             new_dir.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(old_dir), str(new_dir))
             return
-        old_media = old_dir / "media"
-        new_media = new_dir / "media"
-        if old_media.exists() and not old_media.is_symlink():
-            new_media.mkdir(parents=True, exist_ok=True)
-            for src_file in sorted(old_media.iterdir()):
-                if src_file.is_file() and not src_file.is_symlink():
-                    shutil.move(str(src_file), str(new_media / src_file.name))
+        for sub_name in ("media", "album"):
+            old_sub = old_dir / sub_name
+            new_sub = new_dir / sub_name
+            if old_sub.exists() and not old_sub.is_symlink():
+                new_sub.mkdir(parents=True, exist_ok=True)
+                for src_file in sorted(old_sub.iterdir()):
+                    if src_file.is_file() and not src_file.is_symlink():
+                        shutil.move(str(src_file), str(new_sub / src_file.name))
         shutil.rmtree(old_dir, ignore_errors=True)
+
+    def _relocate_project_album_records(self, project_uuid: str, old_slug: str, new_slug: str) -> None:
+        """Rewrite project album MediaAsset paths and album_meta after a project slug rename."""
+        if not old_slug or not new_slug or old_slug == new_slug:
+            return
+        old_prefix = f"projects/{old_slug}/album/"
+        new_prefix = f"projects/{new_slug}/album/"
+        asset_updates: Dict[str, Dict[str, Any]] = {}
+        for asset in self.crud.list_records("MediaAsset"):
+            fname = str(asset.get(FIELDS.ASSET_FILENAME) or "")
+            if fname.startswith(old_prefix):
+                updated_fname = new_prefix + fname[len(old_prefix):]
+                asset_updates[asset[FIELDS.RECORD_UUID]] = {"asset_filename": updated_fname}
+                old_thumb = self.paths.thumbs_dir / thumbnail_filename(fname)
+                new_thumb = self.paths.thumbs_dir / thumbnail_filename(updated_fname)
+                if old_thumb.is_file():
+                    shutil.move(str(old_thumb), str(new_thumb))
+        if asset_updates:
+            self.crud.db.batch_update_records("MediaAsset", asset_updates)
+        gal_svc = ImageGalleryService(self.paths)
+        proj_album = gal_svc.get_project_album(project_uuid)
+        if proj_album:
+            meta = dict(proj_album.get("album_meta") or {})
+            meta["project_slug"] = new_slug
+            meta["album_dir"] = f"projects/{new_slug}/album"
+            self.crud.db.write_content_body(proj_album[FIELDS.RECORD_UUID], encode_album_metadata(meta))
 
     def update_project(
         self,
@@ -307,6 +337,7 @@ class ProjectService:
                 )
             )
             self._relocate_project_media_dir(old_slug, final_slug)
+            self._relocate_project_album_records(project_uuid, old_slug, final_slug)
             return self.crud.update_record(
                 "ProjectShowcase",
                 project_uuid,
@@ -341,6 +372,12 @@ class ProjectService:
             }
             if page_detach_batch:
                 self.crud.db.batch_update_records("PageRecord", page_detach_batch)
+            gal_svc = ImageGalleryService(self.paths)
+            proj_album = gal_svc.get_project_album(project_uuid)
+            if proj_album:
+                for asset_uid in list(proj_album.get("asset_uuids") or []):
+                    gal_svc.delete_project_album_image(project_uuid, asset_uid)
+                gal_svc.delete_album(proj_album[FIELDS.RECORD_UUID], acting_project_uuid=project_uuid)
             deleted = self.crud.delete_record("ProjectShowcase", project_uuid)
             if deleted and proj_slug:
                 proj_dir = self.paths.project_dir(proj_slug)
@@ -505,6 +542,32 @@ class ProjectService:
                     {"project_spec_meta_json": serialize_project_meta(meta)},
                 )
             return existed or changed
+
+    def list_project_album_images(self, project_uuid: str) -> List[Dict[str, Any]]:
+        """Return ordered image records from the owning project's dedicated album."""
+        album = ImageGalleryService(self.paths).get_project_album(project_uuid)
+        if not album:
+            return []
+        return list(album.get("items") or [])
+
+    def upload_project_album_image(
+        self,
+        project_uuid: str,
+        original_name: str,
+        raw_bytes: bytes,
+        caption: str = "",
+    ) -> Dict[str, Any]:
+        """Auto-create the project's album if needed and store an image under projects/<slug>/album/."""
+        return ImageGalleryService(self.paths).add_project_album_image(
+            project_uuid=project_uuid,
+            original_name=original_name,
+            raw_bytes=raw_bytes,
+            caption=caption or original_name,
+        )
+
+    def delete_project_album_image(self, project_uuid: str, asset_uuid: str) -> bool:
+        """Delete an image from the owning project's dedicated album."""
+        return ImageGalleryService(self.paths).delete_project_album_image(project_uuid, asset_uuid)
 
     def list_sub_pages(self, project_uuid: str) -> List[Dict[str, Any]]:
         """List sub pages."""

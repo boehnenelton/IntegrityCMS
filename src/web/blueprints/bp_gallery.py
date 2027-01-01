@@ -226,15 +226,33 @@ def _render_album_rows(albums: List[Dict[str, Any]]) -> str:
         slug = html.escape(str(album.get(FIELDS.PLAYLIST_SLUG) or ""))
         vis = html.escape(str(meta.get("visibility") or "public"))
         count = len(album.get("items") or [])
-        actions = (
-            '<div class="row-actions">'
-            f'<a class="btn" href="/gallery-admin/albums/edit/{html.escape(str(uid), quote=True)}">Edit</a>'
-            f'<form method="post" action="/gallery-admin/albums/delete/{html.escape(str(uid), quote=True)}" '
-            f'class="icms-inline-form">{csrf_input()}'
-            '<button class="btn btn-danger" type="submit">Delete</button></form></div>'
-        )
+        is_project_album = str(meta.get("owner_scope") or "standard") == "project"
+        is_default_unsorted = bool(meta.get("is_default_unsorted")) or slug == "unsorted"
+        badge = ""
+        if is_project_album:
+            badge = " <span class='badge'>Project Album</span>"
+        elif is_default_unsorted:
+            badge = " <span class='badge'>Default</span>"
+        if is_project_album:
+            actions = '<span class="muted">Managed by owning project</span>'
+        else:
+            del_btn = (
+                ""
+                if is_default_unsorted
+                else (
+                    f'<form method="post" action="/gallery-admin/albums/delete/{uid}" '
+                    f'class="icms-inline-form">{csrf_input()}'
+                    '<button class="btn btn-danger" type="submit">Delete</button></form>'
+                )
+            )
+            actions = (
+                '<div class="row-actions">'
+                f'<a class="btn" href="/gallery-admin/albums/edit/{uid}">Edit</a>'
+                f"{del_btn}</div>"
+            )
         rows.append(
-            f"<tr><td>{actions}</td><td><strong>{title}</strong><div class='muted'>[[gallery:{slug}]]</div></td>"
+            f"<tr><td>{actions}</td><td><strong>{title}</strong>{badge}"
+            f"<div class='muted'>[[gallery:{slug}]]</div></td>"
             f"<td>{vis}</td><td>{count}</td></tr>"
         )
     if not rows:
@@ -289,7 +307,7 @@ def gallery_settings_save() -> Any:
     try:
         ImageGalleryService(paths).save_gallery_settings(dict(request.form))
     except ValueError as exc:
-        return redirect_with_flash("/gallery-admin", str(exc), level="error")
+        return redirect_with_flash("/gallery-admin", str(exc), "err")
     return redirect_with_flash("/gallery-admin", "Saved Image Gallery & ImgBB settings.")
 
 
@@ -327,11 +345,10 @@ def gallery_imgbb_upload() -> Any:
             return redirect_with_flash("/gallery-admin", "Tracked external image URL in Gallery.")
         return redirect_with_flash(
             "/gallery-admin",
-            "Select a server file or enter an external image URL.",
-            level="error"
+            "Select a server file or enter an external image URL.", "err"
         )
     except (ValueError, RuntimeError) as exc:
-        return redirect_with_flash("/gallery-admin", str(exc), level="error")
+        return redirect_with_flash("/gallery-admin", str(exc), "err")
 
 
 @bp_gallery.route("/gallery-admin/assign-post", methods=["POST"])
@@ -342,11 +359,11 @@ def gallery_assign_post() -> Any:
     page_uuid = str(request.form.get(FIELDS.PAGE_UUID) or "").strip()
     slot = str(request.form.get("slot") or "featured").strip()
     if not asset_uuid or not page_uuid:
-        return redirect_with_flash("/gallery-admin", "Choose a target Editorial post first.", level="error")
+        return redirect_with_flash("/gallery-admin", "Choose a target Editorial post first.", "err")
     try:
         ImageGalleryService(paths).assign_image_to_post(asset_uuid, page_uuid, slot=slot)
     except ValueError as exc:
-        return redirect_with_flash("/gallery-admin", str(exc), level="error")
+        return redirect_with_flash("/gallery-admin", str(exc), "err")
     return redirect_with_flash("/gallery-admin", f"Assigned image as post {slot} asset.")
 
 
@@ -358,11 +375,11 @@ def gallery_assign_project() -> Any:
     project_uuid = str(request.form.get(FIELDS.PROJECT_UUID) or "").strip()
     slot = str(request.form.get("slot") or "featured").strip()
     if not asset_uuid or not project_uuid:
-        return redirect_with_flash("/gallery-admin", "Choose a target Project first.", level="error")
+        return redirect_with_flash("/gallery-admin", "Choose a target Project first.", "err")
     try:
         ImageGalleryService(paths).assign_image_to_project(asset_uuid, project_uuid, slot=slot)
     except ValueError as exc:
-        return redirect_with_flash("/gallery-admin", str(exc), level="error")
+        return redirect_with_flash("/gallery-admin", str(exc), "err")
     return redirect_with_flash("/gallery-admin", "Assigned image as project asset.")
 
 
@@ -372,7 +389,7 @@ def gallery_image_delete(asset_uuid: str) -> Any:
     paths = current_app.config["CMS_PATHS"]
     deleted = ImageGalleryService(paths).delete_image(asset_uuid)
     if not deleted:
-        return redirect_with_flash("/gallery-admin", "Image not found.", level="error")
+        return redirect_with_flash("/gallery-admin", "Image not found.", "err")
     return redirect_with_flash("/gallery-admin", "Deleted tracked image and updated albums.")
 
 
@@ -386,12 +403,12 @@ def gallery_image_edit(asset_uuid: str) -> Any:
         try:
             svc.update_image_metadata(asset_uuid, dict(request.form))
         except ValueError as exc:
-            return redirect_with_flash("/gallery-admin", str(exc), level="error")
+            return redirect_with_flash("/gallery-admin", str(exc), "err")
         return redirect_with_flash("/gallery-admin", "Updated image metadata.")
 
     img = svc.get_image(asset_uuid)
     if not img:
-        return redirect_with_flash("/gallery-admin", "Image not found.", level="error")
+        return redirect_with_flash("/gallery-admin", "Image not found.", "err")
     meta = img.get("gallery_meta") or {}
     projects = crud.list_records("ProjectShowcase")
     proj_opts = _render_options(projects, "record_uuid", "project_title", str(meta.get(FIELDS.PROJECT_UUID) or ""))
@@ -438,7 +455,7 @@ def gallery_albums() -> Any:
                 existing_asset_uuids=request.form.getlist("existing_asset_uuids"),
             )
         except (ValueError, RuntimeError) as exc:
-            return redirect_with_flash("/gallery-admin/albums", str(exc), level="error")
+            return redirect_with_flash("/gallery-admin/albums", str(exc), "err")
         return redirect_with_flash("/gallery-admin/albums", "Created image album.")
 
     albums = svc.list_albums()
@@ -516,13 +533,19 @@ def gallery_album_edit(album_uuid: str) -> Any:
                 selected_asset_uuids=request.form.getlist("existing_asset_uuids"),
             )
         except (ValueError, RuntimeError) as exc:
-            return redirect_with_flash("/gallery-admin/albums", str(exc), level="error")
+            return redirect_with_flash("/gallery-admin/albums", str(exc), "err")
         return redirect_with_flash("/gallery-admin/albums", "Updated image album.")
 
     album = svc.get_album(album_uuid)
     if not album:
-        return redirect_with_flash("/gallery-admin/albums", "Album not found.", level="error")
+        return redirect_with_flash("/gallery-admin/albums", "Album not found.", "err")
     meta = album.get("album_meta") or {}
+    if str(meta.get("owner_scope") or "standard") == "project":
+        return redirect_with_flash(
+            "/gallery-admin/albums",
+            "Project-scoped albums can only be managed by their owning project.",
+            "err",
+        )
     current_uids = set(album.get("asset_uuids") or [])
     images = svc.list_images()
     projects = crud.list_records("ProjectShowcase")
@@ -575,5 +598,8 @@ def gallery_album_edit(album_uuid: str) -> Any:
 def gallery_album_delete(album_uuid: str) -> Any:
     """Handle POST /gallery-admin/albums/delete/<album_uuid> (gallery album delete)."""
     paths = current_app.config["CMS_PATHS"]
-    ImageGalleryService(paths).delete_album(album_uuid)
+    try:
+        ImageGalleryService(paths).delete_album(album_uuid)
+    except ValueError as exc:
+        return redirect_with_flash("/gallery-admin/albums", str(exc), "err")
     return redirect_with_flash("/gallery-admin/albums", "Deleted image album.")

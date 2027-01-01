@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
-FALLBACK_PROJECT_VERSION = 541
+FALLBACK_PROJECT_VERSION = 550
 
 
 @lru_cache(maxsize=1)

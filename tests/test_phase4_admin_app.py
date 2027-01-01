@@ -61,6 +61,8 @@ EXPECTED_ROUTES = {
         "/projects/delete/<record_uuid>",
         "/projects/<record_uuid>/media/upload",
         "/projects/<record_uuid>/media/delete/<filename>",
+        "/projects/<record_uuid>/album/upload",
+        "/projects/<record_uuid>/album/delete/<asset_uuid>",
         "/projects/media/<project_slug>/<filename>",
         "/projects/<record_uuid>/pages/new",
         "/projects/<record_uuid>/pages/<sub_slug>/edit",

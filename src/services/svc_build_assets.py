@@ -225,6 +225,8 @@ def copy_storage_assets_and_favicon(
 ) -> None:
     """Copy non-thumbnail storage assets, default branding backdrops, and favicon."""
     _copy_tree_confined_no_symlinks(paths, paths.assets_dir, out_assets, skip_top_dirs={"_thumbs"})
+    if paths.images_dir.is_dir():
+        _copy_tree_confined_no_symlinks(paths, paths.images_dir, out_assets.parent / "images")
 
     branding_out = out_assets / "branding"
     branding_out.mkdir(parents=True, exist_ok=True)
@@ -397,3 +399,45 @@ def prune_unused_assets(
                 pruned_files.append(rel_key)
     log_fn(log_lines, f"Stage 6 OK: Pruned {len(pruned_files)} unreferenced build assets")
     return pruned_files
+
+
+def prune_private_and_disabled_gallery_files(
+    paths: CMSPaths,
+    out_root: Path,
+    private_filenames: Set[str],
+    gallery_enabled: bool,
+    emitted_html: Dict[str, str],
+) -> List[str]:
+    """Remove private gallery files from staging and prune unreferenced images/ when gallery is disabled."""
+    removed: List[str] = []
+    for raw_name in sorted(private_filenames):
+        clean_rel = str(raw_name or "").strip().lstrip("/")
+        if not clean_rel:
+            continue
+        try:
+            if clean_rel.startswith(("images/", "projects/")):
+                candidate = paths.resolve_confined(clean_rel, out_root)
+            else:
+                candidate = paths.resolve_confined(clean_rel, out_root / "assets")
+            if candidate.is_file():
+                candidate.unlink()
+                removed.append(clean_rel)
+        except ValueError:
+            continue
+
+    images_out = out_root / "images"
+    if not gallery_enabled and images_out.is_dir():
+        joined_html = "\n".join(emitted_html.values())
+        for img_file in sorted(images_out.rglob("*")):
+            if not img_file.is_file() or img_file.is_symlink():
+                continue
+            rel_posix = img_file.relative_to(out_root).as_posix()
+            if rel_posix not in joined_html:
+                img_file.unlink()
+                removed.append(rel_posix)
+        for sub_dir in sorted(images_out.rglob("*"), reverse=True):
+            if sub_dir.is_dir() and not any(sub_dir.iterdir()):
+                sub_dir.rmdir()
+        if images_out.is_dir() and not any(images_out.iterdir()):
+            images_out.rmdir()
+    return removed

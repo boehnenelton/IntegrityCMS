@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.domain.dom_card_renderer import render_feed_card
-from src.domain.dom_gallery import resolve_asset_public_src
+from src.domain.dom_gallery import render_project_album_carousel_html, resolve_asset_public_src
 from src.domain.dom_projects import (
     is_project_published,
     parse_project_meta,
@@ -533,17 +533,24 @@ class PortfolioRenderer:
         )
 
     @staticmethod
+    def _project_asset_sort_key(asset_rec: Dict[str, Any]) -> Tuple[int, str, str]:
+        """Sort project album images deterministically ahead of loose linked assets."""
+        fname = str(asset_rec.get(FIELDS.ASSET_FILENAME) or "")
+        return (0 if "/album/" in fname else 1, str(asset_rec.get(FIELDS.ASSET_UPLOADED_AT) or ""), fname)
+
+    @staticmethod
     def _build_project_linked_images_html(
         build_ctx: BuildContext,
         project_record: Dict[str, Any],
         rel_prefix: str,
     ) -> str:
-        """Render non-private project-owned image MediaAssets as a Project Gallery section."""
+        """Render non-private project album and linked image MediaAssets as an interactive carousel."""
         project_uuid = str(project_record.get(FIELDS.RECORD_UUID) or "")
         featured_uuid = str(project_record.get(FIELDS.PROJECT_FEATURED_ASSET_FK) or "")
-        cards: List[str] = []
+        slides: List[Dict[str, str]] = []
         seen_srcs: Set[str] = set()
-        for asset_rec in build_ctx.assets_by_uuid.values():
+        ordered_assets = sorted(build_ctx.assets_by_uuid.values(), key=PortfolioRenderer._project_asset_sort_key)
+        for asset_rec in ordered_assets:
             asset_uuid = str(asset_rec.get(FIELDS.RECORD_UUID) or "")
             if asset_uuid == featured_uuid or asset_uuid in build_ctx.private_gallery_asset_uuids:
                 continue
@@ -554,21 +561,17 @@ class PortfolioRenderer:
             if not img_src or img_src in seen_srcs:
                 continue
             seen_srcs.add(img_src)
-            caption = str(asset_rec.get("asset_alt_text") or raw_fname or "Project image")
-            safe_src = escape_user_text(img_src, quote=True)
-            safe_alt = escape_user_text(caption, quote=True)
-            cards.append(
-                f'<figure class="becss-gallery-card">'
-                f'<img src="{safe_src}" alt="{safe_alt}" loading="lazy">'
-                f'<figcaption>{escape_user_text(caption)}</figcaption>'
-                f'</figure>'
+            caption = str(
+                asset_rec.get(FIELDS.ASSET_CAPTION)
+                or asset_rec.get("asset_alt_text")
+                or asset_rec.get(FIELDS.ASSET_ORIGINAL_NAME)
+                or raw_fname
+                or "Project image"
             )
-        if not cards:
+            slides.append({"src": img_src, "alt": caption, "caption": caption})
+        if not slides:
             return ""
-        return (
-            '<div class="becss-project-gallery"><h3>Project Gallery</h3>'
-            '<div class="becss-gallery-grid">' + "".join(cards) + "</div></div>"
-        )
+        return render_project_album_carousel_html(slides, heading="Project Gallery")
 
     def _build_readme_panel(self, proj_slug: str, bindings: Dict[str, str], rel_prefix: str) -> str:
         """Build readme panel."""

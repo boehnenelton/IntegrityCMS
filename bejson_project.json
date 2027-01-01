@@ -1,10 +1,10 @@
 {
   "Project_Name": "IntegrityCMS",
-  "Project_Version": 541,
-  "Package_Version": 214,
-  "Versioned_UUID": "873b57a6-42ae-4aba-bb8e-2792411e7238",
-  "Archive_Filename": "IntegrityCMS-V541-PKG214.zip",
-  "Updated_At": "2026-12-31",
+  "Project_Version": 550,
+  "Package_Version": 223,
+  "Versioned_UUID": "de6e4a80-c4dc-4059-b86d-6983e0903285",
+  "Archive_Filename": "IntegrityCMS-V550-PKG223.zip",
+  "Updated_At": "2027-01-01",
   "Entrypoint_Relational_IDs": {
     "cms_run.py": "5fe2d852-932f-4f87-a525-434efed99ce0",
     "cms_cli.py": "0e4aa6f9-06d3-40a8-960f-75df84212ead",
@@ -556,8 +556,62 @@
       "package_version": 214,
       "date": "2026-12-31",
       "summary": "Revendored latest libraries_105 V5.9.26 / PKG177 (Release_Version 350 runtime bundle) across all 7 vendored Lib_PY families (Core, Standards, IntegrityCMS, Taxonomies, Tax_Scaffolds, EBook, and the 12 live AI_Core runtime modules + config/), pruned stale vendored test subdirectories, and cleanly 3-way merged all V534/V535 CMS security and audit hardening patches onto the new library baseline."
+    },
+    {
+      "version": 542,
+      "package_version": 215,
+      "date": "2026-12-31",
+      "summary": "Image Gallery Update 1: Album-based images/<album-name>/<image_file> directory structure with protected built-in 'unsorted' default album, auto-created project-scoped albums stored under projects/<project-slug>/album/ with strict owning-project write lock and seamless Image Gallery feed integration, full decoupling when image_gallery is disabled, and custom BECSS Project Album Carousel with prev/next arrows and clickable thumbnail filmstrip."
+    },
+    {
+      "version": 543,
+      "package_version": 216,
+      "date": "2026-12-31",
+      "summary": "Hostile Red-Team Audit Remediation on Image Gallery Update 1: fixed owner_scope lockout bug on standard albums with optional Linked Project, added Stage 6 private-image and disabled-gallery leakage pruning, wired project slug rename relocation for project album files/MediaAssets/thumbnails/metadata, fixed delete_asset disk cleanup for images/ and projects/, deduplicated identical album uploads, and blocked direct GET /gallery-admin/albums/edit/<project_album_uuid> bypass."
+    },
+    {
+      "version": 544,
+      "package_version": 217,
+      "date": "2026-12-31",
+      "summary": "Hardening, Cohesion & Optimization Pass: filtered private gallery items out of public album pages and pill counts (zero broken links), added owning-project back-links on project album pages, enforced deterministic album-first carousel ordering, added symlink/404 confinement on /media/asset/, batched project slug-rename MediaAsset updates and full MediaAsset cleanup on project delete, and optimized ImageGalleryService.list_albums() to single-pass I/O."
+    },
+    {
+      "version": 545,
+      "package_version": 218,
+      "date": "2026-12-31",
+      "summary": "Full Audit Hardening Sweep & AGENTS.md Sync: fixed 11 latent redirect_with_flash(..., level=...) TypeError crashes across bp_bulletins.py, bp_video_hub.py, and bp_gallery.py, added is_file() + non-symlink 404 confinement on /media/thumb/<fname>, documented all Image Gallery Update 1 & hardening invariants in AGENTS.md, and added permanent sweep regression coverage."
+    },
+    {
+      "version": 546,
+      "package_version": 219,
+      "date": "2027-01-01",
+      "summary": "Full-Scope Content & Light-Theme Audit (Policy CMS-STYLE-01): unified global light-theme #DE2626 subtle emphasis for labels/bolds with strict black-header lock under both static light.css and runtime html[data-theme='light'], added global BECSS auto-styling for bare content sections and tables, wired automatic idempotent .becss-table-wrap horizontal-scroll wrapping in sanitize_html(), authored dev/CONTENT_PUBLISHING_STANDARD.md + AGENTS.md policy rules, and added automated audit tests."
+    },
+    {
+      "version": 547,
+      "package_version": 220,
+      "date": "2027-01-01",
+      "summary": "Second full-pass Policy CMS-STYLE-01 audit: adjacent-table wrapper regex fix, heading-link black specificity lock, EBook .table-container & bulletin coverage, and full 492-test parity."
+    },
+    {
+      "version": 548,
+      "package_version": 221,
+      "date": "2027-01-01",
+      "summary": "Policy CMS-STYLE-01 subtle emphasis refinement: selected badges, active pills/tabs, and solid object chips now use black background (#000000) with white text (#FFFFFF) via --surface-object-* tokens."
+    },
+    {
+      "version": 549,
+      "package_version": 222,
+      "date": "2027-01-01",
+      "summary": "Light-Theme-only table styling refinement: black header cells (#000000) with white text (#FFFFFF) and darker black borders around tables; Dark Theme untouched."
+    },
+    {
+      "version": 550,
+      "package_version": 223,
+      "date": "2027-01-01",
+      "summary": "Light-Theme active links (#DE2626 text, transparent bg), crisp #000000 body fonts (distinct #27272A codeblocks/notes), and word-wrap + horizontal-scroll codeblocks/schema boxes (.becss-schema-box); Dark Theme untouched."
     }
   ],
-  "Project_Modified_Date": "2026-12-31",
-  "Last_Updated": "2026-12-31"
+  "Project_Modified_Date": "2027-01-01",
+  "Last_Updated": "2027-01-01"
 }

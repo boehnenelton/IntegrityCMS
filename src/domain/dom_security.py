@@ -466,6 +466,29 @@ def sanitize_embed_url(url: Any, default: str = "about:blank", extra_hosts: Opti
     return default
 
 
+_TABLE_BLOCK_RE = re.compile(r"(<table\b[^>]*>.*?</table>)", re.IGNORECASE | re.DOTALL)
+_TABLE_WRAP_OPEN_RE = re.compile(
+    r"""<div\b[^>]*\bclass=["'][^"']*\b(?:becss-table-wrap|table-scroll|table-container)\b[^"']*["'][^>]*>\s*$""",
+    re.IGNORECASE,
+)
+
+
+def wrap_html_tables_for_scroll(html_text: str) -> str:
+    """Wrap any unwrapped <table> block in <div class="becss-table-wrap"> for horizontal containment."""
+    if not html_text or "<table" not in html_text.lower():
+        return html_text
+
+    def _wrap_match(match: re.Match[str]) -> str:
+        """Wrap a single table match unless immediately preceded by an open scroll-wrapper div."""
+        start_idx = match.start()
+        preceding = html_text[max(0, start_idx - 180) : start_idx]
+        if _TABLE_WRAP_OPEN_RE.search(preceding):
+            return match.group(1)
+        return f'<div class="becss-table-wrap">{match.group(1)}</div>'
+
+    return _TABLE_BLOCK_RE.sub(_wrap_match, html_text)
+
+
 def sanitize_html(raw_html: str) -> str:
     """Sanitize HTML using an allowlist HTMLParser that strips executable tags and unsafe URIs."""
     if not raw_html:
@@ -473,7 +496,8 @@ def sanitize_html(raw_html: str) -> str:
     parser = _AllowlistHTMLSanitizer()
     parser.feed(raw_html)
     parser.close()
-    return parser.get_html().replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
+    safe_html = parser.get_html().replace("{{", "&#123;&#123;").replace("}}", "&#125;&#125;")
+    return wrap_html_tables_for_scroll(safe_html)
 
 
 def safe_int(val: Any, default: int = 0) -> int:

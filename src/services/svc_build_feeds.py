@@ -590,17 +590,29 @@ def _render_single_gallery_image_page(build_ctx: BuildContext, page_tpl: str, im
     return f"gallery/{slug}/index.html", render_template(page_tpl, tokens, strict=True)
 
 
+def _visible_album_items(album: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Return non-private image items for a public gallery album."""
+    return [
+        item
+        for item in (album.get("items") or [])
+        if _item_visibility(item, "gallery_meta") != "private"
+    ]
+
+
 def _render_single_gallery_album_page(
     build_ctx: BuildContext,
     page_tpl: str,
     album: Dict[str, Any],
     active_theme: str,
+    portfolio_enabled: bool = True,
 ) -> Tuple[str, str]:
-    """Render single gallery album page."""
+    """Render single gallery album page with private-item filtering and project back-link."""
     raw_slug = str(album.get(FIELDS.PLAYLIST_SLUG) or album.get(FIELDS.PLAYLIST_TITLE) or album[FIELDS.RECORD_UUID])
     album_slug = sanitize_slug(raw_slug)
     album_title = str(album.get(FIELDS.PLAYLIST_TITLE) or "Album")
     album_desc = escape_user_text(str(album.get(FIELDS.PLAYLIST_DESC) or ""))
+    meta = album.get("album_meta") or {}
+    visible_items = _visible_album_items(album)
     album_cards = [
         render_feed_card(
             title=_gallery_asset_title(item),
@@ -610,15 +622,25 @@ def _render_single_gallery_album_page(
             theme_name=active_theme,
             rel_prefix="../../../",
         )
-        for item in (album.get("items") or [])
+        for item in visible_items
     ]
+    meta_parts: List[str] = []
+    if str(meta.get("owner_scope") or "standard") == "project":
+        proj_slug = sanitize_slug(str(meta.get("project_slug") or ""), fallback="")
+        if proj_slug and portfolio_enabled:
+            meta_parts.append(
+                f'<a class="becss-pill" href="../../../projects/{escape_user_text(proj_slug, quote=True)}/index.html">'
+                "View Owning Project</a>"
+            )
+    if album_desc:
+        meta_parts.append(f'<p class="muted">{album_desc}</p>')
     tokens = build_ctx.base_tokens("../../../", album_title)
     tokens.update(
         {
             "BREADCRUMBS": '<a href="../../../index.html">Home</a> / <a href="../../index.html">Gallery</a> / <span>'
             f'{escape_user_text(album_title)}</span>',
             "PAGE_TITLE": escape_user_text(album_title),
-            "GALLERY_META_BAR": f'<p class="muted">{album_desc}</p>' if album_desc else "",
+            "GALLERY_META_BAR": "".join(meta_parts),
             "GALLERY_STAGE_HTML": "",
             "RELATED_ITEMS_HTML": "\n".join(album_cards),
         }
@@ -631,6 +653,7 @@ def _render_gallery_detail_pages(
     visible_images: List[Dict[str, Any]],
     public_albums: List[Dict[str, Any]],
     active_theme: str,
+    portfolio_enabled: bool = True,
 ) -> Dict[str, str]:
     """Render individual image detail pages and public album pages."""
     outputs: Dict[str, str] = {}
@@ -639,7 +662,9 @@ def _render_gallery_detail_pages(
         out_path, html_doc = _render_single_gallery_image_page(build_ctx, page_tpl, img)
         outputs[out_path] = html_doc
     for album in public_albums:
-        out_path, html_doc = _render_single_gallery_album_page(build_ctx, page_tpl, album, active_theme)
+        out_path, html_doc = _render_single_gallery_album_page(
+            build_ctx, page_tpl, album, active_theme, portfolio_enabled=portfolio_enabled
+        )
         outputs[out_path] = html_doc
     return outputs
 
@@ -662,7 +687,8 @@ def _render_gallery_feed_pages(
         album_pills = "".join(
             f'<a class="becss-pill" href="{album_prefix}albums/'
             f'{sanitize_slug(str(alb.get(FIELDS.PLAYLIST_SLUG) or alb[FIELDS.RECORD_UUID]))}/index.html">'
-            f'{escape_user_text(str(alb.get(FIELDS.PLAYLIST_TITLE) or "Album"))} ({len(alb.get("items") or [])})</a>'
+            f'{escape_user_text(str(alb.get(FIELDS.PLAYLIST_TITLE) or "Album"))} '
+            f'({len(_visible_album_items(alb))})</a>'
             for alb in public_albums
         )
         start = (page_num - 1) * GALLERY_GRID_PAGE_SIZE
@@ -779,7 +805,12 @@ def render_gallery_and_media(snapshot: Dict[str, Any]) -> Dict[str, str]:
     show_public_gallery = gallery_enabled and feed_public
     if show_public_gallery:
         outputs.update(_render_gallery_feed_pages(build_ctx, public_images, public_albums, site_config, active_theme))
-        outputs.update(_render_gallery_detail_pages(build_ctx, visible_images, public_albums, active_theme))
+        outputs.update(
+            _render_gallery_detail_pages(
+                build_ctx, visible_images, public_albums, active_theme,
+                portfolio_enabled=bool(archetypes.get("portfolio", True)),
+            )
+        )
 
     outputs["media/index.html"] = _render_media_archive_page(
         build_ctx,

@@ -392,6 +392,45 @@ def _render_projects_overview_table(
     )
 
 
+def _render_project_album_card(rec: Dict[str, Any], album_images: List[Dict[str, Any]]) -> str:
+    """Render the owning project's dedicated album uploader and image list."""
+    record_uuid = rec[FIELDS.RECORD_UUID]
+    proj_slug = sanitize_slug(rec.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(record_uuid))
+    rows: List[str] = []
+    for img in album_images:
+        img_uid = html.escape(str(img.get(FIELDS.RECORD_UUID) or ""), quote=True)
+        fname = html.escape(str(img.get(FIELDS.ASSET_FILENAME) or ""))
+        cap = html.escape(str(img.get(FIELDS.ASSET_CAPTION) or img.get(FIELDS.ASSET_ORIGINAL_NAME) or fname))
+        actions = (
+            f'<form class="icms-inline-form" method="post" '
+            f'action="/projects/{html.escape(record_uuid, quote=True)}/album/delete/{img_uid}">'
+            f'{csrf_input()}<button class="btn btn-danger" type="submit">Delete</button></form>'
+        )
+        rows.append(f"<tr><td>{actions}</td><td>{cap}</td><td><code>{fname}</code></td></tr>")
+    picker = render_server_file_picker(
+        field_name="album_image",
+        accept=".png,.jpg,.jpeg,.webp,.gif",
+        button_label="Choose Album Image",
+    )
+    upload_form = (
+        f'<form method="post" action="/projects/{html.escape(record_uuid, quote=True)}/album/upload">'
+        + csrf_input()
+        + '<label>Image Caption (optional)</label><input type="text" name="caption" maxlength="200">'
+        + f"<label>Select Project Album Image (stored in <code>projects/{html.escape(proj_slug)}/album/</code>)</label>"
+        + picker
+        + '<button class="btn btn-red icms-mt-12" type="submit">Add to Project Album</button></form>'
+    )
+    table_html = render_scroll_table(
+        ["Actions", "Caption", "Album Path"],
+        "".join(rows),
+        empty_message="No project album images yet.",
+    )
+    return (
+        f'<div class="card"><h2>Project Album Images</h2>{upload_form}'
+        f'<div class="icms-mt-12">{table_html}</div></div>'
+    )
+
+
 def _render_loaded_project_tab(
     crud: EntityCRUDService,
     svc: ProjectService,
@@ -402,7 +441,10 @@ def _render_loaded_project_tab(
     """Render a single sub-tab view for the currently loaded project."""
     record_uuid = rec[FIELDS.RECORD_UUID]
     if active_tab == "media":
-        return _render_project_media_card(rec, svc.list_project_media(record_uuid))
+        return (
+            _render_project_media_card(rec, svc.list_project_media(record_uuid))
+            + _render_project_album_card(rec, svc.list_project_album_images(record_uuid))
+        )
     if active_tab == "subpages":
         meta = parse_project_meta(rec.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
         return _render_subpages_card(
@@ -806,3 +848,38 @@ def projects_github_import() -> Any:
             return redirect_with_flash("/projects", f"Imported GitHub repos for {username}.")
         return redirect_with_flash("/projects", str(res.get("error") or "GitHub import failed."), "err")
     return jsonify(res)
+
+
+@bp_portfolio.route("/projects/<record_uuid>/album/upload", methods=["POST"])
+def projects_album_upload(record_uuid: str) -> Any:
+    """Handle POST /projects/<record_uuid>/album/upload for the owning project's album."""
+    paths = current_app.config["CMS_PATHS"]
+    svc = ProjectService(paths)
+    try:
+        picked = extract_single_upload(paths, "album_image", max_bytes=_MAX_PROJECT_IMAGE_UPLOAD_BYTES)
+        if not picked:
+            return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Please select an image file.", "err")
+        picked_name, raw_bytes = picked
+        caption = request.form.get("caption", "").strip()[:200]
+        added = svc.upload_project_album_image(
+            project_uuid=record_uuid,
+            original_name=picked_name,
+            raw_bytes=raw_bytes,
+            caption=caption or picked_name,
+        )
+        return redirect_with_flash(
+            _manager_url(record_uuid, tab="media"),
+            f"Added {added.get(FIELDS.ASSET_FILENAME, picked_name)} to project album.",
+        )
+    except ValueError as exc:
+        return redirect_with_flash(_manager_url(record_uuid, tab="media"), str(exc), "err")
+
+
+@bp_portfolio.route("/projects/<record_uuid>/album/delete/<asset_uuid>", methods=["POST"])
+def projects_album_delete(record_uuid: str, asset_uuid: str) -> Any:
+    """Handle POST /projects/<record_uuid>/album/delete/<asset_uuid>."""
+    paths = current_app.config["CMS_PATHS"]
+    deleted = ProjectService(paths).delete_project_album_image(record_uuid, asset_uuid)
+    if not deleted:
+        return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Album image not found.", "err")
+    return redirect_with_flash(_manager_url(record_uuid, tab="media"), "Removed image from project album.")

@@ -271,6 +271,21 @@ class CMSPaths:
             raise ValueError("Project slug is required for isolated project directory.")
         return self.resolve_confined(cleaned, self.projects_media_dir)
 
+    @property
+    def images_dir(self) -> Path:
+        """Return the album-based Image Gallery root directory (data/images/)."""
+        return self.active_data_dir / "images"
+
+    def album_images_dir(self, album_slug: str) -> Path:
+        """Return confined directory for a standard Image Gallery album (data/images/<album-name>/)."""
+        safe_slug = re.sub(r"[^a-z0-9_-]", "-", str(album_slug or "unsorted").strip().lower()).strip("-") or "unsorted"
+        return self.resolve_confined(safe_slug, self.images_dir)
+
+    def project_album_dir(self, project_slug: str) -> Path:
+        """Return confined project-scoped album directory (data/projects/<project-slug>/album/)."""
+        safe_slug = re.sub(r"[^a-z0-9_-]", "-", str(project_slug or "project").strip().lower()).strip("-") or "project"
+        return self.resolve_confined(f"{safe_slug}/album", self.projects_media_dir)
+
     def project_media_dir(self, project_slug: str) -> Path:
         """Perform project media dir on CMSPaths."""
         return self.resolve_confined("media", self.project_dir(project_slug))
@@ -331,6 +346,8 @@ class CMSPaths:
             self.thumbs_dir,
             self.standalone_apps_dir,
             self.projects_media_dir,
+            self.images_dir,
+            self.images_dir / "unsorted",
             self.builds_dir,
             self.tmp_dir,
         ):

@@ -74,6 +74,7 @@ from src.infra.inf_paths import CMSPaths, write_text_atomic
 from src.services.svc_build_assets import (
     materialize_theme_and_assets_from_contract,
     promote_staging_dir,
+    prune_private_and_disabled_gallery_files,
     prune_unused_assets as prune_unused_build_assets,
     write_build_manifest_and_diff,
 )
@@ -357,6 +358,28 @@ class StaticSiteBuilder:
             "log": log_lines,
         }
 
+    def _prune_private_gallery_stage6(
+        self,
+        snapshot: Dict[str, Any],
+        staging_dir: Path,
+        emitted: Dict[str, str],
+    ) -> List[str]:
+        """Strip private gallery files and unreferenced disabled-gallery images from staging."""
+        build_ctx = snapshot["build_ctx"]
+        private_fnames = {
+            str(asset_rec.get(FIELDS.ASSET_FILENAME) or "").strip()
+            for asset_uid, asset_rec in build_ctx.assets_by_uuid.items()
+            if asset_uid in build_ctx.private_gallery_asset_uuids
+        }
+        nav_gates = snapshot.get("nav_gates") or {}
+        return prune_private_and_disabled_gallery_files(
+            self.paths,
+            staging_dir,
+            private_fnames,
+            gallery_enabled=bool(nav_gates.get("image_gallery", False)),
+            emitted_html=emitted,
+        )
+
     def _execute_staged_build(
         self,
         snapshot: Dict[str, Any],
@@ -425,6 +448,7 @@ class StaticSiteBuilder:
             target_dir=staging_dir,
             assets=snapshot.get("assets", []),
         )
+        pruned_files.extend(self._prune_private_gallery_stage6(snapshot, staging_dir, emitted))
         self._stage7_emit_seo(snapshot, emitted, log_lines, target_dir=staging_dir)
         return self._finalize_staged_build(
             staging_dir, written_html_paths, emitted, pruned_files, active_theme, theme_pack, log_lines

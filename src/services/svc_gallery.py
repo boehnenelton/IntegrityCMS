@@ -12,7 +12,15 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import hashlib
+from pathlib import Path
+import io
+import mimetypes
+from PIL import Image
+
 from src.domain.dom_gallery import (
+    DEFAULT_UNSORTED_ALBUM_SLUG,
+    DEFAULT_UNSORTED_ALBUM_TITLE,
     decode_album_metadata,
     decode_image_metadata,
     encode_album_metadata,
@@ -26,13 +34,19 @@ from src.domain.dom_gallery import (
     parse_bulk_image_urls,
     validate_external_image_url,
 )
-from src.domain.dom_security import safe_int, sanitize_slug
-from src.infra.inf_paths import CMSPaths
+from src.domain.dom_security import sanitize_filename_stem, safe_int, sanitize_slug
+from src.infra.inf_paths import CMSPaths, write_bytes_atomic
 from src.infra.inf_time import utc_now_iso
 from src.services.svc_entity_crud import EntityCRUDService
 from src.services.svc_file_picker import resolve_picker_token, resolve_picker_tokens
 from src.services.svc_imgbb import resolve_imgbb_api_key, upload_bytes_to_imgbb, upload_url_to_imgbb
-from src.services.svc_media import ALLOWED_RASTER_EXTENSIONS, MediaService
+from src.services.svc_media import (
+    ALLOWED_RASTER_EXTENSIONS,
+    MediaService,
+    generate_thumbnail,
+    thumbnail_filename,
+    validate_media_upload,
+)
 from src.infra.inf_schema_fields import FIELDS
 
 LOGGER = logging.getLogger(__name__)
@@ -509,14 +523,289 @@ class ImageGalleryService:
         item["items"] = resolved_items
         return item
 
+    @staticmethod
+    def _assert_album_write_allowed(
+        album_meta: Dict[str, Any],
+        acting_project_uuid: str = "",
+    ) -> None:
+        """Enforce that project-scoped albums can only be modified or imported to by their owning project."""
+        if str(album_meta.get("owner_scope") or "standard") == "project":
+            owner_uuid = str(album_meta.get(FIELDS.PROJECT_UUID) or "").strip()
+            if not acting_project_uuid or acting_project_uuid != owner_uuid:
+                raise ValueError(
+                    "Project-scoped albums can only be modified or imported to by their owning project."
+                )
+
+    def ensure_default_unsorted_album(self) -> Dict[str, Any]:
+        """Ensure the built-in default 'unsorted' album (images/unsorted/) exists."""
+        self.paths.album_images_dir(DEFAULT_UNSORTED_ALBUM_SLUG).mkdir(parents=True, exist_ok=True)
+        for row, body in self._iter_raw_album_rows():
+            meta = decode_album_metadata(body)
+            slug = sanitize_slug(str(row.get(FIELDS.PLAYLIST_SLUG) or ""))
+            if slug == DEFAULT_UNSORTED_ALBUM_SLUG or meta.get("is_default_unsorted"):
+                return self.get_album(row[FIELDS.RECORD_UUID]) or row
+        with self.crud.db.write_lock():
+            for row, body in self._iter_raw_album_rows():
+                slug = sanitize_slug(str(row.get(FIELDS.PLAYLIST_SLUG) or ""))
+                if slug == DEFAULT_UNSORTED_ALBUM_SLUG:
+                    return self.get_album(row[FIELDS.RECORD_UUID]) or row
+            created = self.crud.create_record(
+                "MediaPlaylist",
+                {
+                    "playlist_slug": DEFAULT_UNSORTED_ALBUM_SLUG,
+                    "playlist_title": DEFAULT_UNSORTED_ALBUM_TITLE,
+                    "playlist_desc": "Built-in default album for unsorted gallery images.",
+                    "playlist_extmedia_uuids_json": "[]",
+                },
+            )
+            album_meta = {
+                "visibility": "public",
+                "is_featured": False,
+                "cover_asset_uuid": "",
+                "project_uuid": "",
+                "project_slug": "",
+                "owner_scope": "standard",
+                "album_dir": f"images/{DEFAULT_UNSORTED_ALBUM_SLUG}",
+                "is_default_unsorted": True,
+                "tags": [],
+            }
+            self.crud.db.write_content_body(created[FIELDS.RECORD_UUID], encode_album_metadata(album_meta))
+            return self.get_album(created[FIELDS.RECORD_UUID]) or created
+
+    def get_project_album(self, project_uuid: str) -> Optional[Dict[str, Any]]:
+        """Return the dedicated project-scoped album for project_uuid if it exists."""
+        clean_uid = str(project_uuid or "").strip()
+        if not clean_uid:
+            return None
+        for row, body in self._iter_raw_album_rows():
+            meta = decode_album_metadata(body)
+            if meta.get("owner_scope") == "project" and meta.get(FIELDS.PROJECT_UUID) == clean_uid:
+                return self.get_album(row[FIELDS.RECORD_UUID])
+        return None
+
+    def ensure_project_album(self, project_uuid: str) -> Dict[str, Any]:
+        """Auto-create and register a project-scoped album under projects/<slug>/album/."""
+        clean_uid = str(project_uuid or "").strip()
+        proj = self.crud.get_record("ProjectShowcase", clean_uid)
+        if not proj:
+            raise ValueError(f"Project not found: {clean_uid}")
+        proj_slug = sanitize_slug(proj.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(clean_uid))
+        proj_title = str(proj.get(FIELDS.PROJECT_TITLE) or proj_slug).strip()
+        self.paths.project_album_dir(proj_slug).mkdir(parents=True, exist_ok=True)
+        existing = self.get_project_album(clean_uid)
+        if existing:
+            return existing
+        with self.crud.db.write_lock():
+            existing = self.get_project_album(clean_uid)
+            if existing:
+                return existing
+            album_slug = self._unique_album_slug(f"project-{proj_slug}")
+            created = self.crud.create_record(
+                "MediaPlaylist",
+                {
+                    "playlist_slug": album_slug,
+                    "playlist_title": f"{proj_title} Album",
+                    "playlist_desc": f"Project-scoped image album for {proj_title}.",
+                    "playlist_extmedia_uuids_json": "[]",
+                },
+            )
+            album_meta = {
+                "visibility": "public",
+                "is_featured": False,
+                "cover_asset_uuid": "",
+                "project_uuid": clean_uid,
+                "project_slug": proj_slug,
+                "owner_scope": "project",
+                "album_dir": f"projects/{proj_slug}/album",
+                "is_default_unsorted": False,
+                "tags": [proj_slug],
+            }
+            self.crud.db.write_content_body(created[FIELDS.RECORD_UUID], encode_album_metadata(album_meta))
+            return self.get_album(created[FIELDS.RECORD_UUID]) or created
+
+    def _write_album_image_file(
+        self,
+        original_name: str,
+        raw_bytes: bytes,
+        album_slug: str,
+        project_slug: str = "",
+    ) -> Tuple[str, str, str, str]:
+        """Validate and atomically write image bytes to images/<album>/ or projects/<slug>/album/."""
+        if not raw_bytes:
+            raise ValueError("Uploaded image is empty.")
+        ext = Path(original_name).suffix.lower()
+        if ext not in ALLOWED_RASTER_EXTENSIONS:
+            raise ValueError(f"Unsupported image extension: {ext}")
+        validate_media_upload(original_name, raw_bytes)
+        stem = sanitize_filename_stem(Path(original_name).stem, fallback="image")
+        sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
+        safe_name = f"{stem}_{sha256_hex[:8]}{ext}"
+        if project_slug:
+            target_dir = self.paths.project_album_dir(project_slug)
+            rel_filename = f"projects/{project_slug}/album/{safe_name}"
+        else:
+            clean_album_slug = sanitize_slug(album_slug, fallback=DEFAULT_UNSORTED_ALBUM_SLUG)
+            target_dir = self.paths.album_images_dir(clean_album_slug)
+            rel_filename = f"images/{clean_album_slug}/{safe_name}"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = self.paths.resolve_confined(safe_name, target_dir)
+        write_bytes_atomic(dest_path, raw_bytes)
+        aspect_ratio = ""
+        with Image.open(io.BytesIO(raw_bytes)) as opened_image:
+            width, height = opened_image.size
+            aspect_ratio = _format_aspect_ratio(width, height)
+            generate_thumbnail(opened_image, self.paths.thumbs_dir, rel_filename)
+        return rel_filename, sha256_hex, aspect_ratio, ext
+
+    def _store_album_image_bytes(
+        self,
+        original_name: str,
+        raw_bytes: bytes,
+        album_slug: str,
+        caption: str = "",
+        tags: Any = "",
+        visibility: str = "public",
+        is_featured: bool = False,
+        project_uuid: str = "",
+        project_slug: str = "",
+        album_uuid: str = "",
+        acting_project_uuid: str = "",
+    ) -> Dict[str, Any]:
+        """Store raster image bytes and register tracked MediaAsset + gallery metadata."""
+        rel_filename, sha256_hex, aspect_ratio, ext = self._write_album_image_file(
+            original_name=original_name,
+            raw_bytes=raw_bytes,
+            album_slug=album_slug,
+            project_slug=project_slug,
+        )
+        existing_asset = next(
+            (
+                row
+                for row in self.crud.list_records("MediaAsset")
+                if str(row.get(FIELDS.ASSET_FILENAME) or "") == rel_filename
+            ),
+            None,
+        )
+        if existing_asset is not None:
+            existing_uid = existing_asset[FIELDS.RECORD_UUID]
+            if album_uuid:
+                self.add_assets_to_album(album_uuid, [existing_uid], acting_project_uuid=acting_project_uuid)
+            return self.get_image(existing_uid) or self._hydrate_asset(existing_asset)
+        mime_type = mimetypes.guess_type(rel_filename)[0] or "image/png"
+        asset_row = self.crud.create_record(
+            "MediaAsset",
+            {
+                "asset_filename": rel_filename,
+                "asset_original_name": original_name,
+                "asset_file_hash": sha256_hex,
+                "asset_file_size": len(raw_bytes),
+                "asset_mime_type": mime_type,
+                "asset_aspect_ratio": aspect_ratio,
+                "asset_caption": caption or original_name,
+                "asset_is_brand_default": False,
+                "asset_domain": "content",
+                "asset_media_type": "gif" if ext == ".gif" else "image",
+                "asset_role": "featured",
+                "asset_keep_unused": True,
+                "asset_assoc_entity": "ProjectShowcase" if project_uuid else "ImageGallery",
+                "asset_assoc_uuid": project_uuid or "",
+            },
+        )
+        asset_uuid = asset_row[FIELDS.RECORD_UUID]
+        meta = decode_image_metadata(self.crud.read_body(asset_uuid))
+        meta.update(
+            {
+                "slug": meta.get("slug") or image_slug_for_asset(asset_row, meta),
+                "source_mode": "local",
+                "visibility": normalize_gallery_visibility(visibility),
+                "is_featured": bool(is_featured),
+                "tags": normalize_gallery_tags(tags) or meta.get("tags") or [],
+                "project_uuid": str(project_uuid or "").strip(),
+                "uploaded_at": meta.get("uploaded_at") or utc_now_iso(),
+            }
+        )
+        self.crud.db.write_content_body(asset_uuid, encode_image_metadata(meta))
+        if album_uuid:
+            self.add_assets_to_album(album_uuid, [asset_uuid], acting_project_uuid=acting_project_uuid)
+        return self.get_image(asset_uuid) or self._hydrate_asset(asset_row)
+
+    def add_project_album_image(
+        self,
+        project_uuid: str,
+        original_name: str,
+        raw_bytes: bytes,
+        caption: str = "",
+        tags: Any = "",
+        visibility: str = "public",
+    ) -> Dict[str, Any]:
+        """Add an image into a project's dedicated album under projects/<slug>/album/."""
+        with self.crud.db.write_lock():
+            proj = self.crud.get_record("ProjectShowcase", project_uuid)
+            if not proj:
+                raise ValueError("Project not found.")
+            proj_slug = sanitize_slug(proj.get(FIELDS.PROJECT_SLUG), fallback=sanitize_slug(project_uuid))
+            album = self.ensure_project_album(project_uuid)
+            return self._store_album_image_bytes(
+                original_name=original_name,
+                raw_bytes=raw_bytes,
+                album_slug=str(album.get(FIELDS.PLAYLIST_SLUG) or f"project-{proj_slug}"),
+                caption=caption or original_name,
+                tags=tags or [proj_slug],
+                visibility=visibility,
+                is_featured=False,
+                project_uuid=project_uuid,
+                project_slug=proj_slug,
+                album_uuid=album[FIELDS.RECORD_UUID],
+                acting_project_uuid=project_uuid,
+            )
+
+    def delete_project_album_image(self, project_uuid: str, asset_uuid: str) -> bool:
+        """Delete an image belonging to the owning project's album from disk and MFDB."""
+        with self.crud.db.write_lock():
+            album = self.get_project_album(project_uuid)
+            if not album or asset_uuid not in (album.get("asset_uuids") or []):
+                return False
+            asset_row = self.crud.get_record("MediaAsset", asset_uuid)
+            remaining = [uid for uid in album.get("asset_uuids", []) if uid != asset_uuid]
+            self.crud.update_record(
+                "MediaPlaylist",
+                album[FIELDS.RECORD_UUID],
+                {"playlist_extmedia_uuids_json": json.dumps(remaining)},
+            )
+            if asset_row:
+                rel_name = str(asset_row.get(FIELDS.ASSET_FILENAME) or "").strip()
+                if rel_name.startswith("projects/"):
+                    sub = rel_name[len("projects/"):]
+                    try:
+                        disk_path = self.paths.resolve_confined(sub, self.paths.projects_media_dir)
+                        disk_path.unlink(missing_ok=True)
+                    except ValueError as exc:
+                        LOGGER.warning("Skipping out-of-bounds project album file %s: %s", rel_name, exc)
+                (self.paths.thumbs_dir / thumbnail_filename(rel_name)).unlink(missing_ok=True)
+                self.crud.delete_record("MediaAsset", asset_uuid)
+            return True
+
     def list_albums(self) -> List[Dict[str, Any]]:
-        """Return all Image Albums hydrated with metadata and resolved MediaAsset items."""
+        """Return all Image Albums (including built-in 'unsorted' and project-scoped albums)."""
         album_pairs = self._iter_raw_album_rows()
+        has_unsorted = any(
+            sanitize_slug(str(row.get(FIELDS.PLAYLIST_SLUG) or "")) == DEFAULT_UNSORTED_ALBUM_SLUG
+            for row, _ in album_pairs
+        )
+        if not has_unsorted:
+            self.ensure_default_unsorted_album()
+            album_pairs = self._iter_raw_album_rows()
         if not album_pairs:
             return []
         assets_by_uuid = {img[FIELDS.RECORD_UUID]: img for img in self.list_images()}
         albums = [self._hydrate_album(row, assets_by_uuid, body_dict=body_dict) for row, body_dict in album_pairs]
-        albums.sort(key=lambda rec: str(rec.get(FIELDS.PLAYLIST_CREATED_AT) or ""), reverse=True)
+        albums.sort(
+            key=lambda rec: (
+                0 if sanitize_slug(str(rec.get(FIELDS.PLAYLIST_SLUG) or "")) == DEFAULT_UNSORTED_ALBUM_SLUG else 1,
+                str(rec.get(FIELDS.PLAYLIST_CREATED_AT) or ""),
+            ),
+            reverse=False,
+        )
         return albums
 
     def get_album(self, album_uuid: str) -> Optional[Dict[str, Any]]:
@@ -543,6 +832,7 @@ class ImageGalleryService:
         visibility: str,
         tags: List[str],
         project_uuid: str,
+        album_slug_override: str = "",
     ) -> List[str]:
         """Ingest external image links and/or server-picked files for an album, returning created asset UUIDs."""
         collected: List[str] = []
@@ -600,38 +890,39 @@ class ImageGalleryService:
         is_featured: bool = False,
         project_uuid: str = "",
         album_uuid: str = "",
+        album_slug_override: str = "",
+        acting_project_uuid: str = "",
     ) -> Dict[str, Any]:
-        """Persist already-read local image bytes as a tracked gallery MediaAsset."""
+        """Persist local image bytes into images/<album-name>/<file> (defaulting to 'unsorted')."""
         with self.crud.db.write_lock():
             clean_project = self._validate_optional_project_uuid(project_uuid)
-            reg = self.media.upload_bytes(
-                raw_bytes=raw_bytes,
+            target_album_uuid = str(album_uuid or "").strip()
+            target_album_slug = sanitize_slug(album_slug_override) if album_slug_override else ""
+            if target_album_uuid:
+                album_rec = self.get_album(target_album_uuid)
+                if not album_rec:
+                    raise ValueError("Target album not found.")
+                self._assert_album_write_allowed(album_rec.get("album_meta") or {}, acting_project_uuid)
+                target_album_slug = sanitize_slug(
+                    str(album_rec.get(FIELDS.PLAYLIST_SLUG) or DEFAULT_UNSORTED_ALBUM_SLUG)
+                )
+            elif not target_album_slug:
+                unsorted_album = self.ensure_default_unsorted_album()
+                target_album_uuid = unsorted_album[FIELDS.RECORD_UUID]
+                target_album_slug = DEFAULT_UNSORTED_ALBUM_SLUG
+            return self._store_album_image_bytes(
                 original_name=filename,
+                raw_bytes=raw_bytes,
+                album_slug=target_album_slug,
                 caption=caption or filename,
-                domain="content",
-                role="featured",
-                keep_unused=True,
-                assoc_entity="ProjectShowcase" if clean_project else "ImageGallery",
-                assoc_uuid=clean_project,
+                tags=tags,
+                visibility=visibility,
+                is_featured=is_featured,
+                project_uuid=clean_project,
+                project_slug="",
+                album_uuid=target_album_uuid,
+                acting_project_uuid=acting_project_uuid,
             )
-            asset_row = reg["asset"]
-            asset_uuid = asset_row[FIELDS.RECORD_UUID]
-            meta = decode_image_metadata(self.crud.read_body(asset_uuid))
-            meta.update(
-                {
-                    "slug": meta.get("slug") or image_slug_for_asset(asset_row, meta),
-                    "source_mode": "local",
-                    "visibility": normalize_gallery_visibility(visibility),
-                    "is_featured": bool(is_featured),
-                    "tags": normalize_gallery_tags(tags) or meta.get("tags") or [],
-                    "project_uuid": str(clean_project or meta.get(FIELDS.PROJECT_UUID) or "").strip(),
-                    "uploaded_at": meta.get("uploaded_at") or utc_now_iso(),
-                }
-            )
-            self.crud.db.write_content_body(asset_uuid, encode_image_metadata(meta))
-            if album_uuid:
-                self.add_assets_to_album(album_uuid, [asset_uuid])
-            return self.get_image(asset_uuid) or self._hydrate_asset(asset_row)
 
     def _unique_album_slug(self, desired_slug: str, exclude_uuid: str = "") -> str:
         """Ensure album slugs never collide with another Image Album."""
@@ -672,8 +963,10 @@ class ImageGalleryService:
         picker_tokens_raw: str = "",
         existing_asset_uuids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Create an Image Album from external links, server file imports, and/or existing assets."""
+        """Create a standard Image Album under images/<album-name>/ from links, local files, or assets."""
         parsed = self._parse_album_form_fields(form_data)
+        slug = self._unique_album_slug(parsed["raw_slug"] or parsed["title"])
+        self.paths.album_images_dir(slug).mkdir(parents=True, exist_ok=True)
         ingested_uuids = self._ingest_album_sources(
             external_urls_raw=parsed["external_urls_raw"],
             picker_tokens_raw=picker_tokens_raw,
@@ -681,11 +974,11 @@ class ImageGalleryService:
             visibility=parsed["visibility"],
             tags=parsed["tags"],
             project_uuid=parsed[FIELDS.PROJECT_UUID],
+            album_slug_override=slug,
         )
         combined = self._dedupe_asset_uuids(list(existing_asset_uuids or []) + ingested_uuids)
         cover_uuid = parsed["cover_raw"] or (combined[0] if combined else "")
         with self.crud.db.write_lock():
-            slug = self._unique_album_slug(parsed["raw_slug"] or parsed["title"])
             created = self.crud.create_record(
                 "MediaPlaylist",
                 {
@@ -700,6 +993,10 @@ class ImageGalleryService:
                 "is_featured": parsed["is_featured"],
                 "cover_asset_uuid": cover_uuid,
                 "project_uuid": parsed[FIELDS.PROJECT_UUID],
+                "project_slug": "",
+                "owner_scope": "standard",
+                "album_dir": f"images/{slug}",
+                "is_default_unsorted": False,
                 "tags": parsed["tags"],
             }
             self.crud.db.write_content_body(created[FIELDS.RECORD_UUID], encode_album_metadata(album_meta))
@@ -711,11 +1008,13 @@ class ImageGalleryService:
         form_data: Dict[str, Any],
         picker_tokens_raw: str = "",
         selected_asset_uuids: Optional[List[str]] = None,
+        acting_project_uuid: str = "",
     ) -> Dict[str, Any]:
         """Update album metadata and optionally append newly imported external links or server files."""
         existing = self.get_album(album_uuid)
         if not existing:
             raise ValueError("Image album not found.")
+        self._assert_album_write_allowed(existing.get("album_meta") or {}, acting_project_uuid)
         parsed = self._parse_album_form_fields(form_data, fallback_title=str(existing.get(FIELDS.PLAYLIST_TITLE) or ""))
         ingested = self._ingest_album_sources(
             external_urls_raw=parsed["external_urls_raw"],
@@ -757,21 +1056,34 @@ class ImageGalleryService:
             self.crud.db.write_content_body(album_uuid, encode_album_metadata(album_meta))
             return self.get_album(album_uuid) or live_existing
 
-    def add_assets_to_album(self, album_uuid: str, asset_uuids: List[str]) -> bool:
+    def add_assets_to_album(
+        self,
+        album_uuid: str,
+        asset_uuids: List[str],
+        acting_project_uuid: str = "",
+    ) -> bool:
         """Append one or more MediaAsset UUIDs to an existing Image Album atomically."""
         with self.crud.db.write_lock():
             row = self.crud.get_record("MediaPlaylist", album_uuid)
-            if not row or not is_image_album_body(self.crud.read_body(album_uuid)):
+            body = self.crud.read_body(album_uuid)
+            if not row or not is_image_album_body(body):
                 return False
+            self._assert_album_write_allowed(decode_album_metadata(body), acting_project_uuid)
             existing_uuids = self._parse_uuid_list(str(row.get(FIELDS.PLAYLIST_EXTMEDIA_UUIDS_JSON) or "[]"))
             combined = self._dedupe_asset_uuids(existing_uuids + list(asset_uuids))
             self.crud.update_record("MediaPlaylist", album_uuid, {"playlist_extmedia_uuids_json": json.dumps(combined)})
             return True
 
-    def delete_album(self, album_uuid: str) -> bool:
-        """Delete an Image Album record while preserving underlying MediaAsset records."""
+    def delete_album(self, album_uuid: str, acting_project_uuid: str = "") -> bool:
+        """Delete an Image Album record (protects built-in 'unsorted' and project-scoped albums)."""
         with self.crud.db.write_lock():
             row = self.crud.get_record("MediaPlaylist", album_uuid)
-            if not row or not is_image_album_body(self.crud.read_body(album_uuid)):
+            body = self.crud.read_body(album_uuid)
+            if not row or not is_image_album_body(body):
                 return False
+            meta = decode_album_metadata(body)
+            slug = sanitize_slug(str(row.get(FIELDS.PLAYLIST_SLUG) or ""))
+            if slug == DEFAULT_UNSORTED_ALBUM_SLUG or meta.get("is_default_unsorted"):
+                raise ValueError("The built-in 'unsorted' album cannot be deleted.")
+            self._assert_album_write_allowed(meta, acting_project_uuid)
             return self.crud.delete_record("MediaPlaylist", album_uuid)

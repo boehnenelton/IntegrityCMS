@@ -173,3 +173,32 @@ a.becss-pill.is-active {
 .becss-spec-table td {
   color: var(--fg-secondary);
 }
+
+/* Policy CMS-STYLE-01 (Light Theme ONLY): Selected badges/objects use black bg + white text;
+   unselected badges/pills use transparent background + transparent border for a seamless sleek look. */
+html[data-theme="light"] :is(.becss-pill, a.becss-pill, a.becss-badge, .becss-project-link-pill) {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--fg-secondary);
+}
+
+html[data-theme="light"] :is(.becss-pill:hover, a.becss-pill:hover, a.becss-badge:hover) {
+  background-color: var(--bg-surface);
+  border-color: transparent;
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-pill.is-active, a.becss-pill.is-active, .becss-badge.is-active, a.becss-badge.is-active, .becss-badge--solid, .becss-object-badge, .becss-project-tab.is-active, .becss-tab-btn.is-active, .becss-video-source-badge, .becss-palette-switch__btn.is-active, .becss-palette-switch__btn[aria-pressed="true"], .becss-slim-widget__pill--cta, .becss-copy-clone-btn) {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  background-color: var(--surface-object-bg);
+  border: 1px solid var(--surface-object-border);
+  color: var(--surface-object-fg);
+}
+
+html[data-theme="light"] :is(.becss-pill.is-active:hover, a.becss-pill.is-active:hover, .becss-badge.is-active:hover, a.becss-badge.is-active:hover) {
+  background-color: var(--surface-object-bg);
+  border-color: var(--accent-red);
+  color: var(--surface-object-fg);
+}

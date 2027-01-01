@@ -377,7 +377,15 @@ def media_replace_backdrop(theme_key: str) -> Any:
 def media_serve_asset(fname: str) -> Any:
     """Handle GET /media/asset/<path:fname> (media serve asset)."""
     paths = current_app.config["CMS_PATHS"]
-    confined = paths.resolve_confined(fname, paths.assets_dir)
+    clean_fname = str(fname or "").lstrip("/")
+    if clean_fname.startswith("images/"):
+        confined = paths.resolve_confined(clean_fname[len("images/"):], paths.images_dir)
+    elif clean_fname.startswith("projects/"):
+        confined = paths.resolve_confined(clean_fname[len("projects/"):], paths.projects_media_dir)
+    else:
+        confined = paths.resolve_confined(clean_fname, paths.assets_dir)
+    if not confined.is_file() or confined.is_symlink():
+        abort(404)
     is_raster = confined.suffix.lower() in ALLOWED_RASTER_EXTENSIONS
     resp = send_from_directory(str(confined.parent), confined.name, as_attachment=(not is_raster))
     resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
@@ -390,6 +398,8 @@ def media_serve_thumb(fname: str) -> Any:
     """Handle GET /media/thumb/<fname> (media serve thumb)."""
     paths = current_app.config["CMS_PATHS"]
     confined = paths.resolve_confined(fname, paths.thumbs_dir)
+    if not confined.is_file() or confined.is_symlink():
+        abort(404)
     resp = send_from_directory(str(confined.parent), confined.name)
     resp.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     resp.headers["X-Content-Type-Options"] = "nosniff"

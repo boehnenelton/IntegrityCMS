@@ -30,6 +30,10 @@ GALLERY_SOURCE_LABELS: Dict[str, str] = {
 }
 GALLERY_GRID_PAGE_SIZE = 4
 ALBUM_KIND_MARKER = "image_album"
+DEFAULT_UNSORTED_ALBUM_SLUG = "unsorted"
+DEFAULT_UNSORTED_ALBUM_TITLE = "Unsorted"
+ALBUM_STORAGE_PREFIX = "images/"
+PROJECT_ALBUM_STORAGE_PREFIX = "projects/"
 
 _BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain", "0.0.0.0", "127.0.0.1", "::1"})
 _GALLERY_SHORTCODE_RE = re.compile(r"\[\[gallery:([a-zA-Z0-9_-]{1,120})\]\]")
@@ -198,6 +202,10 @@ def default_album_metadata() -> Dict[str, Any]:
         "is_featured": False,
         "cover_asset_uuid": "",
         "project_uuid": "",
+        "project_slug": "",
+        "owner_scope": "standard",
+        "album_dir": "",
+        "is_default_unsorted": False,
         "tags": [],
     }
 
@@ -232,6 +240,11 @@ def decode_album_metadata(body_dict: Optional[Dict[str, str]]) -> Dict[str, Any]
     meta["is_featured"] = bool(parsed.get("is_featured", False))
     meta["cover_asset_uuid"] = str(parsed.get("cover_asset_uuid") or "").strip()
     meta[FIELDS.PROJECT_UUID] = str(parsed.get(FIELDS.PROJECT_UUID) or "").strip()
+    meta["project_slug"] = str(parsed.get("project_slug") or "").strip()
+    raw_scope = str(parsed.get("owner_scope") or "").strip().lower()
+    meta["owner_scope"] = "project" if raw_scope == "project" else "standard"
+    meta["album_dir"] = str(parsed.get("album_dir") or "").strip()
+    meta["is_default_unsorted"] = bool(parsed.get("is_default_unsorted", False))
     meta["tags"] = normalize_gallery_tags(parsed.get("tags"))
     return meta
 
@@ -243,18 +256,26 @@ def encode_album_metadata(meta: Dict[str, Any]) -> str:
     merged["kind"] = ALBUM_KIND_MARKER
     merged["visibility"] = normalize_gallery_visibility(merged.get("visibility"))
     merged["is_featured"] = bool(merged.get("is_featured", False))
+    raw_scope = str(merged.get("owner_scope") or "").strip().lower()
+    merged["owner_scope"] = "project" if raw_scope == "project" else "standard"
+    merged["project_slug"] = str(merged.get("project_slug") or "").strip()
+    merged["album_dir"] = str(merged.get("album_dir") or "").strip()
+    merged["is_default_unsorted"] = bool(merged.get("is_default_unsorted", False))
     merged["tags"] = normalize_gallery_tags(merged.get("tags"))
     return json.dumps(merged, ensure_ascii=False, sort_keys=True)
 
 
 def resolve_asset_public_src(asset_filename: str, rel_prefix: str) -> str:
-    """Resolve an external ImgBB/HTTP URL or local asset filename to a safe public src."""
+    """Resolve an external URL, album path (images/...), project path (projects/...), or asset path."""
     raw_val = str(asset_filename or "").strip()
     if not raw_val:
         return ""
     if raw_val.lower().startswith(("https://", "http://")):
         return sanitize_url(raw_val, allow_relative=False, default="")
-    return f"{rel_prefix}assets/{raw_val}"
+    clean_rel = raw_val.lstrip("/")
+    if clean_rel.startswith((ALBUM_STORAGE_PREFIX, PROJECT_ALBUM_STORAGE_PREFIX)):
+        return f"{rel_prefix}{clean_rel}"
+    return f"{rel_prefix}assets/{clean_rel}"
 
 
 def image_slug_for_asset(asset: Dict[str, Any], meta: Optional[Dict[str, Any]] = None) -> str:
@@ -413,3 +434,56 @@ def render_gallery_pagination_html(page_num: int, total_pages: int) -> str:
         active_cls = " is-active" if idx == page_num else ""
         links.append(f'<a class="becss-tab-btn{active_cls}" href="{href}">{idx}</a>')
     return f'<nav class="becss-video-pagination" aria-label="Gallery Pagination">{"".join(links)}</nav>'
+
+
+def render_project_album_carousel_html(
+    images: List[Dict[str, str]],
+    heading: str = "Project Album",
+) -> str:
+    """Render a custom BECSS slideshow carousel with prev/next arrows and clickable thumbnail filmstrip."""
+    if not images:
+        return ""
+    first_item = images[0]
+    first_src = escape_user_text(first_item.get("src", ""), quote=True)
+    first_alt = escape_user_text(first_item.get("alt", "Project image"), quote=True)
+    first_caption = escape_user_text(first_item.get("caption", first_item.get("alt", "Project image")))
+    total = len(images)
+
+    thumbs: List[str] = []
+    for idx, item in enumerate(images):
+        item_src = escape_user_text(item.get("src", ""), quote=True)
+        item_alt = escape_user_text(item.get("alt", f"Image {idx + 1}"), quote=True)
+        item_caption = escape_user_text(item.get("caption", item.get("alt", f"Image {idx + 1}")), quote=True)
+        active_cls = " is-active" if idx == 0 else ""
+        aria_sel = "true" if idx == 0 else "false"
+        thumbs.append(
+            f'<button type="button" class="becss-project-carousel__thumb{active_cls}" '
+            f'data-carousel-thumb data-index="{idx}" data-src="{item_src}" '
+            f'data-alt="{item_alt}" data-caption="{item_caption}" '
+            f'role="tab" aria-selected="{aria_sel}" aria-label="View slide {idx + 1} of {total}">'
+            f'<img src="{item_src}" alt="{item_alt}" loading="lazy">'
+            "</button>"
+        )
+
+    return (
+        f'<section class="becss-project-gallery becss-project-carousel" data-becss-carousel '
+        f'aria-label="{escape_user_text(heading, quote=True)}">'
+        '<div class="becss-project-carousel__header">'
+        f'<h3 class="becss-project-carousel__title">{escape_user_text(heading)}</h3>'
+        f'<span class="becss-project-carousel__counter" data-carousel-counter>1 / {total}</span>'
+        "</div>"
+        '<div class="becss-project-carousel__stage">'
+        '<button type="button" class="becss-project-carousel__arrow becss-project-carousel__arrow--prev" '
+        'data-carousel-prev aria-label="Previous image">&#8249;</button>'
+        '<figure class="becss-project-carousel__viewport">'
+        f'<img class="becss-project-carousel__main-img" data-carousel-main src="{first_src}" alt="{first_alt}">'
+        f'<figcaption class="becss-project-carousel__caption" data-carousel-caption>{first_caption}</figcaption>'
+        "</figure>"
+        '<button type="button" class="becss-project-carousel__arrow becss-project-carousel__arrow--next" '
+        'data-carousel-next aria-label="Next image">&#8250;</button>'
+        "</div>"
+        '<div class="becss-project-carousel__filmstrip" role="tablist" aria-label="Album thumbnails">'
+        + "".join(thumbs)
+        + "</div>"
+        "</section>"
+    )
