@@ -19,7 +19,7 @@ def _hardlink_or_copy(src: str, dst: str) -> str:
     try:
         os.link(src, dst)
         return dst
-    except OSError:
+    except (OSError, AttributeError):
         return shutil.copy2(src, dst)
 
 
