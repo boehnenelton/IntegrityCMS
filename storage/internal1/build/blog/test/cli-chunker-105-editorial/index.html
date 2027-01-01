@@ -122,7 +122,7 @@ Each declared field carries a unique UUIDv4 <code>field_uuid</code>, and column 
 <hr>
 <h2 id="4-core-cli-operations-cli_chunkerpy">4. Core CLI Operations (<code>CLI_Chunker.py</code>)</h2>
 <p><code>CLI_Chunker.py</code> pairs stateless one-shot execution with persisted configuration toggles (<code>load_default_schema</code>/<code>save_default_schema</code>/<code>toggle_default_schema</code>, <code>load_chunk_in_target</code>/<code>save_chunk_in_target</code>/<code>toggle_chunk_in_target</code>, and <code>load_is_binary</code>/<code>save_is_binary</code>/<code>toggle_is_binary</code>).</p>
-<table>
+<div class="becss-table-wrap"><table>
 <thead>
 <tr>
 <th>Operation</th>
@@ -162,7 +162,7 @@ Each declared field carries a unique UUIDv4 <code>field_uuid</code>, and column 
 <td>Launches <code>CLI_Chunker_Flask.py</code>, executes <code>run_self_test</code>, or prints version metadata.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="verified-cli-recipes">Verified CLI Recipes</h3>
 <pre><code class="language-bash"># 1. Chunk a repository into Chunked_&lt;Project&gt;.105a.bejson.txt with binary preservation and context
 PYTHONDONTWRITEBYTECODE=1 python3 CLI_Chunker.py --chunk /path/to/repo --include-binary --context
@@ -199,7 +199,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <hr>
 <h2 id="6-loopback-flask-workstation-cli_chunker_flaskpy">6. Loopback Flask Workstation (<code>CLI_Chunker_Flask.py</code>)</h2>
 <p><code>CLI_Chunker_Flask.py</code> (<code>start_server</code>) binds strictly to <code>127.0.0.1:5051</code> by default (configurable via <code>--host</code>, <code>--port</code>, <code>--debug</code>, and <code>--no-browser</code>) and dispatches a local browser tab via <code>launch_browser</code>.</p>
-<table>
+<div class="becss-table-wrap"><table>
 <thead>
 <tr>
 <th>Route</th>
@@ -259,7 +259,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <td>Flips persisted BEJSON 105a configuration flags directly from the UI.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <hr>
 <h2 id="7-persistent-data-stores-data">7. Persistent Data Stores (<code>data/</code>)</h2>
 <p>Every stateful feature in <code>CLI_Chunker_105</code> persists structured records in BEJSON 105a files under <code>data/</code>:</p>
@@ -280,7 +280,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <li><strong>Argument Parsing &amp; Entrypoint Parity:</strong> <code>parse_cli_args</code> in <code>Chunk_Helper.py</code> exposes stateless CLI flags for every TUI action so operators can prototype interactively in the Interactive Session and then automate the exact same workflow in cron jobs or shell scripts.</li>
 </ul>
 <h3 id="quick-troubleshooting-matrix">Quick Troubleshooting Matrix</h3>
-<table>
+<div class="becss-table-wrap"><table>
 <thead>
 <tr>
 <th>Symptom</th>
@@ -315,7 +315,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 Chunk_Helper.py --run-list
 <td>Run <code>CLI_Chunker.py --list-project-index</code> first to verify valid indices.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <hr>
 <h2 id="9-engineering-trade-offs-lineage--verification">9. Engineering Trade-Offs, Lineage &amp; Verification</h2>
 <p>Studying the live codebase and <code>bejson_project.json</code> highlights three concrete engineering trade-offs and the exact release lineage:</p>

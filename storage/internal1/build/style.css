@@ -59,6 +59,10 @@ html[data-theme="light"] {
   --border-strong: rgba(0, 0, 0, 0.22);
   --accent-red: #DE2626;
   --accent-red-fg: #FFFFFF;
+  --surface-object-bg: #000000;
+  --surface-object-fg: #FFFFFF;
+  --surface-object-border: #000000;
+  --table-row-border: rgba(0, 0, 0, 0.35);
   --badge-link-fg: #DE2626;
   --badge-link-border: rgba(222, 38, 38, 0.32);
   --radius-main: 0px;
@@ -1666,6 +1670,183 @@ html[data-theme="light"] .becss-project-brand__img[alt*="logo"] {
   border-color: var(--fg-primary);
 }
 
+/* ==========================================================================
+   POLICY CMS-STYLE-01: GLOBAL AUTO-STYLED CONTENT SECTIONS, TABLES & LIGHT THEME
+   ========================================================================== */
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) section {
+  margin: var(--space-6) 0;
+  min-width: 0;
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--fg-primary);
+  font-family: var(--font-heading);
+  line-height: 1.25;
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) blockquote {
+  margin: var(--space-5) 0;
+  padding: var(--space-3) var(--space-5);
+  border-left: 2px solid var(--accent-red);
+  background: var(--bg-surface);
+  color: var(--fg-secondary);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Mandatory Contained Horizontal-Scroll Table Styling (Auto-Styled Bare, Classed & EBook Tables) */
+.becss-table-wrap,
+.table-container {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: var(--space-5) 0;
+  border: 1px solid var(--border-color);
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  background: var(--bg-surface);
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(th, td) {
+  padding: var(--space-4) var(--space-5);
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) th {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-primary);
+  background: var(--bg-surface-elevated);
+  border-top: 2px solid var(--accent-red);
+  white-space: nowrap;
+}
+
+:is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) td {
+  color: var(--fg-secondary);
+}
+
+/* Runtime & Static Light Theme Global Emphasis (Policy CMS-STYLE-01):
+   #DE2626 for subtle emphasis, labels, and bolds; headers remain strictly black (--fg-primary). */
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main) :is(strong, b, label, dt, .becss-label, .eyebrow, .badge-label) {
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-doc-meta__item strong, .becss-doc-bejson-summary strong) {
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main) :is(h1, h2, h3, h4, h5, h6, h1 strong, h2 strong, h3 strong, h4 strong, h5 strong, h6 strong, h1 b, h2 b, h3 b, h4 b, h5 b, h6 b, h1 a:not(.becss-project-link-pill), h2 a:not(.becss-project-link-pill), h3 a:not(.becss-project-link-pill), h4 a:not(.becss-project-link-pill), h5 a:not(.becss-project-link-pill), h6 a:not(.becss-project-link-pill)) {
+  color: var(--fg-primary);
+}
+
+/* Policy CMS-STYLE-01 (Light Theme ONLY): Black header cells with white text, darker black table borders,
+   crisp black body/list/table text, distinct codeblocks & notes, and #DE2626 active links without bg change.
+   (Zero hardcoded hex literals; Dark Theme untouched.) */
+html[data-theme="light"] :is(.becss-table-wrap, .table-container) {
+  border: 1px solid var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) :is(table, .becss-table, .becss-spec-table) {
+  border-color: var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) th {
+  background-color: var(--surface-object-bg);
+  color: var(--surface-object-fg);
+  border-top: 2px solid var(--accent-red);
+  border-bottom: 1px solid var(--surface-object-border);
+}
+
+html[data-theme="light"] :is(.becss-table-wrap, .table-container, .becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) td {
+  color: var(--fg-primary);
+  border-bottom: 1px solid var(--table-row-border);
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section) :is(p, li, dd) {
+  color: var(--fg-primary);
+}
+
+/* Codeblocks & Schema Text Boxes: word-wrap + horizontal scroll containment */
+:is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body) pre {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.becss-schema-box,
+.becss-doc-code {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  padding: var(--space-4);
+  margin: var(--space-5) 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.becss-schema-box--scroll,
+.becss-schema-box[data-scroll="horizontal"] {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-wrap: normal;
+}
+
+html[data-theme="light"] :is(.becss-topbar__nav, .becss-drawer__nav, .becss-doc-toc, .becss-doc-sidebar__list) a.is-active,
+html[data-theme="light"] a[aria-current="page"]:not(.becss-pill):not(.becss-badge) {
+  color: var(--accent-red);
+  background-color: transparent;
+}
+
+html[data-theme="light"] :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section) :is(pre, code, blockquote, .becss-note, .becss-schema-box) {
+  color: var(--fg-secondary);
+}
+
+html[data-theme="light"] :is(.becss-schema-box, .becss-doc-code) {
+  border: 1px solid var(--surface-object-border);
+}
+
 /* Skeleton 04: Pills, Bulletin, Hero, Media, Video & Standalone Apps */
 
 /* ==========================================================================
@@ -1840,6 +2021,35 @@ a.becss-pill.is-active {
 
 .becss-spec-table td {
   color: var(--fg-secondary);
+}
+
+/* Policy CMS-STYLE-01 (Light Theme ONLY): Selected badges/objects use black bg + white text;
+   unselected badges/pills use transparent background + transparent border for a seamless sleek look. */
+html[data-theme="light"] :is(.becss-pill, a.becss-pill, a.becss-badge, .becss-project-link-pill) {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--fg-secondary);
+}
+
+html[data-theme="light"] :is(.becss-pill:hover, a.becss-pill:hover, a.becss-badge:hover) {
+  background-color: var(--bg-surface);
+  border-color: transparent;
+  color: var(--accent-red);
+}
+
+html[data-theme="light"] :is(.becss-pill.is-active, a.becss-pill.is-active, .becss-badge.is-active, a.becss-badge.is-active, .becss-badge--solid, .becss-object-badge, .becss-project-tab.is-active, .becss-tab-btn.is-active, .becss-video-source-badge, .becss-palette-switch__btn.is-active, .becss-palette-switch__btn[aria-pressed="true"], .becss-slim-widget__pill--cta, .becss-copy-clone-btn) {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  background-color: var(--surface-object-bg);
+  border: 1px solid var(--surface-object-border);
+  color: var(--surface-object-fg);
+}
+
+html[data-theme="light"] :is(.becss-pill.is-active:hover, a.becss-pill.is-active:hover, .becss-badge.is-active:hover, a.becss-badge.is-active:hover) {
+  background-color: var(--surface-object-bg);
+  border-color: var(--accent-red);
+  color: var(--surface-object-fg);
 }
 
 /* Skeleton 05: Compact Bulletins Container, Matching Featured List & Restrained Home Widgets */
@@ -2546,3 +2756,115 @@ a.becss-pill.is-active {
 .becss-author-entry__date { font-family: var(--font-mono); font-size: 0.85rem; color: var(--fg-muted); }
 .becss-author-entry__title { margin: 0 0 0.25rem; font-size: 1.15rem; }
 .becss-author-entry__excerpt { margin: 0; color: var(--fg-muted); }
+
+/* Project Album Slideshow Carousel + Clickable Thumbnail Filmstrip (V542) */
+.becss-project-carousel {
+  margin: 1.5rem 0;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
+  background: var(--bg-surface);
+  border-radius: 0;
+}
+.becss-project-carousel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
+}
+.becss-project-carousel__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.becss-project-carousel__counter {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+  color: var(--fg-muted, inherit);
+}
+.becss-project-carousel__stage {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  background: var(--bg-canvas, #000000);
+}
+.becss-project-carousel__arrow {
+  height: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg-primary, #FFFFFF);
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.becss-project-carousel__arrow:hover,
+.becss-project-carousel__arrow:focus-visible {
+  background: var(--accent-red, #DE2626);
+  color: #FFFFFF;
+}
+.becss-project-carousel__viewport {
+  margin: 0;
+  padding: 0.75rem;
+  text-align: center;
+}
+.becss-project-carousel__main-img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: 460px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0;
+}
+.becss-project-carousel__caption {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--fg-muted, inherit);
+}
+.becss-project-carousel__filmstrip {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.65rem 0.75rem;
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
+  scroll-snap-type: x proximity;
+}
+.becss-project-carousel__thumb {
+  flex: 0 0 88px;
+  height: 62px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  scroll-snap-align: center;
+}
+.becss-project-carousel__thumb.is-active,
+.becss-project-carousel__thumb:focus-visible {
+  border-color: var(--accent-red, #DE2626);
+}
+.becss-project-carousel__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 0;
+}
+@media (max-width: 640px) {
+  .becss-project-carousel__stage {
+    grid-template-columns: 36px minmax(0, 1fr) 36px;
+  }
+  .becss-project-carousel__main-img {
+    max-height: 280px;
+  }
+  .becss-project-carousel__thumb {
+    flex: 0 0 72px;
+    height: 52px;
+  }
+}

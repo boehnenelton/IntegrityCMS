@@ -1,14 +1,21 @@
 {
-  "build_hash": "9bcac44c0cf1a4919259937601ce8cbccf82d8abd9ba3916eae3567367a13a9a",
+  "build_hash": "14fab0642ebf00c2af1dad7a5fcbef3c94885edc5c8ec73557886f86993db46c",
   "diff": {
     "added": [],
     "added_count": 0,
     "is_initial_build": false,
-    "modified": [],
-    "modified_count": 0,
-    "removed": [],
-    "removed_count": 0,
-    "unchanged_count": 89
+    "modified": [
+      "becss-site.js",
+      "blog/test/cli-chunker-105-editorial/index.html",
+      "projects/integrity-cms/index.html",
+      "style.css"
+    ],
+    "modified_count": 4,
+    "removed": [
+      "favicon.ico"
+    ],
+    "removed_count": 1,
+    "unchanged_count": 84
   },
   "files": {
     "404.html": "a6a54d1ad4f223e21205bfd89f20b7fc4e67d5523b8428801d51820371ddb009",
@@ -43,15 +50,14 @@
     "assets/content/integrity_cms_banner_dark.webp": "25713c1a63557e75ca0fba1f8d71dfad0a9065e13ac2f3654d72177eece5b8f9",
     "assets/theme/feed_base_dark_blank.jpg": "ab0f9f99074453ca50efe507dec3010784681f78f64c893de8ef31c99b963f1a",
     "assets/theme/feed_base_light_blank.jpg": "9744f003f1db6c0007d258d9c11b6083c39e721b54160f9858b1ddba5159bbd8",
-    "becss-site.js": "81fb140a3db337b43a95c198f4126242dc8ade139b3fdb368e2e0be61d2bd594",
+    "becss-site.js": "8f4a88226f1b6578e3ab4173ea55b937d436189ff4d48b7897b6d75719fb7504",
     "blog/index.html": "3cfffc170a48baf973ce063a13a2fcf188a101c9f3d1a71b2183651d4c5200b1",
-    "blog/test/cli-chunker-105-editorial/index.html": "28c4a78b7ac617dc2196dca8f5eb5c74651e849ee0ef4b63462b89b9691c223f",
+    "blog/test/cli-chunker-105-editorial/index.html": "2ce58c64da637252173932599b1c4ecbd53675f7b497e7f8c36d7559cffd366e",
     "bulletins/index.html": "a04240d59850d44098d8ea3b585621e5b2a40c63f20eda93379a66c0723bf57f",
     "category/test/index.html": "617b82edb325c943804ca158d124950e4338690e83e65050dda3d19a6c130cb4",
     "category/uncategorized/index.html": "5c4af95e851454129a0fcd876d3e59fd9b1e38efb7b91cf6b35bb179ba4e905e",
     "docs/ebook/index.html": "757dd93a685228e63875ead1916bd88b907093f56f30be01a2c390073c2cba25",
     "docs/index.html": "5ceafdb4bdba570f39aaecfbe5770f1ffb85364031a947b9b63a87f94c93c48c",
-    "favicon.ico": "aed6dc86006844b7e49b398d1e63b3cc2d95bbd9663036b42e5d333742bd6a0d",
     "feed.json": "a18c737d7a764d6fd4f5722cce7f722b5a5a0d14106a788a85d531ade68e59be",
     "feed.xml": "87f23f2cd54d4dfd28a000de179f487a959fc2d7626b6a6a265e867ee5afb96d",
     "gallery/1-1-headless-cli-parity-9a6954/index.html": "d94babb813b5b231e07d2b988305814e30c7c507609648b60b899afe90039133",
@@ -88,7 +94,7 @@
     "projects/index.html": "997fddd9e1d222a556bfec6c21a64dfa8af2a125937dddf6be56e1d45cf7619a",
     "projects/integrity-cms/dashboard-tour.html": "607e9147ff31588174b7ef3e890bd644324895f58a3b579bf1b4d4838e5f2877",
     "projects/integrity-cms/dashboard-tour/index.html": "3084b6a6ea56d358dc6c667f0332c9dd4045bbb958f12daea99e2e7fa0cffdcc",
-    "projects/integrity-cms/index.html": "943d30691ac46e99b04f2f2f3369de78d376e300f191ce8bc5a4990e06a46530",
+    "projects/integrity-cms/index.html": "6bf5e4fc613807facc6822cffbd3b9d236aababf33b530d4b7d057bbe2e9e042",
     "projects/integrity-cms/media/project_banner__integrity_cms_banner_dark.webp": "25713c1a63557e75ca0fba1f8d71dfad0a9065e13ac2f3654d72177eece5b8f9",
     "projects/integrity-cms/media/project_icon__integrity_cms_icon.png": "a05b4fba2a9df0102887cfdba2578d9060d9ff6c936d6ccdf02dc41d75d3158d",
     "projects/integrity-cms/media/project_logo__integrity_cms_logo.png": "66332eaf7e6e0aed2aa4f1837a9a1cdcc5d5c925ac4fd4c3c3e4ff46c58fc9d4",
@@ -97,7 +103,7 @@
     "robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
     "search-index.json": "f0c16b4d63eb36bd3cd7b39825e2e7bc14a5eb58fd01898506a2327ab6ef9d0b",
     "sitemap.xml": "1214c52cace28c40b45da48b46ef96fe9ad1bb0584cde1ba6f66c9a70a5ed5df",
-    "style.css": "fe7e321a4c82d78ef18ff3e35e26d8bce91f3cab757b2ece19d04f7142fa7a98",
+    "style.css": "7208daff0036016efe7017df6d79f4b7d4d06eba461477aef2bcf20ff4779f30",
     "videos/index.html": "50aa0f593a71e2a4f1e0a6e8f543370db1cb05b9d9312216f5f23e97baeaf335",
     "videos/integritycms-overview-walkthrough/index.html": "a4b9a48454a71f5d7baad082d809086b5e0aec63337ec95bf262a710d321c448"
   },
@@ -105,9 +111,9 @@
     "broken_count": 0,
     "broken_links": [],
     "files_scanned": 46,
-    "links_checked": 1239,
+    "links_checked": 1240,
     "ok": true
   },
-  "total_files": 89,
+  "total_files": 88,
   "version": 1
 }
