@@ -644,7 +644,13 @@ label {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   max-width: 100%;
+}
+.icms-subnav::-webkit-scrollbar,
+.icms-toolbar-scroll::-webkit-scrollbar {
+  display: none;
 }
 .icms-subnav__tab {
   display: inline-flex;
@@ -668,6 +674,8 @@ label {
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   max-width: 100%;
 }
 .icms-toolbar-scroll > * {
@@ -681,6 +689,13 @@ label {
 .icms-subnav__tab.is-active {
   color: var(--fg);
   border-bottom-color: var(--red);
+}
+.icms-subnav__tab.is-disabled {
+  color: var(--fg-2);
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+  border-bottom-color: transparent;
 }
 a:focus-visible,
 button:focus-visible,

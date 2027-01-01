@@ -56,6 +56,7 @@ EXPECTED_ROUTES = {
     "bp_docs.py": ["/docs-admin", "/docs-admin/new", "/docs-admin/edit/<record_uuid>", "/docs-admin/delete/<record_uuid>", "/docs-admin/batch-import", "/docs-admin/ebook/build"],
     "bp_portfolio.py": [
         "/projects",
+        "/projects/active",
         "/projects/new",
         "/projects/edit/<record_uuid>",
         "/projects/delete/<record_uuid>",

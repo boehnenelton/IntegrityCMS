@@ -81,46 +81,56 @@ def _manager_url(project_uuid: str = "", sub_slug: str = "", tab: str = "") -> s
     return f"/projects?{urlencode(params)}" if params else "/projects"
 
 
+PROJECT_SCOPED_TABS = ("edit", "subpages", "media", "posts")
+
+
 def _render_projects_subnav(active_tab: str, selected_uuid: str = "") -> str:
-    """Render top sub-tab switcher for the Projects section."""
-    if selected_uuid:
-        tabs = [
-            ("all", _manager_url(tab="all"), "All Projects"),
-            ("edit", _manager_url(selected_uuid, tab="edit"), "Project Settings"),
-            ("subpages", _manager_url(selected_uuid, tab="subpages"), "Sub-Pages"),
-            ("media", _manager_url(selected_uuid, tab="media"), "Media"),
-            ("posts", _manager_url(selected_uuid, tab="posts"), "Linked Posts"),
-            ("new", _manager_url(tab="new"), "New Project"),
-        ]
-    else:
-        tabs = [
-            ("all", _manager_url(tab="all"), "All Projects"),
-            ("new", _manager_url(tab="new"), "New Project"),
-        ]
-    return render_section_subnav(tabs, active_key=active_tab, aria_label="Projects Sections")
+    """Render top sub-tab switcher for Projects; disable project-scoped tabs when none is active."""
+    tabs = [
+        ("manage", _manager_url(tab="manage"), "Manage"),
+        ("edit", _manager_url(selected_uuid, tab="edit"), "Project Settings"),
+        ("subpages", _manager_url(selected_uuid, tab="subpages"), "Sub-Pages"),
+        ("media", _manager_url(selected_uuid, tab="media"), "Media"),
+        ("posts", _manager_url(selected_uuid, tab="posts"), "Linked Posts"),
+        ("new", _manager_url(tab="new"), "New Project"),
+    ]
+    disabled_keys = () if selected_uuid else PROJECT_SCOPED_TABS
+    return render_section_subnav(
+        tabs,
+        active_key=active_tab,
+        aria_label="Projects Sections",
+        disabled_keys=disabled_keys,
+    )
 
 
-def _render_project_selector_card(projects: List[Dict[str, Any]], selected_uuid: str) -> str:
-    """Render project selector card."""
-    options = ['<option value="">-- New Project --</option>']
+def _render_manage_active_project_card(
+    projects: List[Dict[str, Any]],
+    active_project_uuid: str,
+) -> str:
+    """Render Manage & Active Project summary card with Clear Active, New Project, and GitHub Import."""
+    active_name = "None"
     for proj in projects:
-        rec_uuid = proj[FIELDS.RECORD_UUID]
-        sel = " selected" if rec_uuid == selected_uuid else ""
-        title = str(proj.get(FIELDS.PROJECT_TITLE) or rec_uuid)
-        slug = str(proj.get(FIELDS.PROJECT_SLUG) or "")
-        label = f"{title} ({slug})" if slug else title
-        options.append(f'<option value="{html.escape(rec_uuid)}"{sel}>{html.escape(label)}</option>')
+        if proj[FIELDS.RECORD_UUID] == active_project_uuid:
+            active_name = str(proj.get(FIELDS.PROJECT_TITLE) or active_project_uuid)
+            break
+    clear_active_btn = (
+        f'<form class="icms-inline-form--spaced" method="post" action="/projects/active">{csrf_input()}'
+        '<input type="hidden" name="active_project_uuid" value="">'
+        '<button class="btn" type="submit">Clear Active Project</button></form>'
+        if active_project_uuid
+        else ""
+    )
     return (
-        '<div class="card"><h2>Project Manager</h2>'
-        '<form class="icms-inline-form" method="get" action="/projects">'
-        '<label for="project_manager_select">Load Project</label>'
-        f'<select id="project_manager_select" name="project_uuid">{"".join(options)}</select>'
-        '<button class="btn btn-red" type="submit">Load Project</button>'
-        ' <a class="btn" href="/projects/new">New Project</a></form>'
-        '<form class="icms-inline-form--spaced" method="post" action="/projects/github/import">'
+        '<div class="card"><h2>Manage &amp; Active Project</h2>'
+        f'<p class="muted">Active Project: <strong>{html.escape(active_name)}</strong>. '
+        'Set a project active below to unlock Project Settings, Sub-Pages, Media, and Linked Posts tabs.'
+        f'{clear_active_btn}</p>'
+        '<div class="icms-row icms-mt-12">'
+        '<a class="btn btn-red" href="/projects?tab=new">New Project</a>'
+        '<form class="icms-inline-form" method="post" action="/projects/github/import">'
         + csrf_input()
         + '<input class="icms-input-inline" type="text" name="username" placeholder="GitHub username">'
-        '<button class="btn" type="submit">Import GitHub Repos</button></form></div>'
+        '<button class="btn" type="submit">Import GitHub Repos</button></form></div></div>'
     )
 
 
@@ -355,23 +365,35 @@ def _render_projects_overview_table(
     projects: List[Dict[str, Any]],
     cats_by_uuid: Dict[str, str],
     posts_count_by_proj: Dict[str, int],
+    active_project_uuid: str = "",
 ) -> str:
-    """Render projects overview table."""
+    """Render Manage tab projects table with Set Active, Edit, and Delete actions."""
     rows_html_parts: List[str] = []
     for project_record in projects:
         rec_uuid = project_record[FIELDS.RECORD_UUID]
         safe_uuid = html.escape(rec_uuid)
+        is_active = rec_uuid == active_project_uuid
+        active_badge = " <span class='badge'>Active</span>" if is_active else ""
+        set_active_form = (
+            ""
+            if is_active
+            else (
+                f"<form method='post' action='/projects/active'>{csrf_input()}"
+                f"<input type='hidden' name='active_project_uuid' value='{safe_uuid}'>"
+                "<button class='btn btn-red' type='submit'>Set Active</button></form>"
+            )
+        )
         meta = parse_project_meta(project_record.get(FIELDS.PROJECT_SPEC_META_JSON) or "")
         cat_label = cats_by_uuid.get(project_record.get(FIELDS.PROJECT_CAT_UUID_FK) or "", "")
         version_label = (meta.get("bindings") or {}).get("project_version") or ""
         rows_html_parts.append(
             f"<tr><td><div class='row-actions'>"
-            f"<a class='btn' href='{html.escape(_manager_url(rec_uuid))}'>Load</a>"
+            f"{set_active_form}"
             f"<a class='btn' href='/projects/edit/{safe_uuid}'>Edit</a>"
             f"<form method='post' action='/projects/delete/{safe_uuid}'>{csrf_input()}"
             f"<button class='btn btn-danger' type='submit'>Delete</button></form>"
             f"</div></td>"
-            f"<td>{html.escape(project_record.get(FIELDS.PROJECT_TITLE) or '')}</td>"
+            f"<td>{html.escape(project_record.get(FIELDS.PROJECT_TITLE) or '')}{active_badge}</td>"
             "<td>"
             f"{html.escape(normalize_project_status(project_record.get(FIELDS.PROJECT_STATUS) or 'published'))}"
             "</td>"
@@ -382,7 +404,7 @@ def _render_projects_overview_table(
             f"<td>{posts_count_by_proj.get(rec_uuid, 0)}</td></tr>"
         )
     return (
-        '<div class="card"><h2>All Projects</h2>'
+        '<div class="card"><h2>Projects</h2>'
         + render_scroll_table(
             ["Actions", "Title", "Status", "Version", "Category", "Sub-Pages", "Links", "Posts"],
             "".join(rows_html_parts),
@@ -480,28 +502,38 @@ def _render_loaded_project_tab(
     )
 
 
-def _resolve_projects_tab(raw_tab: str, has_selected: bool, has_sub_slug: bool) -> str:
+def _resolve_projects_tab(raw_tab: str, has_active: bool, has_sub_slug: bool, explicit_uuid: bool = False) -> str:
     """Resolve and validate the active Projects sub-tab key."""
-    if has_selected:
-        allowed = {"all", "edit", "subpages", "media", "posts", "new"}
-        if raw_tab in allowed:
-            return raw_tab
-        return "subpages" if has_sub_slug else "edit"
-    return "new" if raw_tab == "new" else "all"
+    normalized = "manage" if raw_tab == "all" else raw_tab
+    if has_active:
+        allowed = {"manage", "edit", "subpages", "media", "posts", "new"}
+        if normalized in allowed:
+            return normalized
+        if has_sub_slug:
+            return "subpages"
+        return "edit" if explicit_uuid else "manage"
+    return "new" if normalized == "new" else "manage"
 
 
 @bp_portfolio.route("/projects")
 def projects_index() -> Any:
-    """Handle GET /projects with top sub-tab view switching."""
+    """Handle GET /projects with Manage first tab and active-project scoped tabs."""
     paths = current_app.config["CMS_PATHS"]
     crud = EntityCRUDService(paths)
     svc = ProjectService(paths)
     projects = crud.list_records("ProjectShowcase")
-    selected_uuid = request.args.get(FIELDS.PROJECT_UUID, "").strip()
+    query_uuid = request.args.get(FIELDS.PROJECT_UUID, "").strip()
+    stored_active_uuid = str(crud.get_site_config_map().get("active_project_uuid") or "").strip()
+    effective_uuid = query_uuid or stored_active_uuid
     selected_sub_slug = request.args.get("sub_slug", "").strip()
-    selected_rec = crud.get_record("ProjectShowcase", selected_uuid) if selected_uuid else None
+    selected_rec = crud.get_record("ProjectShowcase", effective_uuid) if effective_uuid else None
     raw_tab = request.args.get("tab", "").strip().lower()
-    active_tab = _resolve_projects_tab(raw_tab, selected_rec is not None, bool(selected_sub_slug))
+    active_tab = _resolve_projects_tab(
+        raw_tab,
+        selected_rec is not None,
+        bool(selected_sub_slug),
+        explicit_uuid=bool(query_uuid),
+    )
 
     all_categories = crud.list_records("Category")
     cats_by_uuid = {cat[FIELDS.RECORD_UUID]: cat.get(FIELDS.CAT_NAME) or "" for cat in all_categories}
@@ -522,18 +554,19 @@ def projects_index() -> Any:
             action_url="/projects/new",
         )
         body_parts.append(f'<div class="card"><h2>New Project</h2>{create_form}</div>')
-    elif active_tab == "all" or not selected_rec:
-        body_parts.append(_render_project_selector_card(projects, loaded_id))
-        body_parts.append(_render_projects_overview_table(projects, cats_by_uuid, posts_count_by_proj))
+    elif active_tab == "manage" or not selected_rec:
+        body_parts.append(_render_manage_active_project_card(projects, loaded_id))
+        body_parts.append(
+            _render_projects_overview_table(projects, cats_by_uuid, posts_count_by_proj, active_project_uuid=loaded_id)
+        )
     else:
-        body_parts.append(_render_project_selector_card(projects, loaded_id))
         body_parts.append(
             _render_loaded_project_tab(crud, svc, selected_rec, active_tab, selected_sub_slug=selected_sub_slug)
         )
 
     flash_msg = request.args.get("msg", "")
     flash_level = request.args.get("level", "info")
-    if selected_uuid and selected_rec is None and not flash_msg:
+    if query_uuid and selected_rec is None and not flash_msg:
         flash_msg = "Selected project was not found."
         flash_level = "err"
     return render_admin_shell(
@@ -544,6 +577,23 @@ def projects_index() -> Any:
         flash_msg=flash_msg,
         flash_level=flash_level,
     )
+
+
+@bp_portfolio.route("/projects/active", methods=["POST"])
+def projects_set_active() -> Any:
+    """Set or clear the active project in SiteConfig (mirrors Authors active pattern)."""
+    paths = current_app.config["CMS_PATHS"]
+    crud = EntityCRUDService(paths)
+    chosen_uuid = request.form.get("active_project_uuid", "").strip()
+    if chosen_uuid:
+        proj_rec = crud.get_record("ProjectShowcase", chosen_uuid)
+        if not proj_rec:
+            return redirect_with_flash("/projects?tab=manage", "Selected project not found.", "err")
+        crud.set_site_configs({"active_project_uuid": chosen_uuid}, group="portfolio")
+        label = str(proj_rec.get(FIELDS.PROJECT_TITLE) or chosen_uuid)
+        return redirect_with_flash("/projects?tab=manage", f"Set active project to '{label}'.")
+    crud.set_site_configs({"active_project_uuid": ""}, group="portfolio")
+    return redirect_with_flash("/projects?tab=manage", "Cleared active project.")
 
 
 @bp_portfolio.route("/projects/new", methods=["GET", "POST"])
@@ -569,20 +619,21 @@ def projects_new() -> Any:
                 bindings=_extract_bindings_from_form(request.form),
                 project_status=request.form.get(FIELDS.PROJECT_STATUS, "published"),
             )
-            return redirect_with_flash(_manager_url(created[FIELDS.RECORD_UUID]), "Project created.")
+            crud.set_site_configs({"active_project_uuid": created[FIELDS.RECORD_UUID]}, group="portfolio")
+            return redirect_with_flash(_manager_url(created[FIELDS.RECORD_UUID], tab="edit"), "Project created.")
         except ValueError as exc:
             return redirect_with_flash("/projects/new", str(exc), "err")
 
+    active_uuid = str(crud.get_site_config_map().get("active_project_uuid") or "").strip()
+    if active_uuid and not crud.get_record("ProjectShowcase", active_uuid):
+        active_uuid = ""
     form_html = _render_project_form(
         {},
         crud.list_records("Category"),
         crud.list_records("DocumentRecord"),
         "Create Project",
     )
-    body = _render_project_selector_card(
-        crud.list_records("ProjectShowcase"),
-        ""
-    ) + _render_projects_subnav("new") + f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
+    body = _render_projects_subnav("new", active_uuid) + f'<div class="card"><h2>New Project Hub</h2>{form_html}</div>'
     return render_admin_shell(
         "New Project",
         body,
@@ -601,7 +652,7 @@ def projects_edit(record_uuid: str) -> Any:
     svc = ProjectService(paths)
     rec = crud.get_record("ProjectShowcase", record_uuid)
     if not rec:
-        return redirect_with_flash("/projects", "Project not found.", "err")
+        return redirect_with_flash("/projects?tab=manage", "Project not found.", "err")
 
     if request.method == "POST":
         try:
@@ -621,16 +672,12 @@ def projects_edit(record_uuid: str) -> Any:
                 bindings=_extract_bindings_from_form(request.form),
                 project_status=request.form.get(FIELDS.PROJECT_STATUS),
             )
-            return redirect_with_flash(_manager_url(record_uuid), "Project updated.")
+            return redirect_with_flash(_manager_url(record_uuid, tab="edit"), "Project updated.")
         except ValueError as exc:
-            return redirect_with_flash(_manager_url(record_uuid), str(exc), "err")
+            return redirect_with_flash(_manager_url(record_uuid, tab="edit"), str(exc), "err")
 
-    projects = crud.list_records("ProjectShowcase")
-    selected_sub = request.args.get("sub_slug", "").strip()
-    body = _render_project_selector_card(projects, record_uuid) + (
-            _render_projects_subnav("edit", record_uuid)
-            + _render_loaded_project_tab(crud, svc, rec, "edit")
-        )
+    crud.set_site_configs({"active_project_uuid": record_uuid}, group="portfolio")
+    body = _render_projects_subnav("edit", record_uuid) + _render_loaded_project_tab(crud, svc, rec, "edit")
     return render_admin_shell(
         "Edit Project",
         body,
@@ -645,9 +692,12 @@ def projects_edit(record_uuid: str) -> Any:
 def projects_delete(record_uuid: str) -> Any:
     """Handle POST /projects/delete/<record_uuid> (projects delete)."""
     paths = current_app.config["CMS_PATHS"]
+    crud = EntityCRUDService(paths)
     deleted = ProjectService(paths).delete_project(record_uuid)
     if not deleted:
-        return redirect_with_flash("/projects", "Project not found.", "err")
+        return redirect_with_flash("/projects?tab=manage", "Project not found.", "err")
+    if str(crud.get_site_config_map().get("active_project_uuid") or "").strip() == record_uuid:
+        crud.set_site_configs({"active_project_uuid": ""}, group="portfolio")
     return redirect_with_flash("/projects", "Project deleted.")
 
 

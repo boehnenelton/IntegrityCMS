@@ -204,11 +204,19 @@ def render_section_subnav(
     tabs: List[Tuple[str, str, str]],
     active_key: str,
     aria_label: str = "Section Sub-Navigation",
+    disabled_keys: Optional[Sequence[str]] = None,
 ) -> str:
     """Render a consistent top sub-tab switcher bar (.icms-subnav)."""
+    disabled_set = set(disabled_keys or ())
     items: List[str] = []
     for tab_key, href, label in tabs:
         is_active = tab_key == active_key
+        if tab_key in disabled_set and not is_active:
+            items.append(
+                f'<span class="icms-subnav__tab is-disabled" aria-disabled="true">'
+                f"{html.escape(label)}</span>"
+            )
+            continue
         cls = "icms-subnav__tab is-active" if is_active else "icms-subnav__tab"
         aria_curr = ' aria-current="page"' if is_active else ""
         items.append(

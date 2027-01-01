@@ -61,6 +61,19 @@ class TestV546LightThemeContentAndTableAudit(unittest.TestCase):
             self.assertIn("background-color: var(--surface-object-bg);", css)
             self.assertIn(".becss-schema-box", css)
             self.assertIn("white-space: pre-wrap;", css)
+            # Zero red border-top on table th headers (POL_10_6A / CMS-STYLE-01)
+            self.assertIsNone(
+                re.search(
+                    r"\bth\b[^{}]*\{[^{}]*border-top\s*:[^;{}]*(?:var\(--accent-red\)|#de2626)",
+                    css,
+                    re.IGNORECASE | re.DOTALL,
+                ),
+                f"Red border-top found on table th in {theme_mode} theme CSS",
+            )
+            # Horizontal-scrolling badge/tab containers hide scrollbars
+            self.assertIn("scrollbar-width: none;", css)
+            self.assertIn(".becss-project-links::-webkit-scrollbar", css)
+            self.assertIn(".becss-project-tabs::-webkit-scrollbar", css)
 
     def test_sanitize_and_markdown_auto_wrap_tables_without_double_wrapping(self) -> None:
         """Bare Markdown and HTML tables are automatically wrapped in .becss-table-wrap idempotently."""

@@ -9,6 +9,10 @@
 .becss-prose strong, .becss-prose b, .becss-prose label, .becss-prose dt, .becss-prose__body a:not(.becss-project-link-pill),
 :is(.becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main, .prose, .article-body, .icms-article-body) :is(strong, b, label, dt, .becss-label, .eyebrow, .badge-label) { color: var(--accent-red); }
 :is(.becss-topbar__nav, .becss-drawer__nav, .becss-doc-toc, .becss-doc-sidebar__list) a.is-active, a[aria-current="page"]:not(.becss-pill):not(.becss-badge) { color: var(--accent-red); background-color: transparent; }
+.becss-project-tabs, .becss-tab-bar { border-bottom: 1px solid var(--border-strong); }
+.becss-project-tab, .becss-tab-btn { color: var(--fg-primary); background-color: transparent; border: 1px solid transparent; }
+.becss-project-tab:hover, .becss-project-tab:focus-visible, .becss-tab-btn:hover, .becss-tab-btn:focus-visible { color: var(--accent-red); background-color: var(--bg-surface); border-color: transparent; }
+.becss-project-tab.is-active, .becss-project-tab[aria-selected="true"], .becss-tab-btn.is-active { background-color: var(--surface-object-bg); border: 1px solid var(--surface-object-border); color: var(--surface-object-fg); }
 :is(.becss-prose, .becss-prose__body, .becss-doc-body, .becss-project-hub, .becss-content-section, .becss-bulletin__body, .becss-main, .prose, .article-body, .icms-article-body) :is(h1, h2, h3, h4, h5, h6, h1 strong, h2 strong, h3 strong, h4 strong, h5 strong, h6 strong, h1 b, h2 b, h3 b, h4 b, h5 b, h6 b, h1 a:not(.becss-project-link-pill), h2 a:not(.becss-project-link-pill), h3 a:not(.becss-project-link-pill), h4 a:not(.becss-project-link-pill), h5 a:not(.becss-project-link-pill), h6 a:not(.becss-project-link-pill)) { color: var(--fg-primary); }
 .becss-project-link-pill:hover, .becss-project-link-pill:focus-visible, .becss-home-cta__btn { background-color: var(--surface-object-bg); border-color: var(--surface-object-border); color: var(--surface-object-fg); }
 a.btn-red, button.btn-red { background-color: var(--accent-red); color: var(--accent-red-fg); }
