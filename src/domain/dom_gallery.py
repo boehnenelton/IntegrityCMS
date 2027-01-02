@@ -38,6 +38,27 @@ PROJECT_ALBUM_STORAGE_PREFIX = "projects/"
 _BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain", "0.0.0.0", "127.0.0.1", "::1"})
 _GALLERY_SHORTCODE_RE = re.compile(r"\[\[gallery:([a-zA-Z0-9_-]{1,120})\]\]")
 _IMAGE_SHORTCODE_RE = re.compile(r"\[\[image:([a-zA-Z0-9_-]{1,120})\]\]")
+_ICON_BRAND_DOMAINS = frozenset({"branding", "theme", "icon", "icons", "favicon"})
+_ICON_BRAND_PREFIXES = ("branding/", "assets/branding/", "theme/", "assets/theme/")
+_ICON_BRAND_NAME_RE = re.compile(r"(?:^|[_/-])(icon|favicon|apple-touch-icon|logo)(?:[_.-]|$)", re.IGNORECASE)
+
+
+def is_icon_or_brand_imagery(asset_rec: Dict[str, Any]) -> bool:
+    """Return True when a MediaAsset represents icon, favicon, logo, or site branding/theme imagery."""
+    if asset_rec.get(FIELDS.ASSET_IS_BRAND_DEFAULT):
+        return True
+    domain = str(asset_rec.get(FIELDS.ASSET_DOMAIN) or "").strip().lower()
+    if domain in _ICON_BRAND_DOMAINS:
+        return True
+    raw_fname = str(asset_rec.get(FIELDS.ASSET_FILENAME) or "").strip().replace("\\", "/").lstrip("/")
+    fname_lower = raw_fname.lower()
+    if fname_lower.startswith(_ICON_BRAND_PREFIXES):
+        return True
+    base_name = fname_lower.rsplit("/", 1)[-1] if fname_lower else ""
+    orig_name = str(asset_rec.get(FIELDS.ASSET_ORIGINAL_NAME) or "").strip().lower()
+    if (base_name and _ICON_BRAND_NAME_RE.search(base_name)) or (orig_name and _ICON_BRAND_NAME_RE.search(orig_name)):
+        return True
+    return False
 
 
 from src.domain.dom_security import has_unsafe_url_chars as _has_unsafe_url_chars

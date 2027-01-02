@@ -58,6 +58,7 @@ from src.domain.dom_gallery import (
     decode_album_metadata,
     decode_image_metadata,
     expand_gallery_shortcodes,
+    is_icon_or_brand_imagery,
     image_slug_for_asset,
     is_image_album_body,
     resolve_asset_public_src,
@@ -684,7 +685,7 @@ class StaticSiteBuilder:
         images_by_uuid: Dict[str, Dict[str, Any]] = {}
         images_by_slug: Dict[str, Dict[str, Any]] = {}
         for asset in assets:
-            if asset.get(FIELDS.ASSET_IS_BRAND_DEFAULT):
+            if is_icon_or_brand_imagery(asset):
                 continue
             if str(asset.get(FIELDS.ASSET_MEDIA_TYPE) or "").strip().lower() not in ("image", "gif"):
                 continue

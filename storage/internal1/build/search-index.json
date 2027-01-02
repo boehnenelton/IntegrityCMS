@@ -1,7 +1,7 @@
 {
   "schema": "integritycms-search-v1",
   "site_title": "IntegrityCMS",
-  "count": 3,
+  "count": 4,
   "items": [
     {
       "title": "IntegrityCMS",
@@ -45,6 +45,17 @@
       "date": "0000-00-00",
       "tags": [
         "video"
+      ]
+    },
+    {
+      "title": "IntegrityCMS Updates",
+      "url": "bulletins/index.html#bulletin-integrity-cms-updates",
+      "type": "bulletin",
+      "category": "Bulletins",
+      "summary": "",
+      "date": "0000-00-00",
+      "tags": [
+        "bulletin"
       ]
     }
   ]

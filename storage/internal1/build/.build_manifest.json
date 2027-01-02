@@ -1,30 +1,17 @@
 {
-  "build_hash": "26a15961bb66ca922d0ef20462935fbe791d96b069567420b55c71782c140699",
+  "build_hash": "77391895bf5517a2c597ef444df1a951d182baaa02dc239a778d5fd4ceb43843",
   "diff": {
-    "added": [
-      "projects/cli-chunker-105/editorial.html",
-      "projects/cli-chunker-105/editorial/index.html",
-      "projects/cli-chunker-105/index.html",
-      "projects/cli-chunker-105/media/project_banner__CLI_Chunker_105_feed_dark.webp",
-      "projects/cli-chunker-105/media/project_readme_file__README.md"
-    ],
-    "added_count": 5,
+    "added": [],
+    "added_count": 0,
     "is_initial_build": false,
     "modified": [
-      "blog/index.html",
-      "category/test/index.html",
-      "feed.json",
-      "feed.xml",
-      "index.html",
-      "projects/index.html",
-      "search-index.json"
+      "bulletins/integrity-cms-updates/index.html",
+      "index.html"
     ],
-    "modified_count": 7,
-    "removed": [
-      "blog/test/cli-chunker-105-editorial/index.html"
-    ],
-    "removed_count": 1,
-    "unchanged_count": 102
+    "modified_count": 2,
+    "removed": [],
+    "removed_count": 0,
+    "unchanged_count": 113
   },
   "files": {
     "404.html": "a6a54d1ad4f223e21205bfd89f20b7fc4e67d5523b8428801d51820371ddb009",
@@ -61,7 +48,8 @@
     "assets/theme/feed_base_light_blank.jpg": "9744f003f1db6c0007d258d9c11b6083c39e721b54160f9858b1ddba5159bbd8",
     "becss-site.js": "8f4a88226f1b6578e3ab4173ea55b937d436189ff4d48b7897b6d75719fb7504",
     "blog/index.html": "48cc8dfaa43be27f2b455cce25e5e1c2ab52e5cb2118d16a0686eecda1c14fe0",
-    "bulletins/index.html": "a04240d59850d44098d8ea3b585621e5b2a40c63f20eda93379a66c0723bf57f",
+    "bulletins/index.html": "544771d541ae8caecefd0db938408a713825b57f91ff93d9602c413ef7a3742b",
+    "bulletins/integrity-cms-updates/index.html": "0e9e6cf26a653d75387fba8d7fee780ee14ac9cc12094ed9f93d93a6c699cd76",
     "category/test/index.html": "8cb16cca6aa82460955883537c4cdab99a31d36bff73342b32c55927ffc6d0b7",
     "category/uncategorized/index.html": "5c4af95e851454129a0fcd876d3e59fd9b1e38efb7b91cf6b35bb179ba4e905e",
     "docs/ebook/index.html": "757dd93a685228e63875ead1916bd88b907093f56f30be01a2c390073c2cba25",
@@ -103,7 +91,7 @@
     "gallery/the-foundation-bejson-105-and-mfdb-1-f5f8ee/index.html": "7a7c9b36e0f624ae406def11384da4449a77b84bb0f367482647ef2a1bdb1f8b",
     "gallery/the-zero-state-rebellion-legacy-cms-vs-integritycms-d955c3/index.html": "98c83fa7bc487f2db83c5a30d3505a68b3ddd516034a520f6901946eb1872add",
     "gallery/you-decide-integritycms-verdict-fbbfb0/index.html": "86054ac20c140127318e20e9f353f66fcac3bee482be6207e179924ed0b49a27",
-    "index.html": "ea0f6ae9889572bb7f77f303ab51dd675970f6e57ec3dd94ec286ae2efb6ec68",
+    "index.html": "298e55781a95700b54a40b34d04000d4d45a0086f4b88d473f631bf6a1eea8c2",
     "media/index.html": "44861a67dbdaf2162603623d65377fa2b6ca8245038de0cccfc023375e9bc59e",
     "projects/cli-chunker-105/editorial.html": "ab8355e9eb4f41cb09253a561fff5b1ac574b84b5ee64df36eb797a9298a03a1",
     "projects/cli-chunker-105/editorial/index.html": "b0eb0a85d8bef52dcdb07c73718b92c6689d868f8e99c81f39ed5d7dbcd41d32",
@@ -125,7 +113,7 @@
     "projects/integrity-cms/developer-guide-2/index.html": "71ef32ce88902ffd6e706296de57d8337949a7cea40921d21ffb26f4a6b4cc2c",
     "projects/integrity-cms/developer-guide.html": "a8cbf688472e2a6ff2cc2b68244e6cd4a3e929d5292adfbfe430386d736defc4",
     "projects/integrity-cms/developer-guide/index.html": "94c4ec91dc808c58beeccf330137b76a459331a591ffb115bdb508afc8fd93f9",
-    "projects/integrity-cms/index.html": "eabcb96908482406c0eae9331cffd37a5f6d1cbf6855b9c7851f6be6a5b963dc",
+    "projects/integrity-cms/index.html": "ecd0f1b68b244308c62063b98e47a5dcc8c23f48b9d034f87025b55ae324c4d6",
     "projects/integrity-cms/media/project_banner__integrity_cms_banner_dark.webp": "25713c1a63557e75ca0fba1f8d71dfad0a9065e13ac2f3654d72177eece5b8f9",
     "projects/integrity-cms/media/project_icon__integrity_cms_icon.png": "a05b4fba2a9df0102887cfdba2578d9060d9ff6c936d6ccdf02dc41d75d3158d",
     "projects/integrity-cms/media/project_logo__integrity_cms_logo.png": "66332eaf7e6e0aed2aa4f1837a9a1cdcc5d5c925ac4fd4c3c3e4ff46c58fc9d4",
@@ -136,7 +124,7 @@
     "projects/integrity-cms/user-guide.html": "e286dc296bc647418ff7e62c9a259323da967054bcedf321f82531084ce3099b",
     "projects/integrity-cms/user-guide/index.html": "5e5c24cfeddb94b9cee82cc208d0045775c185d4641aa78225b4dc50ee81963d",
     "robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
-    "search-index.json": "44cf6b63cf39e719c19b3bad74332875eccc0906a4b3c1d78d8a3de066b49ddb",
+    "search-index.json": "9c5cc73f7b8f49208559e467443c83d3e06dba8c9e0eb41f295b2dab2f9c96ad",
     "sitemap.xml": "1214c52cace28c40b45da48b46ef96fe9ad1bb0584cde1ba6f66c9a70a5ed5df",
     "style.css": "5521e110783e6831eb34e2ad2eac105f494bb4afae552c48cb5fc37e4c32d020",
     "videos/index.html": "50aa0f593a71e2a4f1e0a6e8f543370db1cb05b9d9312216f5f23e97baeaf335",
@@ -145,10 +133,10 @@
   "link_check": {
     "broken_count": 0,
     "broken_links": [],
-    "files_scanned": 62,
-    "links_checked": 1829,
+    "files_scanned": 63,
+    "links_checked": 1860,
     "ok": true
   },
-  "total_files": 114,
+  "total_files": 115,
   "version": 1
 }

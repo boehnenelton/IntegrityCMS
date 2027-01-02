@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.domain.dom_card_renderer import render_feed_card
-from src.domain.dom_gallery import render_project_album_carousel_html, resolve_asset_public_src
+from src.domain.dom_gallery import is_icon_or_brand_imagery, render_project_album_carousel_html, resolve_asset_public_src
 from src.domain.dom_projects import (
     is_project_published,
     parse_project_meta,
@@ -525,7 +525,9 @@ class PortfolioRenderer:
 
     @staticmethod
     def _is_project_image_asset(asset_rec: Dict[str, Any], project_uuid: str) -> bool:
-        """Return whether project image asset."""
+        """Return whether project image asset (excluding icon/logo/branding imagery)."""
+        if is_icon_or_brand_imagery(asset_rec):
+            return False
         return (
             str(asset_rec.get(FIELDS.ASSET_ASSOC_ENTITY) or "") == "ProjectShowcase"
             and str(asset_rec.get(FIELDS.ASSET_ASSOC_UUID) or "") == project_uuid

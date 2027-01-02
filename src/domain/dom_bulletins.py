@@ -16,22 +16,67 @@ Zero Flask imports permitted in this module.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, List, Tuple
 
 from src.domain.dom_card_renderer import format_pacific_date, format_pacific_display_date
 from src.domain.dom_routes import editorial_page_route
-from src.domain.dom_security import escape_user_text, sanitize_slug
+from src.domain.dom_security import escape_user_text, sanitize_slug, sanitize_url
 from src.domain.dom_token_engine import render_template
 from src.infra.inf_schema_fields import FIELDS
 
 BULLETIN_MAX_LEN = 280
 BULLETIN_PAGE_SIZE = 10
+_BULLETIN_LINK_TOKEN_RE = re.compile(r"(https?://[^\s<>\"']+|(?<![A-Za-z0-9_:/])/[A-Za-z0-9][A-Za-z0-9._~/-]*)")
 
 
 def normalize_bulletin_body(raw_body: str) -> str:
     """Trim and enforce the tweet-length (280 char) cap on bulletin body text."""
     cleaned = " ".join((raw_body or "").strip().split())
     return cleaned[:BULLETIN_MAX_LEN]
+
+
+def _render_bulletin_link_token(raw_token: str, rel_prefix: str) -> str:
+    """Convert a matched external URL or root-relative site path into a safe anchor tag."""
+    trimmed = raw_token.rstrip(".,;:!?)")
+    trailing = raw_token[len(trimmed) :]
+    if trimmed.startswith(("http://", "https://")):
+        safe_href = sanitize_url(trimmed)
+        if not safe_href:
+            return escape_user_text(raw_token)
+        return (
+            f'<a class="becss-inline-link" href="{escape_user_text(safe_href, quote=True)}" '
+            f'target="_blank" rel="noopener noreferrer">{escape_user_text(trimmed)}</a>'
+            f"{escape_user_text(trailing)}"
+        )
+    if trimmed.startswith("/") and ".." not in trimmed:
+        rel_target = trimmed.lstrip("/")
+        if rel_target.endswith("/"):
+            rel_target = f"{rel_target}index.html"
+        href = f"{rel_prefix}{rel_target}"
+        return (
+            f'<a class="becss-inline-link" href="{escape_user_text(href, quote=True)}">'
+            f"{escape_user_text(trimmed)}</a>{escape_user_text(trailing)}"
+        )
+    return escape_user_text(raw_token)
+
+
+def render_bulletin_body_html(raw_body: str, rel_prefix: str = "") -> str:
+    """Escape bulletin body text and safely auto-link https:// URLs and root-relative /paths."""
+    normalized = normalize_bulletin_body(raw_body)
+    if not normalized:
+        return ""
+    parts: List[str] = []
+    cursor = 0
+    for match in _BULLETIN_LINK_TOKEN_RE.finditer(normalized):
+        start_idx, end_idx = match.span()
+        if start_idx > cursor:
+            parts.append(escape_user_text(normalized[cursor:start_idx]))
+        parts.append(_render_bulletin_link_token(match.group(0), rel_prefix))
+        cursor = end_idx
+    if cursor < len(normalized):
+        parts.append(escape_user_text(normalized[cursor:]))
+    return "".join(parts)
 
 
 def sort_published_bulletins(bulletins: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -78,7 +123,7 @@ def render_bulletin_home_component(
         slug = bulletin_slug_for(item)
         item_href = escape_user_text(f"{rel_prefix}bulletins/{slug}/index.html", quote=True)
         title = escape_user_text(item.get(FIELDS.BULLETIN_TITLE) or "Untitled Bulletin")
-        body = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+        body = render_bulletin_body_html(item.get(FIELDS.BULLETIN_BODY) or "", rel_prefix=rel_prefix)
         raw_ts = item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT) or ""
         date_iso = format_pacific_date(raw_ts)[0]
         date_disp = format_pacific_display_date(raw_ts)
@@ -212,7 +257,8 @@ def _render_single_bulletin_page(build_ctx: Any, item: Dict[str, Any]) -> Tuple[
     rel_path = f"bulletins/{slug}/index.html"
     rel_prefix = "../../"
     title = escape_user_text(item.get(FIELDS.BULLETIN_TITLE) or "Untitled Bulletin")
-    body = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+    body_plain = escape_user_text(normalize_bulletin_body(item.get(FIELDS.BULLETIN_BODY) or ""))
+    body = render_bulletin_body_html(item.get(FIELDS.BULLETIN_BODY) or "", rel_prefix=rel_prefix)
     raw_ts = item.get(FIELDS.BULLETIN_UPDATED_AT) or item.get(FIELDS.BULLETIN_CREATED_AT) or ""
     date_iso = format_pacific_date(raw_ts)[0]
     date_disp = format_pacific_display_date(raw_ts)
@@ -232,7 +278,7 @@ def _render_single_bulletin_page(build_ctx: Any, item: Dict[str, Any]) -> Tuple[
         f'href="{rel_prefix}bulletins/index.html">&larr; Back to all bulletins</a></p>'
         "</article>"
     )
-    tokens = build_ctx.base_tokens(rel_prefix, body or title)
+    tokens = build_ctx.base_tokens(rel_prefix, body_plain or title)
     tokens.update(
         {
             "PAGE_TITLE": title,

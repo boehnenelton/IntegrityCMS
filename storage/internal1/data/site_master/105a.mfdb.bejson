@@ -140,7 +140,7 @@
       "BulletinRecord",
       "data/bulletinrecord.105.bejson",
       "Short tweet-length news bulletins and site updates",
-      0,
+      1,
       "1.0",
       "bulletin_uuid"
     ],

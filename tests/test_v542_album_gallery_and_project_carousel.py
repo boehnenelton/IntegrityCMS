@@ -332,6 +332,66 @@ class TestV542AlbumGalleryAndProjectCarousel(unittest.TestCase):
         link_report = check_build_internal_links(self.paths.builds_dir)
         self.assertEqual(link_report.get("broken_count", 0), 0, link_report)
 
+    def test_v552_icon_and_brand_imagery_hidden_from_project_galleries_and_site_images(self) -> None:
+        """Icon, logo, favicon, and branding assets never leak into project galleries or /media/ site images."""
+        from src.services.svc_media import MediaService
+
+        proj_svc = ProjectService(self.paths)
+        media_svc = MediaService(self.paths)
+        proj = proj_svc.create_project(title="Zeta Engine", slug="zeta-engine", subtitle="Core")
+        proj_uid = proj[FIELDS.RECORD_UUID]
+
+        # Upload a real project screenshot AND icon/logo/branding assets linked to the project
+        proj_svc.upload_project_album_image(proj_uid, "dashboard.png", _make_png_bytes((20, 120, 200)), "Dashboard")
+        media_svc.upload_bytes(
+            "zeta_icon.png",
+            _make_png_bytes((222, 38, 38)),
+            domain="branding",
+            assoc_entity="ProjectShowcase",
+            assoc_uuid=proj_uid,
+            caption="Zeta Icon",
+        )
+        media_svc.upload_bytes(
+            "app_icon.png",
+            _make_png_bytes((10, 10, 10)),
+            domain="content",
+            assoc_entity="ProjectShowcase",
+            assoc_uuid=proj_uid,
+            caption="App Icon",
+        )
+        res = StaticSiteBuilder(self.paths).build(clean=True)
+        self.assertTrue(res.get("ok"), res)
+
+        proj_html = (self.paths.builds_dir / "projects" / "zeta-engine" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("dashboard", proj_html)
+        self.assertNotIn("zeta_icon.png", proj_html)
+        self.assertNotIn("app_icon.png", proj_html)
+
+        media_html = (self.paths.builds_dir / "media" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Dashboard", media_html)
+        self.assertNotIn("zeta_icon.png", media_html)
+        self.assertNotIn("app_icon.png", media_html)
+
+        lightbox_html = (self.paths.builds_dir / "gallery" / "lightbox" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("zeta_icon.png", lightbox_html)
+        self.assertNotIn("app_icon.png", lightbox_html)
+
+    def test_v553_bulletin_body_auto_links_https_and_root_paths_safely(self) -> None:
+        """Bulletins auto-link https:// and root-relative /paths safely while rejecting XSS schemes."""
+        from src.domain.dom_bulletins import render_bulletin_body_html
+
+        raw = (
+            "Check https://github.com/boehnenelton/IntegrityCMS and /projects/integrity-cms/ "
+            "plus /feed.xml and javascript:alert(1) <script>x</script>"
+        )
+        rendered = render_bulletin_body_html(raw, rel_prefix="../../")
+        self.assertIn('href="https://github.com/boehnenelton/IntegrityCMS"', rendered)
+        self.assertIn('target="_blank" rel="noopener noreferrer"', rendered)
+        self.assertIn('href="../../projects/integrity-cms/index.html"', rendered)
+        self.assertIn('href="../../feed.xml"', rendered)
+        self.assertNotIn('href="javascript:', rendered)
+        self.assertNotIn("<script>", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
