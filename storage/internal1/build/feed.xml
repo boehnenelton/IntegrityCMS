@@ -4,13 +4,5 @@
     <title>IntegrityCMS</title>
     <link>/</link>
     <description>Integrity Era Static CMS built on BEJSON 105 &amp; BEHTML</description>
-    <lastBuildDate>Tue, 29 Dec 2026 08:54:00 -0800</lastBuildDate>
-    <item>
-      <title>Inside CLI_Chunker_105</title>
-      <guid isPermaLink="false">urn:uuid:3196bdf1-1356-4f1a-b7c6-f645948ee7b6</guid>
-      <category>Test</category>
-      <description>Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Interactive Session TUI, and loopback Flask workstation.</description>
-      <pubDate>Tue, 29 Dec 2026 08:54:00 -0800</pubDate>
-    </item>
   </channel>
 </rss>

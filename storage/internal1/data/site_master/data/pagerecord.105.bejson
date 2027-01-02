@@ -98,25 +98,5 @@
       "field_uuid": "8169a9d7-baec-4c74-b150-25b85b891829"
     }
   ],
-  "Values": [
-    [
-      "3196bdf1-1356-4f1a-b7c6-f645948ee7b6",
-      "3196bdf1-1356-4f1a-b7c6-f645948ee7b6",
-      "cli-chunker-105-editorial",
-      "Inside CLI_Chunker_105",
-      "article",
-      "4967749f-9a0f-4e99-998a-18e3edd80f3c",
-      null,
-      "bca831bd-535a-438d-96d6-b7b94b464bd2",
-      "bca831bd-535a-438d-96d6-b7b94b464bd2",
-      null,
-      "scaffold_content_page.html",
-      "Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Interactive Session TUI, and loopback Flask workstation.",
-      "[]",
-      "",
-      "published",
-      "2026-12-29 08:54",
-      "2026-12-29 09:18"
-    ]
-  ]
+  "Values": []
 }

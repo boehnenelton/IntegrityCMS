@@ -4,18 +4,6 @@
   "count": 3,
   "items": [
     {
-      "title": "Inside CLI_Chunker_105",
-      "url": "blog/test/cli-chunker-105-editorial/index.html",
-      "type": "blog",
-      "category": "Test",
-      "summary": "Technical editorial studying CLI_Chunker_105 (v3.0.0 PKG104): BEJSON 105a/105db archiving, SHA-256 verification, Chunk_Helper Interactive Session TUI, and loopback Flask workstation.",
-      "date": "2026-12-29",
-      "tags": [
-        "blog",
-        "Test"
-      ]
-    },
-    {
       "title": "IntegrityCMS",
       "url": "projects/integrity-cms/index.html",
       "type": "project",
@@ -30,6 +18,22 @@
         "Flask 3",
         "Markdown",
         "Pillow"
+      ]
+    },
+    {
+      "title": "CLI_Chunker_105",
+      "url": "projects/cli-chunker-105/index.html",
+      "type": "project",
+      "category": "Projects",
+      "summary": "",
+      "date": "2027-01-01",
+      "tags": [
+        "project",
+        "Python 3.10+",
+        "Flask",
+        "BEJSON 105a",
+        "SHA-256",
+        "Termux/Linux"
       ]
     },
     {

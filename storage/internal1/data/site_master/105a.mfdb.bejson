@@ -131,7 +131,7 @@
       "ProjectShowcase",
       "data/projectshowcase.105.bejson",
       "Portfolio project showcases and GitHub metadata",
-      1,
+      2,
       "1.0",
       "project_uuid"
     ],
@@ -149,7 +149,7 @@
       "PageRecord",
       "data/pagerecord.105.bejson",
       "Editorial blog posts, pages, and articles",
-      1,
+      0,
       "1.0",
       "page_uuid"
     ],
